@@ -1,0 +1,291 @@
+// Tell emacs that this is a C++ source
+//  -*- C++ -*-.
+#ifndef TRACKCALOQA_H
+#define TRACKCALOQA_H
+
+// Track / seed vs calo jet QA that runs on simulation and data with the same code.
+//
+// Reco (data and sim): calo jets, then tracks and TPC / silicon / matched seeds within
+// dR < 0.4 of the jet axis. Counts and summed pT per jet for charged pT > 0.2, 0.5, 1.0 GeV,
+// at successive cut levels. Vertex counts, toward/transverse/away regions, track-to-jet
+// geometry, DCA vs phi, crossing assignment, cluster counts and silicon-TPC matching.
+//
+// Truth (sim only, filled when G4TruthInfo is present): anti-kT R = 0.4 jets from all visible
+// primary particles, then the same counts with charged primaries. Truth-reco jet matching,
+// tracking and seeding efficiency (inclusive and in jets), and track truth origin.
+//
+// Event selection for the reco part is the same as trackEEC / seedJetQA.
+
+#include <fun4all/SubsysReco.h>
+
+#include <map>
+#include <string>
+#include <vector>
+
+class PHCompositeNode;
+class TFile;
+class TH1;
+class TH1D;
+class TH2D;
+class TH3D;
+
+class trackCaloQA : public SubsysReco
+{
+ public:
+  trackCaloQA(const std::string &name = "trackCaloQA");
+  ~trackCaloQA() override = default;
+
+  int Init(PHCompositeNode *topNode) override;
+  int process_event(PHCompositeNode *topNode) override;
+  int End(PHCompositeNode *topNode) override;
+
+  void SetOutfileName(const std::string &name) { m_outfileName = name; }
+  void setJetNodeName(const std::string &name) { m_jetNodeName = name; }
+  void setVertexCut(float cut) { m_vtxZCut = cut; }
+  void setMbdVertexCut(float cut) { m_mbdZCut = cut; }
+  void setJetPtMin(float cut) { m_jetPtMin = cut; }
+  void setDCACuts(float xy, float z)
+  {
+    m_dcaXYCut = xy;
+    m_dcaZCut = z;
+  }
+  void setMinSiliconHits(int n) { m_minSilHits = n; }
+  void setMinTPCHits(int n) { m_minTPCHits = n; }
+  void setChi2NdfCut(float cut) { m_chi2NdfCut = cut; }
+  // seeds have no vertex id: a seed is "in" a vertex if |z_seed - z_vtx| < this
+  void setSeedDzCut(float cut) { m_seedDzCut = cut; }
+  // switch off the truth part even if truth nodes are found
+  void setDoTruth(bool b) { m_doTruth = b; }
+
+  // jet-sample stitching (sPHENIX Jet Structure TG prescription). Events are dropped before
+  // anything else is filled when the leading truth jet in m_truthJetNode is outside [lo, hi),
+  // or when the leading uncalibrated reco jet in m_rawRecoJetNode is above recoMax.
+  // A value <= 0 switches that bound off. Every histogram fill (except h_sampleNorm) is weighted
+  // by the cross section (pb) when it is set, and it is also stored in h_sampleNorm.
+  void setLeadTruthJetWindow(float lo, float hi) { m_leadTruthLo = lo; m_leadTruthHi = hi; }
+  void setTruthJetNodeName(const std::string &name) { m_truthJetNode = name; }
+  void setLeadRecoJetMax(float max) { m_leadRecoMax = max; }
+  void setRawRecoJetNodeName(const std::string &name) { m_rawRecoJetNode = name; }
+  void setCrossSection(double pb) { m_xsec = pb; }
+
+  // charged-particle pT thresholds
+  static constexpr int kNPt = 3;
+  // objects: final tracks, TPC seeds, silicon seeds, matched (silicon + TPC) seeds
+  enum ObjType
+  {
+    kTrk = 0,
+    kTpc,
+    kSi,
+    kMatch,
+    kNObj
+  };
+  // cumulative track cut levels
+  enum TrkLevel
+  {
+    kLvlAll = 0,
+    kLvlXing0,
+    kLvlLeadVtx,
+    kLvlDCA,
+    kLvlNSil,
+    kLvlNTPC,
+    kLvlChi2,
+    kNTrkLvl
+  };
+  // cumulative seed cut levels: all, crossing 0, |dz| to the lead vertex
+  static constexpr int kNSeedLvl = 3;
+  static constexpr int kNLvl = kNTrkLvl;  // level axis size of the shared histograms
+  static constexpr int kNEffVar = 5;     // efficiency variables
+
+ private:
+  // one track or seed, with the highest cumulative level it passes. vtxLevel[v] is the
+  // highest level it passes with vertex v (0 = lead, 1 = sub-lead crossing-0 vertex) as the
+  // reference, or -1 if it is not in that vertex
+  struct Cand
+  {
+    float pt{0};
+    float eta{0};
+    float phi{0};
+    int charge{0};
+    int level{-1};
+    int vtxLevel[2]{-1, -1};
+  };
+  struct TruthPart
+  {
+    int id{0};
+    float pt{0};
+    float eta{0};
+    float phi{0};
+    int charge{0};
+    int vtxId{0};
+  };
+
+  struct JetAxis
+  {
+    float pt{0};
+    float eta{0};
+    float phi{0};
+  };
+
+  // counts and summed pT of cands with pT > each cut, per level, in each jet cone and in the
+  // perpendicular cones (cands already in a jet cone are not counted there), and per event in the
+  // toward / transverse / away regions of jets[0]. n, s index: ((c * 2 + cone) * nJets + ij) * nLvl + L;
+  // reg index: (c * 3 + region) * nLvl + L
+  void countCones(const std::vector<Cand> &cands, int nLvl, const std::vector<JetAxis> &jets,
+                  std::vector<double> &n, std::vector<double> &s, std::vector<double> &reg) const;
+
+  static double dphi(double a, double b);  // signed, in [-pi, pi]
+  int pdgCharge(int pid);
+  int nLevels(int obj) const { return obj == kTrk ? (int) kNTrkLvl : kNSeedLvl; }
+
+  void bookReco();
+  void bookTruth();
+  TH1D *H1(const std::string &name, const std::string &title, int nx, double xlo, double xhi);
+  TH1D *H1(const std::string &name, const std::string &title, int nx, const double *xb);
+  TH2D *H2(const std::string &name, const std::string &title, int nx, double xlo, double xhi, int ny, double ylo, double yhi);
+  TH2D *H2(const std::string &name, const std::string &title, int nx, const double *xb, int ny, double ylo, double yhi);
+  TH3D *H3(const std::string &name, const std::string &title, int nx, double xlo, double xhi, int ny, double ylo, double yhi, int nz, double zlo, double zhi);
+  TH3D *H3(const std::string &name, const std::string &title, int nx, const double *xb, int ny, const double *yb, int nz, const double *zb);
+  void labelLevels(TH1 *h, int obj, char axis);
+
+  TFile *outfile{nullptr};
+  std::vector<TH1 *> m_hists;
+  std::map<int, int> m_chargeCache;
+
+  std::string m_outfileName{"trackCaloQA.root"};
+  std::string m_jetNodeName{"AntiKt_Tower_r04_calib"};
+
+  float m_vtxZCut{10};
+  float m_mbdZCut{10};
+  float m_jetPtMin{15};  // calo and truth jets; sim stitching starts at Jet12 (truth jets > 14 GeV)
+  float m_jetEtaMax{0.7};
+  float m_coneR{0.4};
+  float m_partEtaMax{1.1};
+  float m_dcaXYCut{2};
+  float m_dcaZCut{1};
+  int m_minSilHits{1};
+  int m_minTPCHits{20};
+  float m_chi2NdfCut{20};
+  float m_seedDzCut{2};
+  bool m_doTruth{true};
+  float m_leadTruthLo{-1};
+  float m_leadTruthHi{-1};
+  float m_leadRecoMax{-1};
+  std::string m_truthJetNode{"AntiKt_Truth_r04"};
+  std::string m_rawRecoJetNode{"AntiKt_Tower_r04"};
+  double m_xsec{0};
+  double m_w{1};  // per-event fill weight: m_xsec, or 1 when no cross section is set
+
+  // per-file normalisation, sums correctly under hadd. bins: 1 events processed,
+  // 2 cross section [pb] x events processed (so sigma = bin 2 / bin 1), 3 events passing the
+  // sample cuts, 4 events dropped by the truth-jet window, 5 dropped by the reco-jet maximum.
+  // A sample's weight per event is sigma / (events processed).
+  TH1D *h_sampleNorm{nullptr};
+  TH1D *h_leadTruthJetPt{nullptr};     // before / after the sample cuts: see bin labels
+  TH1D *h_leadTruthJetPt_acc{nullptr};
+  TH1D *h_leadRawRecoJetPt_acc{nullptr};
+
+  // ---------------- reco: event, vertices, jets
+  TH1D *h_evtCutflow{nullptr};
+  TH1D *h_nJets{nullptr};  // selected calo jets; per-jet normalisation
+  TH1D *h_jetPt{nullptr};
+  TH2D *h_jetEtaPhi{nullptr};
+  TH2D *h_jetEta_vtxZ{nullptr};
+  TH2D *h_jetEta_mbdZ{nullptr};
+  TH1D *h_nVtx_all{nullptr};
+  TH1D *h_nVtx_xing0{nullptr};
+  TH2D *h_vtxNtrk_lead_sub{nullptr};
+  TH1D *h_vtxZ{nullptr};
+  TH2D *h_vtxXY{nullptr};
+  TH2D *h_vtxZ_mbdZ{nullptr};
+  TH1D *h_vtx_dz_lead_sub{nullptr};
+  TH1D *h_mbdQsum{nullptr};
+  // the vertex the tower jets get their z from: GlobalVertexReco (SVTX) + TowerJetInput take the
+  // first SVTX vertex in the map, with no crossing requirement
+  TH1D *h_jetVtx_xing{nullptr};
+  TH1D *h_jetVtx_dz{nullptr};          // z_jet vertex - z_lead crossing-0 vertex
+  TH2D *h_dEta_jetVtxDz{nullptr};      // tracks pT > 0.5 at lead-vtx level, |dphi| < R: x z_jet vtx - z_lead, y deta
+
+  // ---------------- reco: the requested per-jet counts. [obj][pT cut]([cone: 0 jet, 1 perp])
+  // x = jet pT, y = count or summed pT, z = cut level
+  TH3D *h_nCone[kNObj][kNPt][2]{};
+  TH3D *h_sumPtCone[kNObj][kNPt][2]{};
+  TH3D *h_chFrac[kNObj][kNPt]{};  // summed pT in jet cone / jet pT
+  // per event, relative to the leading calo jet: [region 0 toward, 1 transverse, 2 away]
+  TH3D *h_nRegion[kNObj][kNPt][3]{};
+  // objects in [0] the lead and [1] the sub-lead crossing-0 vertex: x = level, y = count
+  TH2D *h_nInVtx[kNObj][kNPt][2]{};
+
+  // ---------------- reco: geometry relative to the calo jet axis (objects with pT > 0.5 unless noted)
+  TH3D *h_dEtaDPhi[kNObj]{};     // x dphi, y deta, z level
+  TH3D *h_dEta_vtxZ[kNObj]{};    // x lead vertex z, y deta (|dphi| < R), z level
+  TH3D *h_dPhi_pt[kNObj][2]{};   // [charge -, +]: x dphi (|deta| < R), y pT (all pT), z level
+  TH3D *h_dR_pt[kNObj]{};        // radial profile: x dR, y pT (all pT), z level
+
+  // ---------------- reco: inclusive object QA (events passing the full selection)
+  TH3D *h_etaPhi[kNObj]{};       // x eta, y phi, z level
+  TH2D *h_pt_lvl[kNObj]{};
+  TH2D *h_nMvtx_lvl{nullptr};
+  TH2D *h_nIntt_lvl{nullptr};
+  TH2D *h_nTpc_lvl{nullptr};
+  TH2D *h_nTpot_lvl{nullptr};
+  TH2D *h_chi2_lvl{nullptr};
+  TH3D *h_dcaXY_phi{nullptr};     // DCA_xy to the lead vertex vs track phi, crossing-0 tracks
+  TH3D *h_dcaXY0_phi{nullptr};    // DCA_xy to (0, 0, z_vtx) vs track phi
+  TH3D *h_dcaXY_pt{nullptr};
+  TH3D *h_dcaZ_eta{nullptr};
+  TH2D *h_xing_nIntt{nullptr};    // all tracks, crossing (last bin = unset) vs INTT clusters
+  TH3D *h_xingStat_pt_eta{nullptr};  // x pT, y eta, z: 0 crossing 0, 1 other crossing, 2 unset
+  TH2D *h_xingStat_nSil{nullptr};
+  TH3D *h_nTpc_dRjet{nullptr};    // x dR to the closest selected calo jet, y TPC clusters, z level
+  TH3D *h_nSil_dRjet{nullptr};
+  TH3D *h_chi2_dRjet{nullptr};
+  TH3D *h_nTrk_mbdQ{nullptr};     // tracks pT > 0.2 per event: x MBD charge sum, y count, z level
+
+  // ---------------- reco: silicon-TPC matching
+  TH3D *h_tpcMatch_pt_eta{nullptr};  // TPC seeds: z = 0 no Si candidate, 1 candidate, 2 crossing-0 candidate
+  TH2D *h_tpcMatch_phi{nullptr};
+  TH2D *h_tpcMatch_dRjet{nullptr};
+  TH2D *h_candDEta_pt{nullptr};
+  TH2D *h_candDPhi_pt{nullptr};
+  TH2D *h_candDZ_pt{nullptr};         // crossing-0 candidates
+  TH2D *h_tpcNCand_pt{nullptr};
+
+  // ---------------- truth
+  TH1D *h_truthEvtCutflow{nullptr};
+  TH1D *h_tNJets{nullptr};
+  TH1D *h_tJetPt{nullptr};
+  TH2D *h_tJetEtaPhi{nullptr};
+  TH2D *h_tNCone[kNPt][2]{};      // x truth jet pT, y charged count
+  TH2D *h_tSumPtCone[kNPt][2]{};
+  TH2D *h_tChFrac[kNPt]{};
+  TH2D *h_tNRegion[kNPt][3]{};
+  TH1D *h_tNVtx{nullptr};
+  TH2D *h_tNInVtx[2]{};           // x pT cut, y charged primaries from the [lead / sub-lead] truth vertex
+  TH2D *h_tDEtaDPhi{nullptr};
+  TH2D *h_tDPhi_pt[2]{};
+  TH2D *h_tDR_pt{nullptr};
+  // charged truth primaries relative to the reco calo jet axis (reco-selected events)
+  TH2D *h_tcDEta_vtxZ{nullptr};
+  TH2D *h_tcDPhi_pt[2]{};
+  TH2D *h_tcDR_pt{nullptr};
+
+  // truth - reco jet matching (reco-selected events)
+  TH1D *h_jetMatchDR{nullptr};
+  TH2D *h_jetResp{nullptr};       // x truth jet pT, y reco / truth
+  TH2D *h_jetDEta_tVtxZ{nullptr};  // reco - truth jet eta vs truth vertex z
+  TH2D *h_jetDPhi_tPt{nullptr};
+  TH2D *h_vtxDZ_truth{nullptr};   // x truth z, y lead reco vertex z - truth z
+  TH1D *h_vtxDX_truth{nullptr};
+  TH1D *h_vtxDY_truth{nullptr};
+  TH3D *h_nTruth_nReco[kNObj][kNPt]{};  // matched jets: x truth charged in truth cone, y reco in reco cone, z level
+
+  // efficiency: truth charged primaries |eta| < 1.1, pT > 0.2, in vertex-selected events.
+  // variables: 0 pT, 1 eta, 2 phi, 3 truth vertex z, 4 dR to the closest truth jet. y: 0 all, 1 in a truth jet cone
+  TH2D *h_effDen[kNEffVar]{};
+  TH3D *h_effNum[kNObj][kNEffVar]{};  // z = level reached
+  TH3D *h_dupl[kNObj]{};              // x truth pT, y reco objects matched to it, z level
+  TH3D *h_trkOrigin{nullptr};         // x track pT, y origin, z level
+  TH3D *h_trkOrigin_jet{nullptr};     // same, tracks in calo jet cones
+};
+
+#endif

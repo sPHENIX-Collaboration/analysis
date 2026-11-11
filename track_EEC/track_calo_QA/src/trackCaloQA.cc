@@ -1,0 +1,1232 @@
+#include "trackCaloQA.h"
+
+#include <fun4all/Fun4AllReturnCodes.h>
+
+#include <phool/PHCompositeNode.h>
+#include <phool/getClass.h>
+
+#include <globalvertex/MbdVertex.h>
+#include <globalvertex/MbdVertexMap.h>
+#include <globalvertex/SvtxVertex.h>
+#include <globalvertex/SvtxVertexMap.h>
+
+#include <mbd/MbdOut.h>
+
+#include <jetbase/Jet.h>
+#include <jetbase/JetContainer.h>
+
+#include <trackbase/TrkrDefs.h>
+
+#include <trackbase_historic/SvtxPHG4ParticleMap.h>
+#include <trackbase_historic/SvtxTrack.h>
+#include <trackbase_historic/SvtxTrackMap.h>
+#include <trackbase_historic/SvtxTrack_v5.h>
+#include <trackbase_historic/TrackAnalysisUtils.h>
+#include <trackbase_historic/TrackSeed.h>
+#include <trackbase_historic/TrackSeedContainer.h>
+#include <trackbase_historic/TrackSeedHelper.h>
+
+#include <g4main/PHG4Particle.h>
+#include <g4main/PHG4TruthInfoContainer.h>
+#include <g4main/PHG4VtxPoint.h>
+
+#include <fastjet/ClusterSequence.hh>
+#include <fastjet/PseudoJet.hh>
+
+#include <Acts/Definitions/Algebra.hpp>
+
+#include <TDatabasePDG.h>
+#include <TFile.h>
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
+#include <TMath.h>
+#include <TParticlePDG.h>
+
+#include <algorithm>
+#include <array>
+#include <climits>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace
+{
+  const double kPtCut[trackCaloQA::kNPt] = {0.2, 0.5, 1.0};
+  const char *kPtName[trackCaloQA::kNPt] = {"pt02", "pt05", "pt10"};
+  const char *kPtTitle[trackCaloQA::kNPt] = {"p_{T} > 0.2 GeV", "p_{T} > 0.5 GeV", "p_{T} > 1.0 GeV"};
+  const char *kObjName[trackCaloQA::kNObj] = {"trk", "tpc", "si", "match"};
+  const char *kObjTitle[trackCaloQA::kNObj] = {"tracks", "TPC seeds", "silicon seeds", "matched seeds"};
+  const char *kConeName[2] = {"jet", "perp"};
+  const char *kRegName[3] = {"toward", "trans", "away"};
+  const char *kVtxName[2] = {"lead", "sub"};
+  const char *kEffVarName[trackCaloQA::kNEffVar] = {"pt", "eta", "phi", "vtxZ", "dRjet"};
+  const char *kEffVarTitle[trackCaloQA::kNEffVar] = {"truth p_{T} [GeV]", "truth #eta", "truth #phi", "truth vertex z [cm]", "#DeltaR to closest truth jet"};
+
+  // crossing axis: -50..549, unset (SHRT_MAX) in the last bin
+  const int kXingMax = 550;
+  int xingBin(short int x) { return x == SHRT_MAX ? kXingMax : std::clamp<int>(x, -50, kXingMax - 1); }
+
+  std::vector<double> lin(int n, double lo, double hi)
+  {
+    std::vector<double> b(n + 1);
+    for (int i = 0; i <= n; i++) b[i] = lo + (hi - lo) * i / n;
+    return b;
+  }
+  // track pT bins for 2D/3D histograms
+  const std::vector<double> kPtBins = {0, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20};
+  const int kNPtBins = kPtBins.size() - 1;
+  // jet pT axis of the per-jet histograms
+  const int kNJetPt = 14;
+  const double kJetPtLo = 0;
+  const double kJetPtHi = 70;
+
+  bool isNeutrino(int pid)
+  {
+    const int a = std::abs(pid);
+    return a == 12 || a == 14 || a == 16;
+  }
+
+  // clusters per detector: SvtxTrack_v5 stores counts; older versions carry the seeds
+  void countClusters(SvtxTrack *track, int &nMvtx, int &nIntt, int &nTpc, int &nTpot)
+  {
+    nMvtx = nIntt = nTpc = nTpot = 0;
+    if (auto *v5 = dynamic_cast<SvtxTrack_v5 *>(track))
+    {
+      nMvtx = v5->get_nmvtx_clusters();
+      nIntt = v5->get_nintt_clusters();
+      nTpc = v5->get_ntpc_clusters();
+      nTpot = v5->get_ntpot_clusters();
+      return;
+    }
+    for (TrackSeed *seed : {track->get_silicon_seed(), track->get_tpc_seed()})
+    {
+      if (!seed) continue;
+      for (auto it = seed->begin_cluster_keys(); it != seed->end_cluster_keys(); ++it)
+      {
+        switch (TrkrDefs::getTrkrId(*it))
+        {
+        case TrkrDefs::mvtxId: nMvtx++; break;
+        case TrkrDefs::inttId: nIntt++; break;
+        case TrkrDefs::tpcId: nTpc++; break;
+        case TrkrDefs::micromegasId: nTpot++; break;
+        default: break;
+        }
+      }
+    }
+  }
+}  // namespace
+
+//____________________________________________________________________________..
+trackCaloQA::trackCaloQA(const std::string &name)
+  : SubsysReco(name)
+{
+}
+
+//____________________________________________________________________________..
+double trackCaloQA::dphi(double a, double b)
+{
+  return std::remainder(a - b, 2 * M_PI);
+}
+
+int trackCaloQA::pdgCharge(int pid)
+{
+  if (auto it = m_chargeCache.find(pid); it != m_chargeCache.end()) return it->second;
+  const TParticlePDG *p = TDatabasePDG::Instance()->GetParticle(pid);
+  const int q = p ? (int) std::lround(p->Charge() / 3.0) : 0;
+  m_chargeCache[pid] = q;
+  return q;
+}
+
+//____________________________________________________________________________.. booking helpers
+TH1D *trackCaloQA::H1(const std::string &name, const std::string &title, int nx, double xlo, double xhi)
+{
+  auto *h = new TH1D(name.c_str(), title.c_str(), nx, xlo, xhi);
+  m_hists.push_back(h);
+  return h;
+}
+TH1D *trackCaloQA::H1(const std::string &name, const std::string &title, int nx, const double *xb)
+{
+  auto *h = new TH1D(name.c_str(), title.c_str(), nx, xb);
+  m_hists.push_back(h);
+  return h;
+}
+TH2D *trackCaloQA::H2(const std::string &name, const std::string &title, int nx, double xlo, double xhi, int ny, double ylo, double yhi)
+{
+  auto *h = new TH2D(name.c_str(), title.c_str(), nx, xlo, xhi, ny, ylo, yhi);
+  m_hists.push_back(h);
+  return h;
+}
+TH2D *trackCaloQA::H2(const std::string &name, const std::string &title, int nx, const double *xb, int ny, double ylo, double yhi)
+{
+  auto *h = new TH2D(name.c_str(), title.c_str(), nx, xb, ny, ylo, yhi);
+  m_hists.push_back(h);
+  return h;
+}
+TH3D *trackCaloQA::H3(const std::string &name, const std::string &title, int nx, double xlo, double xhi, int ny, double ylo, double yhi, int nz, double zlo, double zhi)
+{
+  auto *h = new TH3D(name.c_str(), title.c_str(), nx, xlo, xhi, ny, ylo, yhi, nz, zlo, zhi);
+  m_hists.push_back(h);
+  return h;
+}
+TH3D *trackCaloQA::H3(const std::string &name, const std::string &title, int nx, const double *xb, int ny, const double *yb, int nz, const double *zb)
+{
+  auto *h = new TH3D(name.c_str(), title.c_str(), nx, xb, ny, yb, nz, zb);
+  m_hists.push_back(h);
+  return h;
+}
+
+void trackCaloQA::labelLevels(TH1 *h, int obj, char axis)
+{
+  TAxis *ax = axis == 'x' ? h->GetXaxis() : (axis == 'y' ? h->GetYaxis() : h->GetZaxis());
+  std::vector<std::string> names;
+  if (obj == kTrk)
+  {
+    names = {"all", "xing 0", "lead vtx", Form("DCA_{xy}<%g, DCA_{z}<%g", m_dcaXYCut, m_dcaZCut),
+             Form("n_{MVTX+INTT}#geq%d", m_minSilHits), Form("n_{TPC}#geq%d", m_minTPCHits), Form("#chi^{2}/ndf<%g", m_chi2NdfCut)};
+  }
+  else
+  {
+    names = {"all", "xing 0", Form("|#Deltaz_{vtx}|<%g", m_seedDzCut)};
+  }
+  for (int i = 0; i < (int) names.size() && i < ax->GetNbins(); i++) ax->SetBinLabel(i + 1, names[i].c_str());
+}
+
+//____________________________________________________________________________..
+int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
+{
+  outfile = new TFile(m_outfileName.c_str(), "RECREATE");
+  TH1::SetDefaultSumw2(true);  // fills are cross-section weighted in simulation
+  bookReco();
+  if (m_doTruth) bookTruth();
+  return Fun4AllReturnCodes::EVENT_OK;
+}
+
+void trackCaloQA::bookReco()
+{
+  const std::vector<double> lvlB = lin(kNLvl, -0.5, kNLvl - 0.5);
+  const std::vector<double> jetB = lin(kNJetPt, kJetPtLo, kJetPtHi);
+
+  h_sampleNorm = H1("h_sampleNorm", "sample normalisation;;", 5, 0.5, 5.5);
+  const char *normLabels[5] = {"events processed", "#sigma [pb] #times events", "pass sample cuts", "fail truth-jet window", "fail reco-jet max"};
+  for (int i = 0; i < 5; i++) h_sampleNorm->GetXaxis()->SetBinLabel(i + 1, normLabels[i]);
+  h_leadTruthJetPt = H1("h_leadTruthJetPt", "leading truth jet (sample-cut node), all events;p_{T} [GeV];events", 100, 0, 100);
+  h_leadTruthJetPt_acc = H1("h_leadTruthJetPt_acc", "leading truth jet, events passing sample cuts;p_{T} [GeV];events", 100, 0, 100);
+  h_leadRawRecoJetPt_acc = H1("h_leadRawRecoJetPt_acc", "leading uncalibrated reco jet, events passing sample cuts;p_{T} [GeV];events", 100, 0, 100);
+  h_evtCutflow = H1("h_evtCutflow", "reco event selection;;events", 5, -0.5, 4.5);
+  const char *evtLabels[5] = {"all", "MBD |z|", "lead xing-0 vtx", "vtx |z|", "calo jet"};
+  for (int i = 0; i < 5; i++) h_evtCutflow->GetXaxis()->SetBinLabel(i + 1, evtLabels[i]);
+  h_nJets = H1("h_nJets", "selected calo jets;;jets", 1, -0.5, 0.5);
+  h_jetPt = H1("h_jetPt", "selected calo jets;p_{T}^{jet} [GeV];jets", 70, 0, 70);
+  h_jetEtaPhi = H2("h_jetEtaPhi", "selected calo jets;#eta;#phi", 28, -0.7, 0.7, 64, -M_PI, M_PI);
+  h_jetEta_vtxZ = H2("h_jetEta_vtxZ", "selected calo jets;lead vertex z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
+  h_jetEta_mbdZ = H2("h_jetEta_mbdZ", "selected calo jets;MBD z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
+
+  h_nVtx_all = H1("h_nVtx_all", "track vertices, any crossing;vertices;events", 26, -0.5, 25.5);
+  h_nVtx_xing0 = H1("h_nVtx_xing0", "crossing-0 track vertices;vertices;events", 11, -0.5, 10.5);
+  h_vtxNtrk_lead_sub = H2("h_vtxNtrk_lead_sub", "crossing-0 vertices (sub = 0 if none);tracks in lead vertex;tracks in sub-lead vertex", 101, -0.5, 100.5, 101, -0.5, 100.5);
+  h_vtxZ = H1("h_vtxZ", "lead crossing-0 vertex;z [cm];events", 200, -20, 20);
+  h_vtxXY = H2("h_vtxXY", "lead crossing-0 vertex;x [cm];y [cm]", 200, -0.5, 0.5, 200, -0.5, 0.5);
+  h_vtxZ_mbdZ = H2("h_vtxZ_mbdZ", ";lead vertex z [cm];MBD z [cm]", 100, -20, 20, 100, -20, 20);
+  h_vtx_dz_lead_sub = H1("h_vtx_dz_lead_sub", "crossing-0 vertices;z_{lead} - z_{sub} [cm];events", 400, -40, 40);
+  h_mbdQsum = H1("h_mbdQsum", "selected events;MBD charge sum N+S;events", 200, 0, 400);
+  h_jetVtx_xing = H1("h_jetVtx_xing", "vertex used for tower jet z (first SVTX vertex);crossing (last bin = none);events", kXingMax + 51, -50.5, kXingMax + 0.5);
+  h_jetVtx_dz = H1("h_jetVtx_dz", "vertex used for tower jet z;z_{jet vtx} - z_{lead xing-0 vtx} [cm];events", 400, -40, 40);
+  h_dEta_jetVtxDz = H2("h_dEta_jetVtxDz", "tracks p_{T} > 0.5 in lead vertex, |#Delta#phi| < 0.4;z_{jet vtx} - z_{lead xing-0 vtx} [cm];#eta - #eta_{jet}", 40, -20, 20, 80, -0.8, 0.8);
+
+  for (int o = 0; o < kNObj; o++)
+  {
+    const std::string on = kObjName[o];
+    const std::string ot = kObjTitle[o];
+    for (int c = 0; c < kNPt; c++)
+    {
+      const std::string cn = kPtName[c];
+      const std::string ct = kPtTitle[c];
+      const std::vector<double> nB = lin(61, -0.5, 60.5);
+      const std::vector<double> sB = lin(120, 0, 60);
+      for (int r = 0; r < 2; r++)
+      {
+        const std::string rt = r == 0 ? "jet cone" : "perp cone";
+        h_nCone[o][c][r] = H3("h_n_" + on + "_" + cn + "_" + kConeName[r], ot + " " + ct + ", " + rt + ";p_{T}^{jet} [GeV];count;cut level",
+                              kNJetPt, jetB.data(), 61, nB.data(), kNLvl, lvlB.data());
+        h_sumPtCone[o][c][r] = H3("h_sumPt_" + on + "_" + cn + "_" + kConeName[r], ot + " " + ct + ", " + rt + ";p_{T}^{jet} [GeV];#Sigma p_{T} [GeV];cut level",
+                                  kNJetPt, jetB.data(), 120, sB.data(), kNLvl, lvlB.data());
+        labelLevels(h_nCone[o][c][r], o, 'z');
+        labelLevels(h_sumPtCone[o][c][r], o, 'z');
+      }
+      const std::vector<double> fB = lin(50, 0, 2);
+      h_chFrac[o][c] = H3("h_chFrac_" + on + "_" + cn, ot + " " + ct + ", jet cone;p_{T}^{jet} [GeV];#Sigma p_{T} / p_{T}^{jet};cut level",
+                          kNJetPt, jetB.data(), 50, fB.data(), kNLvl, lvlB.data());
+      labelLevels(h_chFrac[o][c], o, 'z');
+      const std::vector<double> regB = lin(101, -0.5, 100.5);
+      for (int g = 0; g < 3; g++)
+      {
+        h_nRegion[o][c][g] = H3("h_nRegion_" + on + "_" + cn + "_" + kRegName[g], ot + " " + ct + " |#eta|<1.1, " + kRegName[g] + " region of leading jet;p_{T}^{lead jet} [GeV];count;cut level",
+                                kNJetPt, jetB.data(), 101, regB.data(), kNLvl, lvlB.data());
+        labelLevels(h_nRegion[o][c][g], o, 'z');
+      }
+      for (int v = 0; v < 2; v++)
+      {
+        h_nInVtx[o][c][v] = H2("h_nInVtx_" + on + "_" + cn + "_" + kVtxName[v],
+                               ot + " " + ct + " in " + kVtxName[v] + " crossing-0 vertex (levels below the vertex requirement equal it);cut level;count",
+                               kNLvl, -0.5, kNLvl - 0.5, 101, -0.5, 100.5);
+        labelLevels(h_nInVtx[o][c][v], o, 'x');
+      }
+    }
+
+    const std::vector<double> d1 = lin(80, -1, 1);
+    const std::vector<double> zB = lin(20, -10, 10);
+    const std::vector<double> de = lin(80, -0.8, 0.8);
+    const std::vector<double> drB = lin(50, 0, 1);
+    h_dEtaDPhi[o] = H3("h_dEtaDPhi_" + on, ot + " p_{T} > 0.5 GeV;#phi - #phi_{jet};#eta - #eta_{jet};cut level", 80, d1.data(), 80, d1.data(), kNLvl, lvlB.data());
+    h_dEta_vtxZ[o] = H3("h_dEta_vtxZ_" + on, ot + " p_{T} > 0.5 GeV, |#Delta#phi| < 0.4;lead vertex z [cm];#eta - #eta_{jet};cut level", 20, zB.data(), 80, de.data(), kNLvl, lvlB.data());
+    for (int q = 0; q < 2; q++)
+    {
+      h_dPhi_pt[o][q] = H3(Form("h_dPhi_pt_%s_%s", on.c_str(), q ? "pos" : "neg"), Form("%s charge %s, |#Delta#eta| < 0.4;#phi - #phi_{jet};p_{T} [GeV];cut level", ot.c_str(), q ? "+" : "-"),
+                           80, de.data(), kNPtBins, kPtBins.data(), kNLvl, lvlB.data());
+      labelLevels(h_dPhi_pt[o][q], o, 'z');
+    }
+    h_dR_pt[o] = H3("h_dR_pt_" + on, ot + ";#DeltaR to jet axis;p_{T} [GeV];cut level", 50, drB.data(), kNPtBins, kPtBins.data(), kNLvl, lvlB.data());
+    labelLevels(h_dEtaDPhi[o], o, 'z');
+    labelLevels(h_dEta_vtxZ[o], o, 'z');
+    labelLevels(h_dR_pt[o], o, 'z');
+
+    const std::vector<double> etaB = lin(48, -1.2, 1.2);
+    const std::vector<double> phiB = lin(128, -M_PI, M_PI);
+    h_etaPhi[o] = H3("h_etaPhi_" + on, ot + ", selected events;#eta;#phi;cut level", 48, etaB.data(), 128, phiB.data(), kNLvl, lvlB.data());
+    labelLevels(h_etaPhi[o], o, 'z');
+    h_pt_lvl[o] = H2("h_pt_lvl_" + on, ot + ", selected events;p_{T} [GeV];cut level", 200, 0, 20, kNLvl, -0.5, kNLvl - 0.5);
+    labelLevels(h_pt_lvl[o], o, 'y');
+  }
+
+  h_nMvtx_lvl = H2("h_nMvtx_lvl", "tracks;MVTX clusters;cut level", 8, -0.5, 7.5, kNLvl, -0.5, kNLvl - 0.5);
+  h_nIntt_lvl = H2("h_nIntt_lvl", "tracks;INTT clusters;cut level", 8, -0.5, 7.5, kNLvl, -0.5, kNLvl - 0.5);
+  h_nTpc_lvl = H2("h_nTpc_lvl", "tracks;TPC clusters;cut level", 61, -0.5, 60.5, kNLvl, -0.5, kNLvl - 0.5);
+  h_nTpot_lvl = H2("h_nTpot_lvl", "tracks;TPOT clusters;cut level", 5, -0.5, 4.5, kNLvl, -0.5, kNLvl - 0.5);
+  h_chi2_lvl = H2("h_chi2_lvl", "tracks;#chi^{2}/ndf;cut level", 200, 0, 50, kNLvl, -0.5, kNLvl - 0.5);
+  for (TH1 *h : {(TH1 *) h_nMvtx_lvl, (TH1 *) h_nIntt_lvl, (TH1 *) h_nTpc_lvl, (TH1 *) h_nTpot_lvl, (TH1 *) h_chi2_lvl}) labelLevels(h, kTrk, 'y');
+
+  const std::vector<double> lvlB2 = lin(kNLvl, -0.5, kNLvl - 0.5);
+  const std::vector<double> phi64 = lin(64, -M_PI, M_PI);
+  const std::vector<double> dxy = lin(200, -1, 1);
+  const std::vector<double> dzB = lin(200, -2, 2);
+  const std::vector<double> eta22 = lin(22, -1.1, 1.1);
+  h_dcaXY_phi = H3("h_dcaXY_phi", "crossing-0 tracks;track #phi;DCA_{xy} to lead vertex [cm];cut level", 64, phi64.data(), 200, dxy.data(), kNLvl, lvlB2.data());
+  h_dcaXY0_phi = H3("h_dcaXY0_phi", "crossing-0 tracks;track #phi;DCA_{xy} to (0, 0, z_{vtx}) [cm];cut level", 64, phi64.data(), 200, dxy.data(), kNLvl, lvlB2.data());
+  h_dcaXY_pt = H3("h_dcaXY_pt", "crossing-0 tracks;p_{T} [GeV];DCA_{xy} to lead vertex [cm];cut level", kNPtBins, kPtBins.data(), 200, dxy.data(), kNLvl, lvlB2.data());
+  h_dcaZ_eta = H3("h_dcaZ_eta", "crossing-0 tracks;#eta;DCA_{z} to lead vertex [cm];cut level", 22, eta22.data(), 200, dzB.data(), kNLvl, lvlB2.data());
+  for (TH1 *h : {(TH1 *) h_dcaXY_phi, (TH1 *) h_dcaXY0_phi, (TH1 *) h_dcaXY_pt, (TH1 *) h_dcaZ_eta}) labelLevels(h, kTrk, 'z');
+
+  h_xing_nIntt = H2("h_xing_nIntt", "all tracks;crossing (last bin = unset);INTT clusters", kXingMax + 51, -50.5, kXingMax + 0.5, 6, -0.5, 5.5);
+  const std::vector<double> st3 = lin(3, -0.5, 2.5);
+  h_xingStat_pt_eta = H3("h_xingStat_pt_eta", "all tracks;p_{T} [GeV];#eta;0 = xing 0, 1 = other xing, 2 = unset", kNPtBins, kPtBins.data(), 22, eta22.data(), 3, st3.data());
+  h_xingStat_nSil = H2("h_xingStat_nSil", "all tracks;MVTX + INTT clusters;0 = xing 0, 1 = other xing, 2 = unset", 11, -0.5, 10.5, 3, -0.5, 2.5);
+
+  const std::vector<double> drj = lin(40, 0, 2);
+  const std::vector<double> ntpcB = lin(61, -0.5, 60.5);
+  const std::vector<double> nsilB = lin(11, -0.5, 10.5);
+  const std::vector<double> chiB = lin(100, 0, 50);
+  h_nTpc_dRjet = H3("h_nTpc_dRjet", "tracks;#DeltaR to closest calo jet;TPC clusters;cut level", 40, drj.data(), 61, ntpcB.data(), kNLvl, lvlB2.data());
+  h_nSil_dRjet = H3("h_nSil_dRjet", "tracks;#DeltaR to closest calo jet;MVTX + INTT clusters;cut level", 40, drj.data(), 11, nsilB.data(), kNLvl, lvlB2.data());
+  h_chi2_dRjet = H3("h_chi2_dRjet", "tracks;#DeltaR to closest calo jet;#chi^{2}/ndf;cut level", 40, drj.data(), 100, chiB.data(), kNLvl, lvlB2.data());
+  const std::vector<double> qB = lin(100, 0, 400);
+  const std::vector<double> ntB = lin(151, -0.5, 150.5);
+  h_nTrk_mbdQ = H3("h_nTrk_mbdQ", "tracks p_{T} > 0.2 per event;MBD charge sum N+S;tracks;cut level", 100, qB.data(), 151, ntB.data(), kNLvl, lvlB2.data());
+  for (TH1 *h : {(TH1 *) h_nTpc_dRjet, (TH1 *) h_nSil_dRjet, (TH1 *) h_chi2_dRjet, (TH1 *) h_nTrk_mbdQ}) labelLevels(h, kTrk, 'z');
+
+  h_tpcMatch_pt_eta = H3("h_tpcMatch_pt_eta", "TPC seeds;TPC seed p_{T} [GeV];#eta;0 = no Si cand, 1 = Si cand, 2 = xing-0 Si cand", kNPtBins, kPtBins.data(), 22, eta22.data(), 3, st3.data());
+  h_tpcMatch_phi = H2("h_tpcMatch_phi", "TPC seeds p_{T} > 0.5;#phi;0 = no Si cand, 1 = Si cand, 2 = xing-0 Si cand", 128, -M_PI, M_PI, 3, -0.5, 2.5);
+  h_tpcMatch_dRjet = H2("h_tpcMatch_dRjet", "TPC seeds p_{T} > 0.5;#DeltaR to closest calo jet;0 = no Si cand, 1 = Si cand, 2 = xing-0 Si cand", 40, 0, 2, 3, -0.5, 2.5);
+  h_candDEta_pt = H2("h_candDEta_pt", "Si candidates of TPC seeds;TPC seed p_{T} [GeV];#eta_{TPC} - #eta_{Si}", kNPtBins, kPtBins.data(), 100, -0.1, 0.1);
+  h_candDPhi_pt = H2("h_candDPhi_pt", "Si candidates of TPC seeds;TPC seed p_{T} [GeV];#phi_{TPC} - #phi_{Si}", kNPtBins, kPtBins.data(), 100, -0.2, 0.2);
+  h_candDZ_pt = H2("h_candDZ_pt", "crossing-0 Si candidates of TPC seeds;TPC seed p_{T} [GeV];z_{TPC} - z_{Si} [cm]", kNPtBins, kPtBins.data(), 100, -10, 10);
+  h_tpcNCand_pt = H2("h_tpcNCand_pt", "TPC seeds;TPC seed p_{T} [GeV];Si candidates", kNPtBins, kPtBins.data(), 21, -0.5, 20.5);
+}
+
+void trackCaloQA::bookTruth()
+{
+  const std::vector<double> lvlB = lin(kNLvl, -0.5, kNLvl - 0.5);
+
+  h_truthEvtCutflow = H1("h_truthEvtCutflow", "truth event selection;;events", 3, -0.5, 2.5);
+  const char *labels[3] = {"all", "truth vtx |z|", "truth jet"};
+  for (int i = 0; i < 3; i++) h_truthEvtCutflow->GetXaxis()->SetBinLabel(i + 1, labels[i]);
+  h_tNJets = H1("h_tNJets", "selected truth jets;;jets", 1, -0.5, 0.5);
+  h_tJetPt = H1("h_tJetPt", "selected truth jets;p_{T}^{jet} [GeV];jets", 70, 0, 70);
+  h_tJetEtaPhi = H2("h_tJetEtaPhi", "selected truth jets;#eta;#phi", 28, -0.7, 0.7, 64, -M_PI, M_PI);
+  for (int c = 0; c < kNPt; c++)
+  {
+    const std::string cn = kPtName[c];
+    const std::string ct = kPtTitle[c];
+    for (int r = 0; r < 2; r++)
+    {
+      const std::string rt = r == 0 ? "truth jet cone" : "perp cone";
+      h_tNCone[c][r] = H2("h_t_n_" + cn + "_" + kConeName[r], "charged primaries " + ct + ", " + rt + ";p_{T}^{truth jet} [GeV];count", kNJetPt, kJetPtLo, kJetPtHi, 61, -0.5, 60.5);
+      h_tSumPtCone[c][r] = H2("h_t_sumPt_" + cn + "_" + kConeName[r], "charged primaries " + ct + ", " + rt + ";p_{T}^{truth jet} [GeV];#Sigma p_{T} [GeV]", kNJetPt, kJetPtLo, kJetPtHi, 120, 0, 60);
+    }
+    h_tChFrac[c] = H2("h_t_chFrac_" + cn, "charged primaries " + ct + ", truth jet cone;p_{T}^{truth jet} [GeV];#Sigma p_{T} / p_{T}^{jet}", kNJetPt, kJetPtLo, kJetPtHi, 50, 0, 2);
+    for (int g = 0; g < 3; g++)
+    {
+      h_tNRegion[c][g] = H2("h_t_nRegion_" + cn + "_" + kRegName[g], "charged primaries " + ct + " |#eta|<1.1, " + kRegName[g] + " region of leading truth jet;p_{T}^{lead truth jet} [GeV];count",
+                            kNJetPt, kJetPtLo, kJetPtHi, 101, -0.5, 100.5);
+    }
+  }
+  h_tNVtx = H1("h_tNVtx", "truth primary vertices, truth-selected events;vertices;events", 11, -0.5, 10.5);
+  for (int v = 0; v < 2; v++)
+  {
+    h_tNInVtx[v] = H2(std::string("h_t_nInVtx_") + kVtxName[v], std::string("charged primaries |#eta|<1.1 from the ") + kVtxName[v] + " truth vertex;p_{T} cut;count", kNPt, -0.5, kNPt - 0.5, 101, -0.5, 100.5);
+    for (int c = 0; c < kNPt; c++) h_tNInVtx[v]->GetXaxis()->SetBinLabel(c + 1, kPtTitle[c]);
+  }
+  h_tDEtaDPhi = H2("h_t_dEtaDPhi", "charged primaries p_{T} > 0.5 GeV, truth jets;#phi - #phi_{jet};#eta - #eta_{jet}", 80, -1, 1, 80, -1, 1);
+  for (int q = 0; q < 2; q++)
+  {
+    h_tDPhi_pt[q] = H2(Form("h_t_dPhi_pt_%s", q ? "pos" : "neg"), Form("charged primaries charge %s, truth jets, |#Delta#eta| < 0.4;#phi - #phi_{jet};p_{T} [GeV]", q ? "+" : "-"), 80, -0.8, 0.8, kNPtBins, 0, 1);
+    h_tDPhi_pt[q]->GetYaxis()->Set(kNPtBins, kPtBins.data());
+    h_tcDPhi_pt[q] = H2(Form("h_tc_dPhi_pt_%s", q ? "pos" : "neg"), Form("charged primaries charge %s vs reco calo jet axis, |#Delta#eta| < 0.4;#phi - #phi_{calo jet};p_{T} [GeV]", q ? "+" : "-"), 80, -0.8, 0.8, kNPtBins, 0, 1);
+    h_tcDPhi_pt[q]->GetYaxis()->Set(kNPtBins, kPtBins.data());
+  }
+  h_tDR_pt = H2("h_t_dR_pt", "charged primaries, truth jets;#DeltaR to jet axis;p_{T} [GeV]", 50, 0, 1, kNPtBins, 0, 1);
+  h_tDR_pt->GetYaxis()->Set(kNPtBins, kPtBins.data());
+  h_tcDEta_vtxZ = H2("h_tc_dEta_vtxZ", "charged primaries p_{T} > 0.5 GeV vs reco calo jet axis, |#Delta#phi| < 0.4;lead vertex z [cm];#eta - #eta_{calo jet}", 20, -10, 10, 80, -0.8, 0.8);
+  h_tcDR_pt = H2("h_tc_dR_pt", "charged primaries vs reco calo jet axis;#DeltaR to calo jet axis;p_{T} [GeV]", 50, 0, 1, kNPtBins, 0, 1);
+  h_tcDR_pt->GetYaxis()->Set(kNPtBins, kPtBins.data());
+
+  h_jetMatchDR = H1("h_jetMatchDR", "selected calo jet to closest truth jet (2 = none);#DeltaR;jets", 100, 0, 2);
+  h_jetResp = H2("h_jetResp", "calo jets matched to truth jets #DeltaR < 0.3;p_{T}^{truth} [GeV];p_{T}^{reco} / p_{T}^{truth}", kNJetPt, kJetPtLo, kJetPtHi, 100, 0, 2);
+  h_jetDEta_tVtxZ = H2("h_jetDEta_tVtxZ", "calo jets matched to truth jets;truth vertex z [cm];#eta_{reco} - #eta_{truth}", 20, -10, 10, 100, -0.3, 0.3);
+  h_jetDPhi_tPt = H2("h_jetDPhi_tPt", "calo jets matched to truth jets;p_{T}^{truth} [GeV];#phi_{reco} - #phi_{truth}", kNJetPt, kJetPtLo, kJetPtHi, 100, -0.3, 0.3);
+  h_vtxDZ_truth = H2("h_vtxDZ_truth", "lead crossing-0 vertex;truth z [cm];z_{reco} - z_{truth} [cm]", 40, -20, 20, 200, -2, 2);
+  h_vtxDX_truth = H1("h_vtxDX_truth", "lead crossing-0 vertex;x_{reco} - x_{truth} [cm];events", 200, -0.5, 0.5);
+  h_vtxDY_truth = H1("h_vtxDY_truth", "lead crossing-0 vertex;y_{reco} - y_{truth} [cm];events", 200, -0.5, 0.5);
+
+  const std::vector<double> nB = lin(41, -0.5, 40.5);
+  for (int o = 0; o < kNObj; o++)
+  {
+    const std::string on = kObjName[o];
+    const std::string ot = kObjTitle[o];
+    for (int c = 0; c < kNPt; c++)
+    {
+      h_nTruth_nReco[o][c] = H3(std::string("h_nTruth_nReco_") + on + "_" + kPtName[c],
+                                ot + " " + kPtTitle[c] + ", matched jets;charged primaries in truth jet cone;" + ot + " in calo jet cone;cut level",
+                                41, nB.data(), 41, nB.data(), kNLvl, lvlB.data());
+      labelLevels(h_nTruth_nReco[o][c], o, 'z');
+    }
+  }
+
+  std::vector<std::vector<double>> effB(kNEffVar);
+  effB[0] = kPtBins;
+  effB[1] = lin(22, -1.1, 1.1);
+  effB[2] = lin(64, -M_PI, M_PI);
+  effB[3] = lin(20, -10, 10);
+  effB[4] = lin(40, 0, 2);
+  const std::vector<double> inJ = lin(2, -0.5, 1.5);
+  for (int k = 0; k < kNEffVar; k++)
+  {
+    const int nb = effB[k].size() - 1;
+    h_effDen[k] = H2(std::string("h_effDen_") + kEffVarName[k], std::string("charged primaries |#eta|<1.1 p_{T}>0.2, vertex-selected events;") + kEffVarTitle[k] + ";0 = all, 1 = in truth jet cone",
+                     nb, effB[k].data(), 2, -0.5, 1.5);
+    for (int o = 0; o < kNObj; o++)
+    {
+      h_effNum[o][k] = H3(std::string("h_effNum_") + kObjName[o] + "_" + kEffVarName[k], std::string("charged primaries matched to ") + kObjTitle[o] + ";" + kEffVarTitle[k] + ";0 = all, 1 = in truth jet cone;cut level",
+                          nb, effB[k].data(), 2, inJ.data(), kNLvl, lvlB.data());
+      labelLevels(h_effNum[o][k], o, 'z');
+    }
+  }
+  const std::vector<double> dupB = lin(6, -0.5, 5.5);
+  for (int o = 0; o < kNObj; o++)
+  {
+    h_dupl[o] = H3(std::string("h_dupl_") + kObjName[o], std::string("charged primaries;truth p_{T} [GeV];") + kObjTitle[o] + " matched to the particle;cut level",
+                   kNPtBins, kPtBins.data(), 6, dupB.data(), kNLvl, lvlB.data());
+    labelLevels(h_dupl[o], o, 'z');
+  }
+  const std::vector<double> orB = lin(4, -0.5, 3.5);
+  h_trkOrigin = H3("h_trkOrigin", "tracks, selected events;p_{T} [GeV];0 signal primary, 1 signal secondary, 2 not in signal truth (pileup), 3 no truth match;cut level",
+                   kNPtBins, kPtBins.data(), 4, orB.data(), kNLvl, lvlB.data());
+  h_trkOrigin_jet = H3("h_trkOrigin_jet", "tracks in calo jet cones;p_{T} [GeV];0 signal primary, 1 signal secondary, 2 not in signal truth (pileup), 3 no truth match;cut level",
+                       kNPtBins, kPtBins.data(), 4, orB.data(), kNLvl, lvlB.data());
+  labelLevels(h_trkOrigin, kTrk, 'z');
+  labelLevels(h_trkOrigin_jet, kTrk, 'z');
+}
+
+//____________________________________________________________________________..
+void trackCaloQA::countCones(const std::vector<Cand> &cands, int nLvl, const std::vector<JetAxis> &jets,
+                             std::vector<double> &n, std::vector<double> &s, std::vector<double> &reg) const
+{
+  const int nJ = jets.size();
+  n.assign(kNPt * 2 * nJ * nLvl, 0);
+  s.assign(kNPt * 2 * nJ * nLvl, 0);
+  reg.assign(kNPt * 3 * nLvl, 0);
+  const double R2 = m_coneR * m_coneR;
+  for (const auto &cd : cands)
+  {
+    if (cd.level < 0) continue;
+    int cone = -1;
+    int jIdx = -1;
+    for (int ij = 0; ij < nJ && cone < 0; ij++)
+    {
+      const double dp = dphi(cd.phi, jets[ij].phi);
+      const double de = cd.eta - jets[ij].eta;
+      if (dp * dp + de * de < R2)
+      {
+        cone = 0;
+        jIdx = ij;
+      }
+    }
+    for (int ij = 0; ij < nJ && cone < 0; ij++)
+    {
+      const double dp = dphi(cd.phi, jets[ij].phi + M_PI / 2);
+      const double de = cd.eta - jets[ij].eta;
+      if (dp * dp + de * de < R2)
+      {
+        cone = 1;
+        jIdx = ij;
+      }
+    }
+    int region = -1;
+    if (nJ > 0 && std::abs(cd.eta) < m_partEtaMax)
+    {
+      const double adp = std::abs(dphi(cd.phi, jets[0].phi));
+      region = adp < M_PI / 3 ? 0 : (adp < 2 * M_PI / 3 ? 1 : 2);
+    }
+    const int top = std::min(cd.level, nLvl - 1);
+    for (int c = 0; c < kNPt; c++)
+    {
+      if (cd.pt <= kPtCut[c]) continue;
+      for (int L = 0; L <= top; L++)
+      {
+        if (cone >= 0)
+        {
+          const int idx = ((c * 2 + cone) * nJ + jIdx) * nLvl + L;
+          n[idx] += 1;
+          s[idx] += cd.pt;
+        }
+        if (region >= 0) reg[(c * 3 + region) * nLvl + L] += 1;
+      }
+    }
+  }
+}
+
+//____________________________________________________________________________..
+int trackCaloQA::process_event(PHCompositeNode *topNode)
+{
+  auto *trackmap = findNode::getClass<SvtxTrackMap>(topNode, "SvtxTrackMap");
+  auto *vertexmap = findNode::getClass<SvtxVertexMap>(topNode, "SvtxVertexMap");
+  auto *mbdVtxMap = findNode::getClass<MbdVertexMap>(topNode, "MbdVertexMap");
+  auto *jets = findNode::getClass<JetContainer>(topNode, m_jetNodeName);
+  if (!trackmap || !vertexmap || !mbdVtxMap || !jets)
+  {
+    if (Verbosity()) std::cout << "trackCaloQA: missing track, vertex, MBD vertex or jet node. Aborting" << std::endl;
+    return Fun4AllReturnCodes::ABORTEVENT;
+  }
+  // every fill below is weighted by the sample cross section (1 if none is set), so jet samples
+  // with equal statistics can be hadd-ed directly; divide by the events per sample afterwards
+  m_w = m_xsec > 0 ? m_xsec : 1.0;
+
+  // ---------------- jet-sample stitching cuts, before anything else is filled
+  h_sampleNorm->Fill(1);
+  h_sampleNorm->Fill(2, m_xsec);
+  {
+    float leadTruth = -1;
+    if (m_leadTruthLo > 0 || m_leadTruthHi > 0)
+    {
+      auto *tjets = findNode::getClass<JetContainer>(topNode, m_truthJetNode);
+      if (!tjets)
+      {
+        std::cout << "trackCaloQA: truth-jet window set but no " << m_truthJetNode << " node. Aborting" << std::endl;
+        return Fun4AllReturnCodes::ABORTRUN;
+      }
+      for (auto *j : *tjets)
+      {
+        if (j) leadTruth = std::max(leadTruth, j->get_pt());
+      }
+      h_leadTruthJetPt->Fill(leadTruth, m_w);
+      if ((m_leadTruthLo > 0 && leadTruth < m_leadTruthLo) || (m_leadTruthHi > 0 && leadTruth >= m_leadTruthHi))
+      {
+        h_sampleNorm->Fill(4);
+        return Fun4AllReturnCodes::EVENT_OK;
+      }
+    }
+    float leadRaw = -1;
+    if (auto *rjets = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode))
+    {
+      for (auto *j : *rjets)
+      {
+        if (j) leadRaw = std::max(leadRaw, j->get_pt());
+      }
+    }
+    else if (m_leadRecoMax > 0)
+    {
+      std::cout << "trackCaloQA: reco-jet maximum set but no " << m_rawRecoJetNode << " node. Aborting" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+    if (m_leadRecoMax > 0 && leadRaw > m_leadRecoMax)
+    {
+      h_sampleNorm->Fill(5);
+      return Fun4AllReturnCodes::EVENT_OK;
+    }
+    h_sampleNorm->Fill(3);
+    if (leadTruth >= 0) h_leadTruthJetPt_acc->Fill(leadTruth, m_w);
+    h_leadRawRecoJetPt_acc->Fill(leadRaw, m_w);
+  }
+
+  // optional: seeds (left out of some data passes), MBD charge, truth
+  auto *tpcSeeds = findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
+  auto *siSeeds = findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");
+  auto *svtxSeeds = findNode::getClass<TrackSeedContainer>(topNode, "SvtxTrackSeedContainer");
+  const bool haveSeeds = tpcSeeds && siSeeds && svtxSeeds;
+  auto *mbdOut = findNode::getClass<MbdOut>(topNode, "MbdOut");
+  PHG4TruthInfoContainer *truthinfo = m_doTruth ? findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo") : nullptr;
+  SvtxPHG4ParticleMap *trk2truth = m_doTruth ? findNode::getClass<SvtxPHG4ParticleMap>(topNode, "SvtxPHG4ParticleMap") : nullptr;
+
+  // =====================================================================================
+  // truth: charged primaries and anti-kT R = 0.4 jets from all visible primaries
+  std::vector<TruthPart> tCharged;  // |eta| < 1.1, pT > lowest cut
+  std::vector<JetAxis> tJets;       // selected (pT, |eta|) truth jets, pT ordered
+  std::vector<JetAxis> tJetsAll;    // all truth jets pT > 3 GeV, |eta| < 1.1, for matching
+  float tVtxX = NAN;
+  float tVtxY = NAN;
+  float tVtxZ = NAN;
+  if (truthinfo)
+  {
+    h_truthEvtCutflow->Fill(0.0, m_w);
+    if (PHG4VtxPoint *pv = truthinfo->GetPrimaryVtx(truthinfo->GetPrimaryVertexIndex()))
+    {
+      tVtxX = pv->get_x();
+      tVtxY = pv->get_y();
+      tVtxZ = pv->get_z();
+    }
+    std::vector<fastjet::PseudoJet> inputs;
+    std::map<int, std::array<int, kNPt>> chPerVtx;
+    std::set<int> vtxIds;
+    const auto range = truthinfo->GetPrimaryParticleRange();
+    for (auto it = range.first; it != range.second; ++it)
+    {
+      const PHG4Particle *p = it->second;
+      if (!p || isNeutrino(p->get_pid())) continue;
+      const double px = p->get_px();
+      const double py = p->get_py();
+      const double pz = p->get_pz();
+      const double ppt = std::hypot(px, py);
+      if (!(ppt > 0)) continue;
+      vtxIds.insert(p->get_vtx_id());
+      const double peta = std::asinh(pz / ppt);
+      if (std::abs(peta) > m_partEtaMax) continue;
+      inputs.emplace_back(px, py, pz, p->get_e());
+      const int q = pdgCharge(p->get_pid());
+      if (q == 0 || ppt <= kPtCut[0]) continue;
+      tCharged.push_back({p->get_track_id(), (float) ppt, (float) peta, (float) std::atan2(py, px), q, p->get_vtx_id()});
+      auto &cnt = chPerVtx[p->get_vtx_id()];
+      for (int c = 0; c < kNPt; c++)
+      {
+        if (ppt > kPtCut[c]) cnt[c]++;
+      }
+    }
+    fastjet::ClusterSequence cs(inputs, fastjet::JetDefinition(fastjet::antikt_algorithm, 0.4));
+    for (const auto &j : fastjet::sorted_by_pt(cs.inclusive_jets(3.0)))
+    {
+      if (std::abs(j.eta()) > m_partEtaMax) continue;
+      const JetAxis ax{(float) j.perp(), (float) j.eta(), (float) j.phi_std()};
+      tJetsAll.push_back(ax);
+      if (ax.pt >= m_jetPtMin && std::abs(ax.eta) <= m_jetEtaMax) tJets.push_back(ax);
+    }
+
+    if (std::isfinite(tVtxZ) && std::abs(tVtxZ) < m_vtxZCut)
+    {
+      h_truthEvtCutflow->Fill(1.0, m_w);
+      h_tNVtx->Fill(vtxIds.size(), m_w);
+      // truth vertices ordered by charged multiplicity (pT > 0.2)
+      std::vector<std::array<int, kNPt>> vc;
+      for (const auto &[vid, cnt] : chPerVtx) vc.push_back(cnt);
+      std::sort(vc.begin(), vc.end(), [](const auto &a, const auto &b) { return a[0] > b[0]; });
+      for (int v = 0; v < 2 && v < (int) vc.size(); v++)
+      {
+        for (int c = 0; c < kNPt; c++) h_tNInVtx[v]->Fill(c, vc[v][c], m_w);
+      }
+
+      if (!tJets.empty())
+      {
+        h_truthEvtCutflow->Fill(2.0, m_w);
+        std::vector<Cand> tc;
+        for (const auto &tp : tCharged) tc.push_back({tp.pt, tp.eta, tp.phi, tp.charge, 0, {-1, -1}});
+        std::vector<double> n, s, reg;
+        countCones(tc, 1, tJets, n, s, reg);
+        const int nJ = tJets.size();
+        for (int ij = 0; ij < nJ; ij++)
+        {
+          h_tNJets->Fill(0.0, m_w);
+          h_tJetPt->Fill(tJets[ij].pt, m_w);
+          h_tJetEtaPhi->Fill(tJets[ij].eta, tJets[ij].phi, m_w);
+          for (int c = 0; c < kNPt; c++)
+          {
+            for (int r = 0; r < 2; r++)
+            {
+              const int idx = (c * 2 + r) * nJ + ij;
+              h_tNCone[c][r]->Fill(tJets[ij].pt, n[idx], m_w);
+              h_tSumPtCone[c][r]->Fill(tJets[ij].pt, s[idx], m_w);
+            }
+            h_tChFrac[c]->Fill(tJets[ij].pt, s[(c * 2) * nJ + ij] / tJets[ij].pt, m_w);
+          }
+          for (const auto &tp : tCharged)
+          {
+            const double dp = dphi(tp.phi, tJets[ij].phi);
+            const double de = tp.eta - tJets[ij].eta;
+            const double dr = std::hypot(dp, de);
+            if (tp.pt > 0.5 && std::abs(dp) < 1 && std::abs(de) < 1) h_tDEtaDPhi->Fill(dp, de, m_w);
+            if (std::abs(de) < m_coneR) h_tDPhi_pt[tp.charge > 0]->Fill(dp, tp.pt, m_w);
+            if (dr < 1) h_tDR_pt->Fill(dr, tp.pt, m_w);
+          }
+        }
+        for (int c = 0; c < kNPt; c++)
+        {
+          for (int g = 0; g < 3; g++) h_tNRegion[c][g]->Fill(tJets[0].pt, reg[c * 3 + g], m_w);
+        }
+      }
+    }
+  }
+
+  // =====================================================================================
+  // reco event selection, same as trackEEC / seedJetQA
+  h_evtCutflow->Fill(0.0, m_w);
+  const MbdVertex *mbdvtx = nullptr;
+  for (const auto &[mkey, mvtx] : *mbdVtxMap)
+  {
+    if (mvtx && mvtx->get_beam_crossing() == 0 && std::isfinite(mvtx->get_z()))
+    {
+      mbdvtx = mvtx;
+      break;
+    }
+  }
+  if (!mbdvtx || std::abs(mbdvtx->get_z()) > m_mbdZCut) return Fun4AllReturnCodes::EVENT_OK;
+  h_evtCutflow->Fill(1.0, m_w);
+
+  SvtxVertex *pvtx = nullptr;
+  SvtxVertex *svtx = nullptr;
+  int nXing0 = 0;
+  for (const auto &[vkey, vtx] : *vertexmap)
+  {
+    if (!vtx || vtx->get_beam_crossing() != 0) continue;
+    nXing0++;
+    if (!pvtx || vtx->size_tracks() > pvtx->size_tracks())
+    {
+      svtx = pvtx;
+      pvtx = vtx;
+    }
+    else if (!svtx || vtx->size_tracks() > svtx->size_tracks())
+    {
+      svtx = vtx;
+    }
+  }
+  if (!pvtx || pvtx->size_tracks() == 0) return Fun4AllReturnCodes::EVENT_OK;
+  h_evtCutflow->Fill(2.0, m_w);
+  if (!std::isfinite(pvtx->get_z()) || std::abs(pvtx->get_z()) > m_vtxZCut) return Fun4AllReturnCodes::EVENT_OK;
+  h_evtCutflow->Fill(3.0, m_w);
+
+  SvtxVertex *vtxRef[2] = {pvtx, svtx};
+  Acts::Vector3 vpos[2];
+  for (int v = 0; v < 2; v++)
+  {
+    if (vtxRef[v]) vpos[v] = Acts::Vector3(vtxRef[v]->get_x(), vtxRef[v]->get_y(), vtxRef[v]->get_z());
+  }
+  Acts::Vector3 beamPos(0, 0, pvtx->get_z());
+  const float zv = pvtx->get_z();
+
+  // ---------------- tracks with their cut levels
+  struct TrkExtra
+  {
+    unsigned int key{0};
+    short int xing{0};
+    int nMvtx{0};
+    int nIntt{0};
+    int nTpc{0};
+    int nTpot{0};
+    float chi2{0};
+    float dcaXY{0};
+    float dcaZ{0};
+    float dcaXY0{0};
+  };
+  std::vector<Cand> cands[kNObj];
+  std::vector<TrkExtra> trkX;
+  for (const auto &[key, track] : *trackmap)
+  {
+    if (!track) continue;
+    const double px = track->get_px();
+    const double py = track->get_py();
+    const double pz = track->get_pz();
+    const double tpt = std::hypot(px, py);
+    if (!std::isfinite(tpt) || tpt <= 0) continue;
+    Cand cd;
+    cd.pt = tpt;
+    cd.eta = std::asinh(pz / tpt);
+    cd.phi = std::atan2(py, px);
+    cd.charge = track->get_charge();
+    TrkExtra ex;
+    ex.key = key;
+    ex.xing = track->get_crossing();
+    countClusters(track, ex.nMvtx, ex.nIntt, ex.nTpc, ex.nTpot);
+    ex.chi2 = track->get_ndf() > 0 ? track->get_chisq() / track->get_ndf() : 999;
+    const int nSil = ex.nMvtx + ex.nIntt;
+
+    // levels from the vertex requirement on, with vertex v as the reference
+    auto chainFrom = [&](int v, bool &dcaSet) -> int
+    {
+      int lvl = kLvlLeadVtx;
+      auto dca = TrackAnalysisUtils::get_dca(track, vpos[v]);
+      if (v == 0)
+      {
+        ex.dcaXY = dca.first.first;
+        ex.dcaZ = dca.second.first;
+        dcaSet = true;
+      }
+      if (std::abs(dca.first.first) > m_dcaXYCut || std::abs(dca.second.first) > m_dcaZCut) return lvl;
+      lvl = kLvlDCA;
+      if (nSil < m_minSilHits) return lvl;
+      lvl = kLvlNSil;
+      if (ex.nTpc < m_minTPCHits) return lvl;
+      lvl = kLvlNTPC;
+      if (ex.chi2 >= m_chi2NdfCut) return lvl;
+      return kLvlChi2;
+    };
+    bool dcaSet = false;
+    cd.level = kLvlAll;
+    if (ex.xing == 0)
+    {
+      cd.level = kLvlXing0;
+      for (int v = 0; v < 2; v++)
+      {
+        if (!vtxRef[v] || track->get_vertex_id() != vtxRef[v]->get_id()) continue;
+        cd.vtxLevel[v] = chainFrom(v, dcaSet);
+      }
+      cd.level = std::max(cd.level, cd.vtxLevel[0]);
+      if (!dcaSet)
+      {
+        auto dca = TrackAnalysisUtils::get_dca(track, vpos[0]);
+        ex.dcaXY = dca.first.first;
+        ex.dcaZ = dca.second.first;
+      }
+      ex.dcaXY0 = TrackAnalysisUtils::get_dca(track, beamPos).first.first;
+    }
+    cands[kTrk].push_back(cd);
+    trkX.push_back(ex);
+  }
+
+  // ---------------- seeds
+  std::vector<int> tpcMatchStat;  // per TPC seed in cands[kTpc] order
+  if (haveSeeds)
+  {
+    // silicon candidates of each TPC seed
+    std::map<unsigned int, std::vector<std::pair<unsigned int, short int>>> candOf;
+    for (const auto *seed : *svtxSeeds)
+    {
+      if (!seed) continue;
+      const unsigned int siIdx = seed->get_silicon_seed_index();
+      if (siIdx == UINT_MAX) continue;
+      candOf[seed->get_tpc_seed_index()].emplace_back(siIdx, seed->get_crossing());
+    }
+    auto inVtxZ = [&](float z, int v) { return vtxRef[v] && std::isfinite(z) && std::abs(z - vpos[v].z()) < m_seedDzCut; };
+
+    for (unsigned int tpcIdx = 0; tpcIdx < tpcSeeds->size(); tpcIdx++)
+    {
+      const auto *seed = tpcSeeds->get(tpcIdx);
+      if (!seed) continue;
+      Cand cd;
+      cd.pt = seed->get_pt();
+      cd.eta = seed->get_eta();
+      cd.phi = seed->get_phi();
+      cd.charge = seed->get_charge();
+      if (!std::isfinite(cd.pt) || !std::isfinite(cd.eta) || !std::isfinite(cd.phi)) continue;
+      const float zTpc = TrackSeedHelper::get_z(seed);
+
+      bool anyXing0 = false;
+      bool matchInVtx[2] = {false, false};
+      const auto it = candOf.find(tpcIdx);
+      const int nCand = it == candOf.end() ? 0 : it->second.size();
+      if (nCand > 0)
+      {
+        for (const auto &[siIdx, xing] : it->second)
+        {
+          const auto *si = siSeeds->get(siIdx);
+          if (!si) continue;
+          h_candDEta_pt->Fill(cd.pt, cd.eta - si->get_eta(), m_w);
+          h_candDPhi_pt->Fill(cd.pt, dphi(cd.phi, si->get_phi()), m_w);
+          if (xing != 0) continue;
+          anyXing0 = true;
+          const float zSi = TrackSeedHelper::get_z(si);
+          if (std::isfinite(zSi) && std::isfinite(zTpc)) h_candDZ_pt->Fill(cd.pt, zTpc - zSi, m_w);
+          for (int v = 0; v < 2; v++) matchInVtx[v] = matchInVtx[v] || inVtxZ(zSi, v);
+        }
+      }
+      h_tpcNCand_pt->Fill(cd.pt, nCand, m_w);
+      tpcMatchStat.push_back(nCand == 0 ? 0 : (anyXing0 ? 2 : 1));
+
+      // TPC seed: crossing 0 = its own crossing, or a crossing-0 Si candidate; vertex by its own z
+      const bool tpcXing0 = seed->get_crossing() == 0 || anyXing0;
+      cd.level = tpcXing0 ? (inVtxZ(zTpc, 0) ? 2 : 1) : 0;
+      for (int v = 0; v < 2; v++) cd.vtxLevel[v] = (tpcXing0 && inVtxZ(zTpc, v)) ? 2 : -1;
+      cands[kTpc].push_back(cd);
+
+      // matched seed, one per TPC seed with at least one Si candidate; vertex by the Si z
+      if (nCand > 0)
+      {
+        Cand cm = cd;
+        cm.level = anyXing0 ? (matchInVtx[0] ? 2 : 1) : 0;
+        for (int v = 0; v < 2; v++) cm.vtxLevel[v] = matchInVtx[v] ? 2 : -1;
+        cands[kMatch].push_back(cm);
+      }
+    }
+
+    for (unsigned int siIdx = 0; siIdx < siSeeds->size(); siIdx++)
+    {
+      const auto *seed = siSeeds->get(siIdx);
+      if (!seed) continue;
+      Cand cd;
+      cd.pt = seed->get_pt();
+      cd.eta = seed->get_eta();
+      cd.phi = seed->get_phi();
+      cd.charge = seed->get_charge();
+      if (!std::isfinite(cd.pt) || !std::isfinite(cd.eta) || !std::isfinite(cd.phi)) continue;
+      const float zSi = TrackSeedHelper::get_z(seed);
+      const bool x0 = seed->get_crossing() == 0;
+      cd.level = x0 ? (inVtxZ(zSi, 0) ? 2 : 1) : 0;
+      for (int v = 0; v < 2; v++) cd.vtxLevel[v] = (x0 && inVtxZ(zSi, v)) ? 2 : -1;
+      cands[kSi].push_back(cd);
+    }
+  }
+
+  // =====================================================================================
+  // efficiency and track origin: vertex-selected events with truth
+  std::vector<int> trkOrigin(cands[kTrk].size(), -1);
+  if (truthinfo)
+  {
+    std::map<int, int> tIndex;
+    for (int i = 0; i < (int) tCharged.size(); i++) tIndex[tCharged[i].id] = i;
+    const int nT = tCharged.size();
+    // highest level reached and objects matched, per truth particle: [obj][particle][level]
+    std::vector<int> found[kNObj];
+    std::vector<std::vector<int>> nMatched[kNObj];
+    for (int o = 0; o < kNObj; o++)
+    {
+      found[o].assign(nT, -1);
+      nMatched[o].assign(nT, std::vector<int>(kNLvl, 0));
+    }
+    auto credit = [&](int o, int ti, int lvl)
+    {
+      found[o][ti] = std::max(found[o][ti], lvl);
+      for (int L = 0; L <= std::min(lvl, kNLvl - 1); L++) nMatched[o][ti][L]++;
+    };
+
+    // tracks: truth association from SvtxPHG4ParticleMap when present, origin of every track
+    for (int k = 0; k < (int) cands[kTrk].size(); k++)
+    {
+      int best = INT_MIN;
+      if (trk2truth)
+      {
+        auto it = trk2truth->find(trkX[k].key);
+        if (it != trk2truth->end() && !it->second.empty() && !it->second.rbegin()->second.empty()) best = *it->second.rbegin()->second.begin();
+      }
+      if (best == INT_MIN)
+      {
+        trkOrigin[k] = trk2truth ? 3 : -1;
+        continue;
+      }
+      const PHG4Particle *p = truthinfo->GetParticle(best);
+      trkOrigin[k] = !p ? 2 : (truthinfo->is_primary(p) ? 0 : 1);
+      if (auto ti = tIndex.find(best); ti != tIndex.end()) credit(kTrk, ti->second, cands[kTrk][k].level);
+    }
+    // seeds (and tracks without the truth map): kinematic match. TPC-only seeds have no z0
+    // constraint, so their eta is off by up to ~0.07 at large |eta| and phi by a few 0.01 at
+    // low pT; silicon seed angles are precise but their pT is not
+    auto kinMatch = [&](int o)
+    {
+      const double maxDEta = (o == kTpc || o == kMatch) ? 0.1 : 0.01;
+      const double maxDPhi = (o == kTpc || o == kMatch) ? 0.05 : 0.02;
+      const double maxDPt = o == kSi ? 1e9 : 0.2;
+      for (int ti = 0; ti < nT; ti++)
+      {
+        const auto &tp = tCharged[ti];
+        for (const auto &cd : cands[o])
+        {
+          if (std::abs(cd.eta - tp.eta) > maxDEta) continue;
+          if (std::abs(dphi(cd.phi, tp.phi)) > maxDPhi) continue;
+          if (std::abs(cd.pt / tp.pt - 1) > maxDPt) continue;
+          credit(o, ti, cd.level);
+        }
+      }
+    };
+    if (!trk2truth) kinMatch(kTrk);
+    if (haveSeeds)
+    {
+      kinMatch(kTpc);
+      kinMatch(kSi);
+      kinMatch(kMatch);
+    }
+
+    for (int ti = 0; ti < nT; ti++)
+    {
+      const auto &tp = tCharged[ti];
+      double dRj = 1.999;
+      for (const auto &j : tJets) dRj = std::min(dRj, std::hypot(tp.eta - j.eta, dphi(tp.phi, j.phi)));
+      const double var[kNEffVar] = {tp.pt, tp.eta, tp.phi, tVtxZ, std::min(dRj, 1.999)};
+      const bool inJet = dRj < m_coneR;
+      for (int k = 0; k < kNEffVar; k++)
+      {
+        h_effDen[k]->Fill(var[k], 0.0, m_w);
+        if (inJet) h_effDen[k]->Fill(var[k], 1.0, m_w);
+      }
+      for (int o = 0; o < kNObj; o++)
+      {
+        if (o != kTrk && !haveSeeds) continue;
+        for (int L = 0; L <= std::min(found[o][ti], kNLvl - 1); L++)
+        {
+          for (int k = 0; k < kNEffVar; k++)
+          {
+            h_effNum[o][k]->Fill(var[k], 0.0, (double) L, m_w);
+            if (inJet) h_effNum[o][k]->Fill(var[k], 1.0, (double) L, m_w);
+          }
+        }
+        for (int L = 0; L < nLevels(o); L++) h_dupl[o]->Fill(tp.pt, (double) std::min(nMatched[o][ti][L], 5), (double) L, m_w);
+      }
+    }
+
+    h_vtxDZ_truth->Fill(tVtxZ, zv - tVtxZ, m_w);
+    h_vtxDX_truth->Fill(pvtx->get_x() - tVtxX, m_w);
+    h_vtxDY_truth->Fill(pvtx->get_y() - tVtxY, m_w);
+  }
+
+  // =====================================================================================
+  // calo jets
+  std::vector<JetAxis> cJets;
+  for (auto *jet : *jets)
+  {
+    if (jet && jet->get_pt() >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax) cJets.push_back({jet->get_pt(), jet->get_eta(), jet->get_phi()});
+  }
+  if (cJets.empty()) return Fun4AllReturnCodes::EVENT_OK;
+  std::sort(cJets.begin(), cJets.end(), [](const JetAxis &a, const JetAxis &b) { return a.pt > b.pt; });
+  h_evtCutflow->Fill(4.0, m_w);
+  const int nJ = cJets.size();
+
+  h_nVtx_all->Fill(vertexmap->size(), m_w);
+  h_nVtx_xing0->Fill(nXing0, m_w);
+  h_vtxNtrk_lead_sub->Fill(pvtx->size_tracks(), svtx ? svtx->size_tracks() : 0, m_w);
+  if (svtx) h_vtx_dz_lead_sub->Fill(pvtx->get_z() - svtx->get_z(), m_w);
+  h_vtxZ->Fill(zv, m_w);
+  h_vtxXY->Fill(pvtx->get_x(), pvtx->get_y(), m_w);
+  h_vtxZ_mbdZ->Fill(zv, mbdvtx->get_z(), m_w);
+  const double mbdQ = mbdOut ? mbdOut->get_q(0) + mbdOut->get_q(1) : -1;
+  if (mbdOut) h_mbdQsum->Fill(mbdQ, m_w);
+  // replicate GlobalVertexReco (SVTX only) + TowerJetInput: first SVTX vertex with finite z
+  const SvtxVertex *jetVtx = nullptr;
+  for (const auto &[vkey, vtx] : *vertexmap)
+  {
+    if (vtx && std::isfinite(vtx->get_z()))
+    {
+      jetVtx = vtx;
+      break;
+    }
+  }
+  const double jetVtxDz = jetVtx ? jetVtx->get_z() - zv : -999;
+  h_jetVtx_xing->Fill(jetVtx ? xingBin(jetVtx->get_beam_crossing()) : kXingMax, m_w);
+  if (jetVtx) h_jetVtx_dz->Fill(jetVtxDz, m_w);
+  for (const auto &j : cJets)
+  {
+    h_nJets->Fill(0.0, m_w);
+    h_jetPt->Fill(j.pt, m_w);
+    h_jetEtaPhi->Fill(j.eta, j.phi, m_w);
+    h_jetEta_vtxZ->Fill(zv, j.eta, m_w);
+    h_jetEta_mbdZ->Fill(mbdvtx->get_z(), j.eta, m_w);
+  }
+
+  // per-jet counts (the requested numbers), regions, vertices
+  std::vector<double> nC[kNObj], sC[kNObj], regC[kNObj];
+  for (int o = 0; o < kNObj; o++)
+  {
+    if (o != kTrk && !haveSeeds) continue;
+    const int nL = nLevels(o);
+    countCones(cands[o], nL, cJets, nC[o], sC[o], regC[o]);
+    for (int c = 0; c < kNPt; c++)
+    {
+      for (int ij = 0; ij < nJ; ij++)
+      {
+        for (int L = 0; L < nL; L++)
+        {
+          for (int r = 0; r < 2; r++)
+          {
+            const int idx = ((c * 2 + r) * nJ + ij) * nL + L;
+            h_nCone[o][c][r]->Fill(cJets[ij].pt, nC[o][idx], L, m_w);
+            h_sumPtCone[o][c][r]->Fill(cJets[ij].pt, sC[o][idx], L, m_w);
+          }
+          h_chFrac[o][c]->Fill(cJets[ij].pt, sC[o][((c * 2) * nJ + ij) * nL + L] / cJets[ij].pt, L, m_w);
+        }
+      }
+      for (int L = 0; L < nL; L++)
+      {
+        for (int g = 0; g < 3; g++) h_nRegion[o][c][g]->Fill(cJets[0].pt, regC[o][(c * 3 + g) * nL + L], L, m_w);
+        for (int v = 0; v < 2; v++)
+        {
+          if (!vtxRef[v]) continue;
+          int cnt = 0;
+          for (const auto &cd : cands[o])
+          {
+            if (cd.pt > kPtCut[c] && cd.vtxLevel[v] >= L) cnt++;
+          }
+          h_nInVtx[o][c][v]->Fill(L, cnt, m_w);
+        }
+      }
+    }
+
+    // geometry relative to the jet axis, inclusive kinematics
+    for (const auto &cd : cands[o])
+    {
+      const int top = std::min(cd.level, nL - 1);
+      for (int L = 0; L <= top; L++)
+      {
+        h_etaPhi[o]->Fill(cd.eta, cd.phi, L, m_w);
+        h_pt_lvl[o]->Fill(cd.pt, L, m_w);
+      }
+      for (const auto &j : cJets)
+      {
+        const double dp = dphi(cd.phi, j.phi);
+        const double de = cd.eta - j.eta;
+        const double dr = std::hypot(dp, de);
+        if (dr > 1.5) continue;
+        for (int L = 0; L <= top; L++)
+        {
+          if (cd.pt > 0.5 && std::abs(dp) < 1 && std::abs(de) < 1) h_dEtaDPhi[o]->Fill(dp, de, L, m_w);
+          if (cd.pt > 0.5 && std::abs(dp) < m_coneR) h_dEta_vtxZ[o]->Fill(zv, de, L, m_w);
+          if (o == kTrk && L == kLvlLeadVtx && jetVtx && cd.pt > 0.5 && std::abs(dp) < m_coneR) h_dEta_jetVtxDz->Fill(jetVtxDz, de, m_w);
+          if (std::abs(de) < m_coneR) h_dPhi_pt[o][cd.charge > 0]->Fill(dp, cd.pt, L, m_w);
+          if (dr < 1) h_dR_pt[o]->Fill(dr, cd.pt, L, m_w);
+        }
+      }
+    }
+  }
+
+  // track-only QA
+  std::vector<int> nTrkLvl(kNLvl, 0);
+  for (int k = 0; k < (int) cands[kTrk].size(); k++)
+  {
+    const auto &cd = cands[kTrk][k];
+    const auto &ex = trkX[k];
+    double dRj = 1.999;
+    for (const auto &j : cJets) dRj = std::min(dRj, std::hypot(cd.eta - j.eta, dphi(cd.phi, j.phi)));
+    dRj = std::min(dRj, 1.999);
+    const int nSil = ex.nMvtx + ex.nIntt;
+
+    h_xing_nIntt->Fill(xingBin(ex.xing), ex.nIntt, m_w);
+    const int xs = ex.xing == 0 ? 0 : (ex.xing == SHRT_MAX ? 2 : 1);
+    h_xingStat_pt_eta->Fill(cd.pt, cd.eta, xs, m_w);
+    h_xingStat_nSil->Fill(nSil, xs, m_w);
+
+    for (int L = 0; L <= cd.level; L++)
+    {
+      h_nMvtx_lvl->Fill(ex.nMvtx, L, m_w);
+      h_nIntt_lvl->Fill(ex.nIntt, L, m_w);
+      h_nTpc_lvl->Fill(ex.nTpc, L, m_w);
+      h_nTpot_lvl->Fill(ex.nTpot, L, m_w);
+      h_chi2_lvl->Fill(ex.chi2, L, m_w);
+      h_nTpc_dRjet->Fill(dRj, ex.nTpc, L, m_w);
+      h_nSil_dRjet->Fill(dRj, nSil, L, m_w);
+      h_chi2_dRjet->Fill(dRj, ex.chi2, L, m_w);
+      if (L >= kLvlXing0)
+      {
+        h_dcaXY_phi->Fill(cd.phi, ex.dcaXY, L, m_w);
+        h_dcaXY0_phi->Fill(cd.phi, ex.dcaXY0, L, m_w);
+        h_dcaXY_pt->Fill(cd.pt, ex.dcaXY, L, m_w);
+        h_dcaZ_eta->Fill(cd.eta, ex.dcaZ, L, m_w);
+      }
+      if (cd.pt > kPtCut[0]) nTrkLvl[L]++;
+      if (h_trkOrigin && trkOrigin[k] >= 0)
+      {
+        h_trkOrigin->Fill(cd.pt, trkOrigin[k], L, m_w);
+        if (dRj < m_coneR) h_trkOrigin_jet->Fill(cd.pt, trkOrigin[k], L, m_w);
+      }
+    }
+  }
+  if (mbdOut)
+  {
+    for (int L = 0; L < kNLvl; L++) h_nTrk_mbdQ->Fill(mbdQ, nTrkLvl[L], L, m_w);
+  }
+
+  // silicon-TPC matching vs position
+  for (int k = 0; k < (int) cands[kTpc].size() && k < (int) tpcMatchStat.size(); k++)
+  {
+    const auto &cd = cands[kTpc][k];
+    h_tpcMatch_pt_eta->Fill(cd.pt, cd.eta, tpcMatchStat[k], m_w);
+    if (cd.pt <= 0.5) continue;
+    h_tpcMatch_phi->Fill(cd.phi, tpcMatchStat[k], m_w);
+    double dRj = 1.999;
+    for (const auto &j : cJets) dRj = std::min(dRj, std::hypot(cd.eta - j.eta, dphi(cd.phi, j.phi)));
+    h_tpcMatch_dRjet->Fill(std::min(dRj, 1.999), tpcMatchStat[k], m_w);
+  }
+
+  // =====================================================================================
+  // truth vs reco in reco-selected events
+  if (truthinfo)
+  {
+    for (const auto &tp : tCharged)
+    {
+      for (const auto &j : cJets)
+      {
+        const double dp = dphi(tp.phi, j.phi);
+        const double de = tp.eta - j.eta;
+        const double dr = std::hypot(dp, de);
+        if (tp.pt > 0.5 && std::abs(dp) < m_coneR) h_tcDEta_vtxZ->Fill(zv, de, m_w);
+        if (std::abs(de) < m_coneR) h_tcDPhi_pt[tp.charge > 0]->Fill(dp, tp.pt, m_w);
+        if (dr < 1) h_tcDR_pt->Fill(dr, tp.pt, m_w);
+      }
+    }
+    for (int ij = 0; ij < nJ; ij++)
+    {
+      const auto &j = cJets[ij];
+      double best = 1.999;
+      const JetAxis *tj = nullptr;
+      for (const auto &t : tJetsAll)
+      {
+        const double dr = std::hypot(j.eta - t.eta, dphi(j.phi, t.phi));
+        if (dr < best)
+        {
+          best = dr;
+          tj = &t;
+        }
+      }
+      h_jetMatchDR->Fill(best, m_w);
+      if (!tj || best >= 0.3) continue;
+      h_jetResp->Fill(tj->pt, j.pt / tj->pt, m_w);
+      h_jetDEta_tVtxZ->Fill(tVtxZ, j.eta - tj->eta, m_w);
+      h_jetDPhi_tPt->Fill(tj->pt, dphi(j.phi, tj->phi), m_w);
+      int nTruth[kNPt] = {0};
+      for (const auto &tp : tCharged)
+      {
+        if (std::hypot(tp.eta - tj->eta, dphi(tp.phi, tj->phi)) >= m_coneR) continue;
+        for (int c = 0; c < kNPt; c++)
+        {
+          if (tp.pt > kPtCut[c]) nTruth[c]++;
+        }
+      }
+      for (int o = 0; o < kNObj; o++)
+      {
+        if (o != kTrk && !haveSeeds) continue;
+        const int nL = nLevels(o);
+        for (int c = 0; c < kNPt; c++)
+        {
+          for (int L = 0; L < nL; L++) h_nTruth_nReco[o][c]->Fill(nTruth[c], nC[o][((c * 2) * nJ + ij) * nL + L], L, m_w);
+        }
+      }
+    }
+  }
+
+  return Fun4AllReturnCodes::EVENT_OK;
+}
+
+//____________________________________________________________________________..
+int trackCaloQA::End(PHCompositeNode * /*topNode*/)
+{
+  outfile->cd();
+  for (TH1 *h : m_hists) h->Write();
+  outfile->Close();
+  delete outfile;
+  outfile = nullptr;
+  return Fun4AllReturnCodes::EVENT_OK;
+}
