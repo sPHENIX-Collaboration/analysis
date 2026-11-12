@@ -59,8 +59,8 @@ namespace
   const double kPtCut[trackCaloQA::kNPt] = {0.2, 0.5, 1.0};
   const char *kPtName[trackCaloQA::kNPt] = {"pt02", "pt05", "pt10"};
   const char *kPtTitle[trackCaloQA::kNPt] = {"p_{T} > 0.2 GeV", "p_{T} > 0.5 GeV", "p_{T} > 1.0 GeV"};
-  const char *kObjName[trackCaloQA::kNObj] = {"trk", "tpc", "si", "match"};
-  const char *kObjTitle[trackCaloQA::kNObj] = {"tracks", "TPC seeds", "silicon seeds", "matched seeds"};
+  const char *kObjName[trackCaloQA::kNObj] = {"trk", "tpc", "si", "match", "matchBest"};
+  const char *kObjTitle[trackCaloQA::kNObj] = {"tracks", "TPC seeds", "silicon seeds", "matched seeds", "closest-#Deltaz matched seeds"};
   const char *kConeName[2] = {"jet", "perp"};
   const char *kRegName[3] = {"toward", "trans", "away"};
   const char *kVtxName[2] = {"lead", "sub"};
@@ -187,7 +187,8 @@ void trackCaloQA::labelLevels(TH1 *h, int obj, char axis)
   if (obj == kTrk)
   {
     names = {"all", "xing 0", "lead vtx", Form("DCA_{xy}<%g, DCA_{z}<%g", m_dcaXYCut, m_dcaZCut),
-             Form("n_{MVTX+INTT}#geq%d", m_minSilHits), Form("n_{TPC}#geq%d", m_minTPCHits), Form("#chi^{2}/ndf<%g", m_chi2NdfCut)};
+             Form("n_{INTT}#geq%d", m_minInttHits), Form("n_{MVTX}#geq%d", m_minMvtxHits), Form("n_{TPC}>%d", m_minTPCHits - 1),
+             Form("quality<%g", m_qualityCut)};
   }
   else
   {
@@ -234,8 +235,11 @@ void trackCaloQA::bookReco()
   h_vtxZ_mbdZ = H2("h_vtxZ_mbdZ", ";lead vertex z [cm];MBD z [cm]", 100, -20, 20, 100, -20, 20);
   h_vtx_dz_lead_sub = H1("h_vtx_dz_lead_sub", "crossing-0 vertices;z_{lead} - z_{sub} [cm];events", 400, -40, 40);
   h_mbdQsum = H1("h_mbdQsum", "selected events;MBD charge sum N+S;events", 200, 0, 400);
-  h_jetVtx_xing = H1("h_jetVtx_xing", "vertex used for tower jet z (first SVTX vertex);crossing (last bin = none);events", kXingMax + 51, -50.5, kXingMax + 0.5);
-  h_jetVtx_dz = H1("h_jetVtx_dz", "vertex used for tower jet z;z_{jet vtx} - z_{lead xing-0 vtx} [cm];events", 400, -40, 40);
+  h_jetVtx_has = H1("h_jetVtx_has", "tower jets (raw jet container);;events", 2, -0.5, 1.5);
+  h_jetVtx_has->GetXaxis()->SetBinLabel(1, "no vertex (z = 0)");
+  h_jetVtx_has->GetXaxis()->SetBinLabel(2, "with vertex");
+  h_jetVtx_dz = H1("h_jetVtx_dz", "vertex the tower jets were built with;z_{jet vtx} - z_{lead xing-0 vtx} [cm];events", 400, -40, 40);
+  h_jetVtx_dzMbd = H1("h_jetVtx_dzMbd", "vertex the tower jets were built with;z_{jet vtx} - z_{MBD} [cm];events", 400, -40, 40);
   h_dEta_jetVtxDz = H2("h_dEta_jetVtxDz", "tracks p_{T} > 0.5 in lead vertex, |#Delta#phi| < 0.4;z_{jet vtx} - z_{lead xing-0 vtx} [cm];#eta - #eta_{jet}", 40, -20, 20, 80, -0.8, 0.8);
 
   for (int o = 0; o < kNObj; o++)
@@ -301,6 +305,16 @@ void trackCaloQA::bookReco()
     labelLevels(h_etaPhi[o], o, 'z');
     h_pt_lvl[o] = H2("h_pt_lvl_" + on, ot + ", selected events;p_{T} [GeV];cut level", 200, 0, 20, kNLvl, -0.5, kNLvl - 0.5);
     labelLevels(h_pt_lvl[o], o, 'y');
+
+    h_lostSums[o] = H2("h_lostSums_" + on, ot + " p_{T} > 0.2 GeV, x = N_{jet} - N_{perp} (all), y = x(all) - x(xing 0);p_{T}^{jet} [GeV];sums",
+                       kNJetPt, jetB.data(), 6, -0.5, 5.5);
+    const char *sumLab[6] = {"#Sigma w x", "#Sigma w y", "#Sigma w^{2} x^{2}", "#Sigma w^{2} y^{2}", "#Sigma w^{2} x y", "#Sigma w"};
+    for (int i = 0; i < 6; i++) h_lostSums[o]->GetYaxis()->SetBinLabel(i + 1, sumLab[i]);
+    const std::vector<double> xcB = lin(kXingMax + 51, -50.5, kXingMax + 0.5);
+    const std::vector<double> coneB = lin(2, -0.5, 1.5);
+    const std::vector<double> jet4 = {0, 15, 20, 30, 70};
+    h_xingCone[o] = H3("h_xingCone_" + on, ot + " p_{T} > 0.2 GeV;crossing (last bin = unset);0 = jet cone, 1 = perp cone;p_{T}^{jet} [GeV]",
+                       kXingMax + 51, xcB.data(), 2, coneB.data(), 4, jet4.data());
   }
 
   h_nMvtx_lvl = H2("h_nMvtx_lvl", "tracks;MVTX clusters;cut level", 8, -0.5, 7.5, kNLvl, -0.5, kNLvl - 0.5);
@@ -308,7 +322,8 @@ void trackCaloQA::bookReco()
   h_nTpc_lvl = H2("h_nTpc_lvl", "tracks;TPC clusters;cut level", 61, -0.5, 60.5, kNLvl, -0.5, kNLvl - 0.5);
   h_nTpot_lvl = H2("h_nTpot_lvl", "tracks;TPOT clusters;cut level", 5, -0.5, 4.5, kNLvl, -0.5, kNLvl - 0.5);
   h_chi2_lvl = H2("h_chi2_lvl", "tracks;#chi^{2}/ndf;cut level", 200, 0, 50, kNLvl, -0.5, kNLvl - 0.5);
-  for (TH1 *h : {(TH1 *) h_nMvtx_lvl, (TH1 *) h_nIntt_lvl, (TH1 *) h_nTpc_lvl, (TH1 *) h_nTpot_lvl, (TH1 *) h_chi2_lvl}) labelLevels(h, kTrk, 'y');
+  h_quality_lvl = H2("h_quality_lvl", "tracks;track quality;cut level", 200, 0, 50, kNLvl, -0.5, kNLvl - 0.5);
+  for (TH1 *h : {(TH1 *) h_nMvtx_lvl, (TH1 *) h_nIntt_lvl, (TH1 *) h_nTpc_lvl, (TH1 *) h_nTpot_lvl, (TH1 *) h_chi2_lvl, (TH1 *) h_quality_lvl}) labelLevels(h, kTrk, 'y');
 
   const std::vector<double> lvlB2 = lin(kNLvl, -0.5, kNLvl - 0.5);
   const std::vector<double> phi64 = lin(64, -M_PI, M_PI);
@@ -336,7 +351,8 @@ void trackCaloQA::bookReco()
   const std::vector<double> qB = lin(100, 0, 400);
   const std::vector<double> ntB = lin(151, -0.5, 150.5);
   h_nTrk_mbdQ = H3("h_nTrk_mbdQ", "tracks p_{T} > 0.2 per event;MBD charge sum N+S;tracks;cut level", 100, qB.data(), 151, ntB.data(), kNLvl, lvlB2.data());
-  for (TH1 *h : {(TH1 *) h_nTpc_dRjet, (TH1 *) h_nSil_dRjet, (TH1 *) h_chi2_dRjet, (TH1 *) h_nTrk_mbdQ}) labelLevels(h, kTrk, 'z');
+  h_quality_dRjet = H3("h_quality_dRjet", "tracks;#DeltaR to closest calo jet;track quality;cut level", 40, drj.data(), 100, chiB.data(), kNLvl, lvlB2.data());
+  for (TH1 *h : {(TH1 *) h_nTpc_dRjet, (TH1 *) h_nSil_dRjet, (TH1 *) h_chi2_dRjet, (TH1 *) h_quality_dRjet, (TH1 *) h_nTrk_mbdQ}) labelLevels(h, kTrk, 'z');
 
   h_tpcMatch_pt_eta = H3("h_tpcMatch_pt_eta", "TPC seeds;TPC seed p_{T} [GeV];#eta;0 = no Si cand, 1 = Si cand, 2 = xing-0 Si cand", kNPtBins, kPtBins.data(), 22, eta22.data(), 3, st3.data());
   h_tpcMatch_phi = H2("h_tpcMatch_phi", "TPC seeds p_{T} > 0.5;#phi;0 = no Si cand, 1 = Si cand, 2 = xing-0 Si cand", 128, -M_PI, M_PI, 3, -0.5, 2.5);
@@ -345,6 +361,35 @@ void trackCaloQA::bookReco()
   h_candDPhi_pt = H2("h_candDPhi_pt", "Si candidates of TPC seeds;TPC seed p_{T} [GeV];#phi_{TPC} - #phi_{Si}", kNPtBins, kPtBins.data(), 100, -0.2, 0.2);
   h_candDZ_pt = H2("h_candDZ_pt", "crossing-0 Si candidates of TPC seeds;TPC seed p_{T} [GeV];z_{TPC} - z_{Si} [cm]", kNPtBins, kPtBins.data(), 100, -10, 10);
   h_tpcNCand_pt = H2("h_tpcNCand_pt", "TPC seeds;TPC seed p_{T} [GeV];Si candidates", kNPtBins, kPtBins.data(), 21, -0.5, 20.5);
+
+  const std::vector<double> cat5 = lin(5, -0.5, 4.5);
+  const std::vector<double> inJet2 = lin(2, -0.5, 1.5);
+  h_pairXingCat = H3("h_pairXingCat", "TPC-Si pairs;TPC seed p_{T} [GeV];pair crossing from;0 = all pairs, 1 = TPC seed in a calo jet cone",
+                     kNPtBins, kPtBins.data(), 5, cat5.data(), 2, inJet2.data());
+  const char *catLab[5] = {"Si = TPC", "Si (TPC differs)", "TPC (Si differs)", "unset", "other"};
+  for (int i = 0; i < 5; i++) h_pairXingCat->GetYaxis()->SetBinLabel(i + 1, catLab[i]);
+  // crossing axes in steps of 5, unset (xingBin = 550) in the last bin
+  h_pairXing_siTpc = H2("h_pairXing_siTpc", "TPC-Si pairs;Si seed crossing (last bin = unset);TPC seed crossing (last bin = unset)", 121, -52.5, 552.5, 121, -52.5, 552.5);
+  h_pairXing_estDiff = H2("h_pairXing_estDiff", "TPC-Si pairs with a crossing and an estimate;TPC seed p_{T} [GeV];pair crossing - geometric estimate",
+                          kNPtBins, kPtBins.data(), 101, -50.5, 50.5);
+  const std::vector<double> nc20 = lin(20, 0.5, 20.5);
+  const std::vector<double> dz100 = lin(100, -10, 10);
+  h_candDZ_nCand = H3("h_candDZ_nCand", "TPC-Si pairs;Si candidates of the TPC seed (20 = 20 or more);z_{TPC} - z_{Si} [cm];0 = all pairs, 1 = crossing-0 pairs",
+                      20, nc20.data(), 100, dz100.data(), 2, inJet2.data());
+  h_tpcNCandUnique_pt = H2("h_tpcNCandUnique_pt", "TPC seeds;TPC seed p_{T} [GeV];distinct Si seeds among the candidates", kNPtBins, kPtBins.data(), 21, -0.5, 20.5);
+  h_tpcNCand_rawUnique = H2("h_tpcNCand_rawUnique", "TPC seeds with candidates;Si candidates (pairs);distinct Si seeds", 21, -0.5, 20.5, 21, -0.5, 20.5);
+
+  h_siXing_nIntt = H2("h_siXing_nIntt", "Si seeds;crossing (last bin = unset);INTT clusters on the seed", kXingMax + 51, -50.5, kXingMax + 0.5, 6, -0.5, 5.5);
+  const std::vector<double> n5 = lin(6, -0.5, 5.5);
+  h_siXingStat_nIntt_nMvtx = H3("h_siXingStat_nIntt_nMvtx", "Si seeds;0 = xing 0, 1 = other xing, 2 = unset;INTT clusters;MVTX clusters", 3, st3.data(), 6, n5.data(), 6, n5.data());
+  const std::vector<double> nvB = lin(26, -0.5, 25.5);
+  for (int o = 0; o < kNObj; o++)
+  {
+    h_xingAll[o] = H1(std::string("h_xingAll_") + kObjName[o], std::string(kObjTitle[o]) + " p_{T} > 0.2 GeV, selected events;crossing (last bin = unset);count", kXingMax + 51, -50.5, kXingMax + 0.5);
+    h_lostSumsVtx[o] = H2(std::string("h_lostSumsVtx_") + kObjName[o],
+                          std::string(kObjTitle[o]) + " p_{T} > 0.2 GeV, 15 < p_{T}^{jet} < 70 GeV, sums as h_lostSums;track vertices not at crossing 0;sums",
+                          26, nvB.data(), 6, -0.5, 5.5);
+  }
 }
 
 void trackCaloQA::bookTruth()
@@ -743,6 +788,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     int nTpc{0};
     int nTpot{0};
     float chi2{0};
+    float quality{0};
     float dcaXY{0};
     float dcaZ{0};
     float dcaXY0{0};
@@ -765,9 +811,10 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     TrkExtra ex;
     ex.key = key;
     ex.xing = track->get_crossing();
+    cd.xing = ex.xing;
     countClusters(track, ex.nMvtx, ex.nIntt, ex.nTpc, ex.nTpot);
     ex.chi2 = track->get_ndf() > 0 ? track->get_chisq() / track->get_ndf() : 999;
-    const int nSil = ex.nMvtx + ex.nIntt;
+    ex.quality = track->get_quality();
 
     // levels from the vertex requirement on, with vertex v as the reference
     auto chainFrom = [&](int v, bool &dcaSet) -> int
@@ -782,12 +829,14 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
       if (std::abs(dca.first.first) > m_dcaXYCut || std::abs(dca.second.first) > m_dcaZCut) return lvl;
       lvl = kLvlDCA;
-      if (nSil < m_minSilHits) return lvl;
-      lvl = kLvlNSil;
+      if (ex.nIntt < m_minInttHits) return lvl;
+      lvl = kLvlNIntt;
+      if (ex.nMvtx < m_minMvtxHits) return lvl;
+      lvl = kLvlNMvtx;
       if (ex.nTpc < m_minTPCHits) return lvl;
       lvl = kLvlNTPC;
-      if (ex.chi2 >= m_chi2NdfCut) return lvl;
-      return kLvlChi2;
+      if (!(ex.quality < m_qualityCut)) return lvl;  // NaN quality fails
+      return kLvlQuality;
     };
     bool dcaSet = false;
     cd.level = kLvlAll;
@@ -814,16 +863,32 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
 
   // ---------------- seeds
   std::vector<int> tpcMatchStat;  // per TPC seed in cands[kTpc] order
+  // one record per TPC-Si pair, filled into h_pairXingCat once the calo jets are known
+  struct PairRec
+  {
+    float pt{0};
+    float eta{0};
+    float phi{0};
+    int cat{4};
+  };
+  std::vector<PairRec> pairRecs;
   if (haveSeeds)
   {
-    // silicon candidates of each TPC seed
-    std::map<unsigned int, std::vector<std::pair<unsigned int, short int>>> candOf;
+    // silicon candidates of each TPC seed: one entry per TPC-Si pair in SvtxTrackSeedContainer,
+    // with the pair crossing chosen by the matching and its geometric (z-mismatch) estimate
+    struct PairCand
+    {
+      unsigned int siIdx{0};
+      short int xing{SHRT_MAX};
+      short int est{SHRT_MAX};
+    };
+    std::map<unsigned int, std::vector<PairCand>> candOf;
     for (const auto *seed : *svtxSeeds)
     {
       if (!seed) continue;
       const unsigned int siIdx = seed->get_silicon_seed_index();
       if (siIdx == UINT_MAX) continue;
-      candOf[seed->get_tpc_seed_index()].emplace_back(siIdx, seed->get_crossing());
+      candOf[seed->get_tpc_seed_index()].push_back({siIdx, seed->get_crossing(), seed->get_crossing_estimate()});
     }
     auto inVtxZ = [&](float z, int v) { return vtxRef[v] && std::isfinite(z) && std::abs(z - vpos[v].z()) < m_seedDzCut; };
 
@@ -838,31 +903,79 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       cd.charge = seed->get_charge();
       if (!std::isfinite(cd.pt) || !std::isfinite(cd.eta) || !std::isfinite(cd.phi)) continue;
       const float zTpc = TrackSeedHelper::get_z(seed);
+      const short int tpcX = seed->get_crossing();
 
       bool anyXing0 = false;
       bool matchInVtx[2] = {false, false};
+      short int matchX = SHRT_MAX;  // matched seed: a crossing-0 pair if any, else the first pair
+      // closest-in-z candidate
+      bool haveBest = false;
+      float bestAbsDz = std::numeric_limits<float>::max();
+      short int bestX = SHRT_MAX;
+      float bestZSi = NAN;
       const auto it = candOf.find(tpcIdx);
       const int nCand = it == candOf.end() ? 0 : it->second.size();
       if (nCand > 0)
       {
-        for (const auto &[siIdx, xing] : it->second)
+        for (const auto &pc : it->second)
         {
-          const auto *si = siSeeds->get(siIdx);
+          const auto *si = siSeeds->get(pc.siIdx);
           if (!si) continue;
           h_candDEta_pt->Fill(cd.pt, cd.eta - si->get_eta(), m_w);
           h_candDPhi_pt->Fill(cd.pt, dphi(cd.phi, si->get_phi()), m_w);
-          if (xing != 0) continue;
-          anyXing0 = true;
           const float zSi = TrackSeedHelper::get_z(si);
-          if (std::isfinite(zSi) && std::isfinite(zTpc)) h_candDZ_pt->Fill(cd.pt, zTpc - zSi, m_w);
+          const bool zOk = std::isfinite(zSi) && std::isfinite(zTpc);
+          if (zOk)
+          {
+            const double nc = std::min(nCand, 20);
+            h_candDZ_nCand->Fill(nc, zTpc - zSi, 0.0, m_w);
+            if (pc.xing == 0) h_candDZ_nCand->Fill(nc, zTpc - zSi, 1.0, m_w);
+            if (std::abs(zTpc - zSi) < bestAbsDz)
+            {
+              haveBest = true;
+              bestAbsDz = std::abs(zTpc - zSi);
+              bestX = pc.xing;
+              bestZSi = zSi;
+            }
+          }
+          // how the pair crossing was decided
+          const short int siX = si->get_crossing();
+          int cat = 4;
+          if (pc.xing == SHRT_MAX)
+            cat = 3;
+          else if (pc.xing == siX && siX == tpcX)
+            cat = 0;
+          else if (pc.xing == siX)
+            cat = 1;
+          else if (pc.xing == tpcX)
+            cat = 2;
+          pairRecs.push_back({cd.pt, cd.eta, cd.phi, cat});
+          h_pairXing_siTpc->Fill(xingBin(siX), xingBin(tpcX), m_w);
+          if (pc.xing != SHRT_MAX && pc.est != SHRT_MAX) h_pairXing_estDiff->Fill(cd.pt, std::clamp(pc.xing - pc.est, -50, 50), m_w);
+          if (matchX == SHRT_MAX) matchX = pc.xing;
+
+          if (pc.xing != 0) continue;
+          anyXing0 = true;
+          matchX = 0;
+          if (zOk) h_candDZ_pt->Fill(cd.pt, zTpc - zSi, m_w);
           for (int v = 0; v < 2; v++) matchInVtx[v] = matchInVtx[v] || inVtxZ(zSi, v);
         }
       }
       h_tpcNCand_pt->Fill(cd.pt, nCand, m_w);
+      {
+        std::set<unsigned int> distinctSi;
+        if (nCand > 0)
+        {
+          for (const auto &pc : it->second) distinctSi.insert(pc.siIdx);
+        }
+        h_tpcNCandUnique_pt->Fill(cd.pt, distinctSi.size(), m_w);
+        if (nCand > 0) h_tpcNCand_rawUnique->Fill(std::min(nCand, 20), std::min<int>(distinctSi.size(), 20), m_w);
+      }
       tpcMatchStat.push_back(nCand == 0 ? 0 : (anyXing0 ? 2 : 1));
 
       // TPC seed: crossing 0 = its own crossing, or a crossing-0 Si candidate; vertex by its own z
-      const bool tpcXing0 = seed->get_crossing() == 0 || anyXing0;
+      const bool tpcXing0 = tpcX == 0 || anyXing0;
+      cd.xing = tpcX;
       cd.level = tpcXing0 ? (inVtxZ(zTpc, 0) ? 2 : 1) : 0;
       for (int v = 0; v < 2; v++) cd.vtxLevel[v] = (tpcXing0 && inVtxZ(zTpc, v)) ? 2 : -1;
       cands[kTpc].push_back(cd);
@@ -871,9 +984,20 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       if (nCand > 0)
       {
         Cand cm = cd;
+        cm.xing = matchX;
         cm.level = anyXing0 ? (matchInVtx[0] ? 2 : 1) : 0;
         for (int v = 0; v < 2; v++) cm.vtxLevel[v] = matchInVtx[v] ? 2 : -1;
         cands[kMatch].push_back(cm);
+      }
+      // closest-dz matched seed: only the candidate closest in z, with that pair's crossing
+      if (haveBest)
+      {
+        Cand cb = cd;
+        cb.xing = bestX;
+        const bool bx0 = bestX == 0;
+        cb.level = bx0 ? (inVtxZ(bestZSi, 0) ? 2 : 1) : 0;
+        for (int v = 0; v < 2; v++) cb.vtxLevel[v] = (bx0 && inVtxZ(bestZSi, v)) ? 2 : -1;
+        cands[kMatchBest].push_back(cb);
       }
     }
 
@@ -888,7 +1012,19 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       cd.charge = seed->get_charge();
       if (!std::isfinite(cd.pt) || !std::isfinite(cd.eta) || !std::isfinite(cd.phi)) continue;
       const float zSi = TrackSeedHelper::get_z(seed);
-      const bool x0 = seed->get_crossing() == 0;
+      cd.xing = seed->get_crossing();
+      const bool x0 = cd.xing == 0;
+      // where the Si crossing comes from: INTT timing, so look at it vs the INTT / MVTX clusters
+      int nIn = 0;
+      int nMv = 0;
+      for (auto ck = seed->begin_cluster_keys(); ck != seed->end_cluster_keys(); ++ck)
+      {
+        const auto id = TrkrDefs::getTrkrId(*ck);
+        if (id == TrkrDefs::inttId) nIn++;
+        if (id == TrkrDefs::mvtxId) nMv++;
+      }
+      h_siXing_nIntt->Fill(xingBin(cd.xing), std::min(nIn, 5), m_w);
+      h_siXingStat_nIntt_nMvtx->Fill(x0 ? 0 : (cd.xing == SHRT_MAX ? 2 : 1), std::min(nIn, 5), std::min(nMv, 5), m_w);
       cd.level = x0 ? (inVtxZ(zSi, 0) ? 2 : 1) : 0;
       for (int v = 0; v < 2; v++) cd.vtxLevel[v] = (x0 && inVtxZ(zSi, v)) ? 2 : -1;
       cands[kSi].push_back(cd);
@@ -940,8 +1076,9 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     // low pT; silicon seed angles are precise but their pT is not
     auto kinMatch = [&](int o)
     {
-      const double maxDEta = (o == kTpc || o == kMatch) ? 0.1 : 0.01;
-      const double maxDPhi = (o == kTpc || o == kMatch) ? 0.05 : 0.02;
+      const bool tpcLike = o == kTpc || o == kMatch || o == kMatchBest;  // TPC-seed kinematics
+      const double maxDEta = tpcLike ? 0.1 : 0.01;
+      const double maxDPhi = tpcLike ? 0.05 : 0.02;
       const double maxDPt = o == kSi ? 1e9 : 0.2;
       for (int ti = 0; ti < nT; ti++)
       {
@@ -961,6 +1098,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       kinMatch(kTpc);
       kinMatch(kSi);
       kinMatch(kMatch);
+      kinMatch(kMatchBest);
     }
 
     for (int ti = 0; ti < nT; ti++)
@@ -1016,19 +1154,19 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   h_vtxZ_mbdZ->Fill(zv, mbdvtx->get_z(), m_w);
   const double mbdQ = mbdOut ? mbdOut->get_q(0) + mbdOut->get_q(1) : -1;
   if (mbdOut) h_mbdQsum->Fill(mbdQ, m_w);
-  // replicate GlobalVertexReco (SVTX only) + TowerJetInput: first SVTX vertex with finite z
-  const SvtxVertex *jetVtx = nullptr;
-  for (const auto &[vkey, vtx] : *vertexmap)
+  // the vertex the tower jets were actually built with: TowerJetInput stores it on the jet container
+  double jetVtxDz = NAN;
+  if (auto *rjets = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode))
   {
-    if (vtx && std::isfinite(vtx->get_z()))
+    const bool has = rjets->has_zvertex() && std::isfinite(rjets->get_vertex_z());
+    h_jetVtx_has->Fill(has ? 1.0 : 0.0, m_w);
+    if (has)
     {
-      jetVtx = vtx;
-      break;
+      jetVtxDz = rjets->get_vertex_z() - zv;
+      h_jetVtx_dz->Fill(jetVtxDz, m_w);
+      h_jetVtx_dzMbd->Fill(rjets->get_vertex_z() - mbdvtx->get_z(), m_w);
     }
   }
-  const double jetVtxDz = jetVtx ? jetVtx->get_z() - zv : -999;
-  h_jetVtx_xing->Fill(jetVtx ? xingBin(jetVtx->get_beam_crossing()) : kXingMax, m_w);
-  if (jetVtx) h_jetVtx_dz->Fill(jetVtxDz, m_w);
   for (const auto &j : cJets)
   {
     h_nJets->Fill(0.0, m_w);
@@ -1076,6 +1214,66 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
     }
 
+    // wrong-crossing fraction sums, pT > 0.2: per jet x = jet - perp (all), y = x(all) - x(crossing 0)
+    for (int ij = 0; ij < nJ; ij++)
+    {
+      auto N = [&](int r, int L) { return nC[o][((0 * 2 + r) * nJ + ij) * nL + L]; };
+      const double x = N(0, 0) - N(1, 0);
+      const double y = (N(0, 0) - N(0, 1)) - (N(1, 0) - N(1, 1));
+      const double pt = cJets[ij].pt;
+      const double w = m_w;
+      h_lostSums[o]->Fill(pt, 0.0, w * x);
+      h_lostSums[o]->Fill(pt, 1.0, w * y);
+      h_lostSums[o]->Fill(pt, 2.0, w * w * x * x);
+      h_lostSums[o]->Fill(pt, 3.0, w * w * y * y);
+      h_lostSums[o]->Fill(pt, 4.0, w * w * x * y);
+      h_lostSums[o]->Fill(pt, 5.0, w);
+      if (pt >= 15 && pt < 70)
+      {
+        const double nv = std::min<int>(vertexmap->size() - nXing0, 25);
+        h_lostSumsVtx[o]->Fill(nv, 0.0, w * x);
+        h_lostSumsVtx[o]->Fill(nv, 1.0, w * y);
+        h_lostSumsVtx[o]->Fill(nv, 2.0, w * w * x * x);
+        h_lostSumsVtx[o]->Fill(nv, 3.0, w * w * y * y);
+        h_lostSumsVtx[o]->Fill(nv, 4.0, w * w * x * y);
+        h_lostSumsVtx[o]->Fill(nv, 5.0, w);
+      }
+    }
+    for (const auto &cd : cands[o])
+    {
+      if (cd.pt > kPtCut[0]) h_xingAll[o]->Fill(xingBin(cd.xing), m_w);
+    }
+
+    // crossing of objects pT > 0.2 in the jet cone / perpendicular cone (same cone choice as countCones)
+    for (const auto &cd : cands[o])
+    {
+      if (cd.pt <= kPtCut[0]) continue;
+      const double R2 = m_coneR * m_coneR;
+      int cone = -1;
+      int jIdx = -1;
+      for (int ij = 0; ij < nJ && cone < 0; ij++)
+      {
+        const double dp = dphi(cd.phi, cJets[ij].phi);
+        const double de = cd.eta - cJets[ij].eta;
+        if (dp * dp + de * de < R2)
+        {
+          cone = 0;
+          jIdx = ij;
+        }
+      }
+      for (int ij = 0; ij < nJ && cone < 0; ij++)
+      {
+        const double dp = dphi(cd.phi, cJets[ij].phi + M_PI / 2);
+        const double de = cd.eta - cJets[ij].eta;
+        if (dp * dp + de * de < R2)
+        {
+          cone = 1;
+          jIdx = ij;
+        }
+      }
+      if (cone >= 0) h_xingCone[o]->Fill(xingBin(cd.xing), cone, cJets[jIdx].pt, m_w);
+    }
+
     // geometry relative to the jet axis, inclusive kinematics
     for (const auto &cd : cands[o])
     {
@@ -1095,7 +1293,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         {
           if (cd.pt > 0.5 && std::abs(dp) < 1 && std::abs(de) < 1) h_dEtaDPhi[o]->Fill(dp, de, L, m_w);
           if (cd.pt > 0.5 && std::abs(dp) < m_coneR) h_dEta_vtxZ[o]->Fill(zv, de, L, m_w);
-          if (o == kTrk && L == kLvlLeadVtx && jetVtx && cd.pt > 0.5 && std::abs(dp) < m_coneR) h_dEta_jetVtxDz->Fill(jetVtxDz, de, m_w);
+          if (o == kTrk && L == kLvlLeadVtx && std::isfinite(jetVtxDz) && cd.pt > 0.5 && std::abs(dp) < m_coneR) h_dEta_jetVtxDz->Fill(jetVtxDz, de, m_w);
           if (std::abs(de) < m_coneR) h_dPhi_pt[o][cd.charge > 0]->Fill(dp, cd.pt, L, m_w);
           if (dr < 1) h_dR_pt[o]->Fill(dr, cd.pt, L, m_w);
         }
@@ -1126,6 +1324,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       h_nTpc_lvl->Fill(ex.nTpc, L, m_w);
       h_nTpot_lvl->Fill(ex.nTpot, L, m_w);
       h_chi2_lvl->Fill(ex.chi2, L, m_w);
+      h_quality_lvl->Fill(ex.quality, L, m_w);
+      h_quality_dRjet->Fill(dRj, ex.quality, L, m_w);
       h_nTpc_dRjet->Fill(dRj, ex.nTpc, L, m_w);
       h_nSil_dRjet->Fill(dRj, nSil, L, m_w);
       h_chi2_dRjet->Fill(dRj, ex.chi2, L, m_w);
@@ -1159,6 +1359,14 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     double dRj = 1.999;
     for (const auto &j : cJets) dRj = std::min(dRj, std::hypot(cd.eta - j.eta, dphi(cd.phi, j.phi)));
     h_tpcMatch_dRjet->Fill(std::min(dRj, 1.999), tpcMatchStat[k], m_w);
+  }
+  // how each pair's crossing was decided, all pairs and pairs whose TPC seed is in a jet cone
+  for (const auto &pr : pairRecs)
+  {
+    double dRj = 1.999;
+    for (const auto &j : cJets) dRj = std::min(dRj, std::hypot(pr.eta - j.eta, dphi(pr.phi, j.phi)));
+    h_pairXingCat->Fill(pr.pt, pr.cat, 0.0, m_w);
+    if (dRj < m_coneR) h_pairXingCat->Fill(pr.pt, pr.cat, 1.0, m_w);
   }
 
   // =====================================================================================

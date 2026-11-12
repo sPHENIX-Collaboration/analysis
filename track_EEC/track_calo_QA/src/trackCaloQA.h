@@ -49,9 +49,10 @@ class trackCaloQA : public SubsysReco
     m_dcaXYCut = xy;
     m_dcaZCut = z;
   }
-  void setMinSiliconHits(int n) { m_minSilHits = n; }
-  void setMinTPCHits(int n) { m_minTPCHits = n; }
-  void setChi2NdfCut(float cut) { m_chi2NdfCut = cut; }
+  void setMinInttHits(int n) { m_minInttHits = n; }
+  void setMinMvtxHits(int n) { m_minMvtxHits = n; }
+  void setMinTPCHits(int n) { m_minTPCHits = n; }        // n_TPC >= n
+  void setQualityCut(float cut) { m_qualityCut = cut; }  // SvtxTrack::get_quality() < cut
   // seeds have no vertex id: a seed is "in" a vertex if |z_seed - z_vtx| < this
   void setSeedDzCut(float cut) { m_seedDzCut = cut; }
   // switch off the truth part even if truth nodes are found
@@ -70,13 +71,15 @@ class trackCaloQA : public SubsysReco
 
   // charged-particle pT thresholds
   static constexpr int kNPt = 3;
-  // objects: final tracks, TPC seeds, silicon seeds, matched (silicon + TPC) seeds
+  // objects: final tracks, TPC seeds, silicon seeds, matched (silicon + TPC) seeds, and matched
+  // seeds that keep only the Si candidate closest in z to the TPC seed (one per TPC seed)
   enum ObjType
   {
     kTrk = 0,
     kTpc,
     kSi,
     kMatch,
+    kMatchBest,
     kNObj
   };
   // cumulative track cut levels
@@ -86,9 +89,10 @@ class trackCaloQA : public SubsysReco
     kLvlXing0,
     kLvlLeadVtx,
     kLvlDCA,
-    kLvlNSil,
+    kLvlNIntt,
+    kLvlNMvtx,
     kLvlNTPC,
-    kLvlChi2,
+    kLvlQuality,
     kNTrkLvl
   };
   // cumulative seed cut levels: all, crossing 0, |dz| to the lead vertex
@@ -108,6 +112,7 @@ class trackCaloQA : public SubsysReco
     int charge{0};
     int level{-1};
     int vtxLevel[2]{-1, -1};
+    short int xing{32767};  // crossing used for the crossing-0 level (32767 = SHRT_MAX = unset)
   };
   struct TruthPart
   {
@@ -162,9 +167,10 @@ class trackCaloQA : public SubsysReco
   float m_partEtaMax{1.1};
   float m_dcaXYCut{2};
   float m_dcaZCut{1};
-  int m_minSilHits{1};
-  int m_minTPCHits{20};
-  float m_chi2NdfCut{20};
+  int m_minInttHits{1};
+  int m_minMvtxHits{2};
+  int m_minTPCHits{25};    // n_TPC > 24
+  float m_qualityCut{10};  // track quality < 10
   float m_seedDzCut{2};
   bool m_doTruth{true};
   float m_leadTruthLo{-1};
@@ -199,11 +205,22 @@ class trackCaloQA : public SubsysReco
   TH2D *h_vtxZ_mbdZ{nullptr};
   TH1D *h_vtx_dz_lead_sub{nullptr};
   TH1D *h_mbdQsum{nullptr};
-  // the vertex the tower jets get their z from: GlobalVertexReco (SVTX) + TowerJetInput take the
-  // first SVTX vertex in the map, with no crossing requirement
-  TH1D *h_jetVtx_xing{nullptr};
-  TH1D *h_jetVtx_dz{nullptr};          // z_jet vertex - z_lead crossing-0 vertex
+  // the vertex the tower jets were actually built with, read from the raw jet container
+  // (m_rawRecoJetNode: has_zvertex / get_vertex_z), whatever vertex type the macro chose
+  TH1D *h_jetVtx_has{nullptr};         // 0 = jets built without a vertex (z = 0), 1 = with one
+  TH1D *h_jetVtx_dz{nullptr};          // z_jet vertex - z_lead crossing-0 track vertex
+  TH1D *h_jetVtx_dzMbd{nullptr};       // z_jet vertex - z_MBD (crossing-0 MBD vertex)
   TH2D *h_dEta_jetVtxDz{nullptr};      // tracks pT > 0.5 at lead-vtx level, |dphi| < R: x z_jet vtx - z_lead, y deta
+
+  // wrong-crossing fraction of the jet-associated multiplicity with proper errors, pT > 0.2.
+  // Per jet x = N_jet(all) - N_perp(all), y = x(all) - x(crossing 0) (objects that fail the
+  // crossing-0 cut). y bins: 0 sum w x, 1 sum w y, 2 sum w^2 x^2, 3 sum w^2 y^2, 4 sum w^2 x y,
+  // 5 sum w (jets). f = sum w y / sum w x, var(f) = (S_yy - 2 f S_xy + f^2 S_xx) / (sum w x)^2.
+  TH2D *h_lostSums[kNObj]{};
+  // crossing of objects with pT > 0.2 in the jet cone (y = 0) and the perpendicular cone (y = 1),
+  // x = crossing (last bin = unset), z = jet pT. Tracks: track crossing; Si / TPC seeds: their own;
+  // matched: a crossing-0 pair if any, else the first pair; closest-dz matched: that pair
+  TH3D *h_xingCone[kNObj]{};
 
   // ---------------- reco: the requested per-jet counts. [obj][pT cut]([cone: 0 jet, 1 perp])
   // x = jet pT, y = count or summed pT, z = cut level
@@ -229,6 +246,8 @@ class trackCaloQA : public SubsysReco
   TH2D *h_nTpc_lvl{nullptr};
   TH2D *h_nTpot_lvl{nullptr};
   TH2D *h_chi2_lvl{nullptr};
+  TH2D *h_quality_lvl{nullptr};   // SvtxTrack::get_quality() vs level
+  TH3D *h_quality_dRjet{nullptr};
   TH3D *h_dcaXY_phi{nullptr};     // DCA_xy to the lead vertex vs track phi, crossing-0 tracks
   TH3D *h_dcaXY0_phi{nullptr};    // DCA_xy to (0, 0, z_vtx) vs track phi
   TH3D *h_dcaXY_pt{nullptr};
@@ -249,6 +268,28 @@ class trackCaloQA : public SubsysReco
   TH2D *h_candDPhi_pt{nullptr};
   TH2D *h_candDZ_pt{nullptr};         // crossing-0 candidates
   TH2D *h_tpcNCand_pt{nullptr};
+  // per TPC-Si pair (entry of SvtxTrackSeedContainer): how its crossing was decided.
+  // category: 0 Si crossing = TPC crossing, 1 pair took the Si crossing (TPC differs),
+  // 2 pair took the TPC crossing (Si differs), 3 pair crossing unset, 4 none of these.
+  // x = TPC seed pT, y = category, z = 0 all pairs, 1 TPC seed within R of a selected calo jet
+  TH3D *h_pairXingCat{nullptr};
+  TH2D *h_pairXing_siTpc{nullptr};    // x Si-seed crossing, y TPC-seed crossing (unset in the last bin)
+  TH2D *h_pairXing_estDiff{nullptr};  // x TPC seed pT, y pair crossing - geometric (z-mismatch) estimate
+  // x number of Si candidates of the TPC seed, y z_TPC - z_Si, z = 0 every pair, 1 crossing-0 pairs
+  TH3D *h_candDZ_nCand{nullptr};
+  // distinct Si seeds per TPC seed (duplicate pairs counted once) vs the raw pair count
+  TH2D *h_tpcNCandUnique_pt{nullptr};
+  TH2D *h_tpcNCand_rawUnique{nullptr};  // x raw candidates, y distinct Si seeds
+
+  // Si seeds: crossing (last bin = unset) vs INTT clusters on the seed, and crossing status
+  // (0 crossing 0, 1 other, 2 unset) vs INTT (y) and MVTX (z) clusters
+  TH2D *h_siXing_nIntt{nullptr};
+  TH3D *h_siXingStat_nIntt_nMvtx{nullptr};
+  // inclusive crossing of each object type, pT > 0.2 (matched: the pair used, see h_xingCone)
+  TH1D *h_xingAll[kNObj]{};
+  // wrong-crossing sums (as h_lostSums) for 15 < pT^jet < 70 GeV, x = number of track vertices
+  // not at crossing 0 in the event (out-of-time pileup proxy)
+  TH2D *h_lostSumsVtx[kNObj]{};
 
   // ---------------- truth
   TH1D *h_truthEvtCutflow{nullptr};
