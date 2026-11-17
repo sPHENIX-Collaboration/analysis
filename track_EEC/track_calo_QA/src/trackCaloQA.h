@@ -44,6 +44,19 @@ class trackCaloQA : public SubsysReco
   void setVertexCut(float cut) { m_vtxZCut = cut; }
   void setMbdVertexCut(float cut) { m_mbdZCut = cut; }
   void setJetPtMin(float cut) { m_jetPtMin = cut; }
+  // calo-jet cleaning on the FastJetAlgoSub calo fractions of the raw jet: keep OHCal fraction < ohMax and
+  // emMin < EMCal fraction < emMax. A value < 0 switches that bound off; with any bound on, jets without
+  // finite fractions are dropped
+  void setJetOhFracMax(float ohMax) { m_jetOhFracMax = ohMax; }
+  void setJetEmFracRange(float emMin, float emMax)
+  {
+    m_jetEmFracMin = emMin;
+    m_jetEmFracMax = emMax;
+  }
+  // read the TimingCut decision (PdbParameterMap m_timingCutNode on the PAR node) into the h_tcut_* histograms;
+  // with setApplyTimingCut(true) events failing it (failAnyTimeCut) are also dropped
+  void setTimingCutNodeName(const std::string &name) { m_timingCutNode = name; }
+  void setApplyTimingCut(bool b) { m_applyTimingCut = b; }
   void setDCACuts(float xy, float z)
   {
     m_dcaXYCut = xy;
@@ -55,6 +68,37 @@ class trackCaloQA : public SubsysReco
   void setQualityCut(float cut) { m_qualityCut = cut; }  // SvtxTrack::get_quality() < cut
   // seeds have no vertex id: a seed is "in" a vertex if |z_seed - z_vtx| < this
   void setSeedDzCut(float cut) { m_seedDzCut = cut; }
+
+  // ---- track-vertex choice
+  // Crossing-0 SvtxVertices closer than mergeDz in z are merged first (one collision split by
+  // PHSimpleVertexFinder's 0.05 cm pair-DCA linking); position = track-weighted mean.
+  //   kVtxMbdMatch:   the merged vertex closest in z to the crossing-0 MBD vertex (the one the
+  //                   tower jets are built with), required within mbdMatchDz. The MBD only picks
+  //                   which vertex; every position used afterwards is the track vertex.
+  //   kVtxMostTracks: the merged vertex with the most tracks (previous default; biases toward
+  //                   the higher-multiplicity collision when there is pileup in crossing 0)
+  enum VtxChoice
+  {
+    kVtxMbdMatch = 0,
+    kVtxMostTracks
+  };
+  void setVertexChoice(int c) { m_vtxChoice = c; }
+  void setVertexMergeDz(float dz) { m_vtxMergeDz = dz; }
+  void setVertexMbdMatchDz(float dz) { m_vtxMbdMatchDz = dz; }
+  // cross-check: keep only events with exactly one merged crossing-0 vertex
+  void setRequireSingleVertex(bool b) { m_requireSingleVtx = b; }
+  // track-to-vertex membership for crossing-0 tracks:
+  //   kAssocDca: the merged vertex with the smallest |DCA_z| is the track's, if |DCA_z| < assocDz
+  //   kAssocId:  SvtxTrack::get_vertex_id() is one of the merged vertex's ids. Unreliable with
+  //              more than one crossing-0 vertex: PHSimpleVertexFinder gives tracks outside any
+  //              vertex fit (e.g. < 3 MVTX clusters) a vertex with a signed-dz comparison bug
+  enum VtxAssoc
+  {
+    kAssocDca = 0,
+    kAssocId
+  };
+  void setVertexAssoc(int a) { m_vtxAssoc = a; }
+  void setVertexAssocDz(float dz) { m_vtxAssocDz = dz; }
   // switch off the truth part even if truth nodes are found
   void setDoTruth(bool b) { m_doTruth = b; }
 
@@ -129,6 +173,9 @@ class trackCaloQA : public SubsysReco
     float pt{0};
     float eta{0};
     float phi{0};
+    float t{std::numeric_limits<float>::quiet_NaN()};       // calo jets: E-weighted tower time [ns]
+    float ohFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: OHCal energy fraction
+    float emFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: EMCal energy fraction
   };
 
   // counts and summed pT of cands with pT > each cut, per level, in each jet cone and in the
@@ -163,6 +210,11 @@ class trackCaloQA : public SubsysReco
   float m_mbdZCut{10};
   float m_jetPtMin{15};  // calo and truth jets; sim stitching starts at Jet12 (truth jets > 14 GeV)
   float m_jetEtaMax{0.7};
+  float m_jetOhFracMax{-1};
+  float m_jetEmFracMin{-1};
+  float m_jetEmFracMax{-1};
+  std::string m_timingCutNode{"TimingCutParams"};
+  bool m_applyTimingCut{false};
   float m_coneR{0.4};
   float m_partEtaMax{1.1};
   float m_dcaXYCut{2};
@@ -172,6 +224,12 @@ class trackCaloQA : public SubsysReco
   int m_minTPCHits{25};    // n_TPC > 24
   float m_qualityCut{10};  // track quality < 10
   float m_seedDzCut{2};
+  int m_vtxChoice{kVtxMbdMatch};
+  float m_vtxMergeDz{1.0};     // cm
+  float m_vtxMbdMatchDz{6.0};  // cm, ~3 x the MBD - track vertex resolution in sim
+  bool m_requireSingleVtx{false};
+  int m_vtxAssoc{kAssocDca};
+  float m_vtxAssocDz{2.0};     // cm, looser than the DCA_z level so that level still cuts
   bool m_doTruth{true};
   float m_leadTruthLo{-1};
   float m_leadTruthHi{-1};
@@ -204,6 +262,13 @@ class trackCaloQA : public SubsysReco
   TH2D *h_vtxXY{nullptr};
   TH2D *h_vtxZ_mbdZ{nullptr};
   TH1D *h_vtx_dz_lead_sub{nullptr};
+  // vertex-choice diagnostics, events passing the MBD |z| cut (before the vertex choice)
+  TH2D *h_vtxGrp_nRaw_nMerged{nullptr};  // crossing-0 vertices before / after merging
+  TH2D *h_vtxGrp_mbdDz_12{nullptr};      // >= 2 merged: |z - z_MBD| of the closest (x) and 2nd closest (y)
+  TH1D *h_vtxGrp_choice{nullptr};        // 1 merged vertex / >= 2 and MBD-closest = most tracks / >= 2 and they differ
+  TH1D *h_vtxSel_mbdDz{nullptr};         // z_chosen - z_MBD before the match cut
+  // crossing-0 tracks in events with a chosen vertex: membership by vertex id (x) vs by DCA_z (y)
+  TH2D *h_trkAssoc_id_dca{nullptr};
   TH1D *h_mbdQsum{nullptr};
   // the vertex the tower jets were actually built with, read from the raw jet container
   // (m_rawRecoJetNode: has_zvertex / get_vertex_z), whatever vertex type the macro chose
@@ -280,6 +345,28 @@ class trackCaloQA : public SubsysReco
   // distinct Si seeds per TPC seed (duplicate pairs counted once) vs the raw pair count
   TH2D *h_tpcNCandUnique_pt{nullptr};
   TH2D *h_tpcNCand_rawUnique{nullptr};  // x raw candidates, y distinct Si seeds
+  // calo jet timing (E-weighted constituent tower time, towers > 0.2 GeV) per selected jet
+  TH3D *h_tc_nSi{nullptr};    // x jet pT, y crossing-0 Si seeds pT > 0.5 in the cone, z jet time - MBD t0
+  TH3D *h_tc_nTrk{nullptr};   // same, tracks pT > 0.5 passing all cuts
+  TH3D *h_tc_leadT{nullptr};  // x jet pT, y jet time, z = 0 no / 1 some crossing-0 Si seeds pT > 0.5 in the cone
+  TH3D *h_tc_dtMbd{nullptr};  // x jet pT, y jet time - MBD t0, same z
+  // OHCal energy fraction of the calo jet (FastJetAlgoSub), z = 0 no crossing-0 Si seeds p_T > 0.5 in the cone,
+  // 1 a crossing-0 track + with 0.75 < p_T < 2 and 0.3 < (phi - phi_jet) p_T < 0.65 (its OHCal impact point),
+  // 2 the mirrored window for a - track (control), 3 other jets
+  TH3D *h_oh_cls{nullptr};
+  // crossing-0 tracks 0.75 < p_T < 2, |Delta eta| < 0.4, jets 15-30 GeV: x (phi - phi_jet) p_T, y jet OHCal fraction, z 0 = -, 1 = +
+  TH3D *h_oh_dphiPt{nullptr};
+  // calo jets passing pT and eta, before the calo-fraction cuts: x OHCal fraction, y EMCal fraction, z 0 = fails, 1 = passes them
+  TH3D *h_jetFrac{nullptr};
+  // TimingCut, events with a selected calo jet (before m_applyTimingCut): x leading jet time, y corrected time
+  // (corrMaxJett), z leading-jet OHCal fraction as TimingCut computes it
+  TH3D *h_tcut_t{nullptr};
+  // x leading selected calo jet pT, y bits passLeadt | passDeltat << 1 | passMbdDt << 2 (8 = no TimingCut node),
+  // z 0 = no / 1 = some crossing-0 Si seeds p_T > 0.5 in the leading jet cone
+  TH3D *h_tcut_flags{nullptr};
+  // x leading selected calo jet pT, y corrMaxJett - mbd_time
+  TH2D *h_tcut_dtMbd{nullptr};
+  int m_tcFlags{8};
 
   // Si seeds: crossing (last bin = unset) vs INTT clusters on the seed, and crossing status
   // (0 crossing 0, 1 other, 2 unset) vs INTT (y) and MVTX (z) clusters

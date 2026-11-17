@@ -81,7 +81,7 @@ void Fun4All_trackCaloQA_data(
     const std::string& trackfilelist = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana538_2025p011_v001/DST_TRKR_SEED/run_00079500_00079600/DST_TRKR_SEED_run3pp_ana538_2025p011_v001-00079516-00009.root",
     const std::string& calofilelist = "",
     const std::string& outfilename = "trackCaloQA",
-    const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v2/data_Jet10MBD_ana581")  // v1 outputs in .../trackCaloQA
+    const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v3/data_Jet10MBD_ana581")  // v3: MBD-matched merged vertex, DCA_z track assoc; v2 in .../trackCaloQA_v2, v1 in .../trackCaloQA
 {
 
   std::cout << " run: " << runnumber
@@ -200,7 +200,9 @@ void Fun4All_trackCaloQA_data(
   towerjetreco->add_input(inih);
   towerjetreco->add_input(inoh);
   FastJetOptions fj_opts({Jet::ANTIKT, JET_R, 0.4, VERBOSITY, verbosity});
-  towerjetreco->add_algo(new FastJetAlgo(fj_opts), "AntiKt_Tower_r04");
+  // FastJetAlgoSub (sPHENIX standard): stores the jet time (Jet::PROPERTY::prop_t) and the
+  // EMCal/IHCal/OHCal fractions, which JetCalib's EM-fraction calibration and TimingCut need
+  towerjetreco->add_algo(new FastJetAlgoSub(fj_opts), "AntiKt_Tower_r04");
   towerjetreco->set_algo_node("ANTIKT");
   towerjetreco->set_input_node("TOWER");
   towerjetreco->Verbosity(verbosity);
@@ -216,11 +218,17 @@ void Fun4All_trackCaloQA_data(
   jetCalib04->set_ApplyResidualCalib(true);
   se->registerSubsystem(jetCalib04);
 
-  /*
-  TimingCut* tc = new TimingCut("AntiKt_Tower_r04","TimingCutModule",false); //arguments: 1. jet node name to use, 2. name for fun4all module, 3. doAbort. The last of these tells the module whether or not to abort events that fail the cuts.
-  tc->Verbosity(0);
-  se->registerSubsystem(tc);
-  */
+  // TimingCut on the raw FastJetAlgoSub jets (they carry the time); doAbort = false, so it only records
+  // its decision in TimingCutParams, which trackCaloQA histograms (h_tcut_*). qa->setApplyTimingCut(true) drops failing events.
+  // OFF: its OHCal-fraction time correction (CDB OHCAL_JET_TIME_FRACTION) exists only for Run 24 pp (runs 47289-53864);
+  // for these Run 25 runs Init fails and every event is marked as failing
+  const bool doTimingCut = false;
+  if (doTimingCut)
+  {
+    TimingCut* tc = new TimingCut("AntiKt_Tower_r04","TimingCutModule",false);
+    tc->Verbosity(0);
+    se->registerSubsystem(tc);
+  }
 
   gSystem->mkdir(outdir.c_str(), true);
   TString qaoutfile = outdir + "/" + theOutfile + "_trackCaloQA.root";
@@ -229,8 +237,20 @@ void Fun4All_trackCaloQA_data(
   qa->SetOutfileName(qaoutfile.Data());
   qa->setJetNodeName("AntiKt_Tower_r04_calib");
   qa->setJetPtMin(15.0);  // calibrated calo jets; sim stitching starts at Jet12
+  // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
+  qa->setJetOhFracMax(0.8);
+  qa->setJetEmFracRange(0.1, 0.9);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
+  // track vertex: merge crossing-0 vertices within 1 cm, take the one closest to the MBD z (within 6 cm),
+  // tracks belong to it by |DCA_z| < 2 cm. Cross-checks: setVertexChoice(trackCaloQA::kVtxMostTracks),
+  // setRequireSingleVertex(true), setVertexAssoc(trackCaloQA::kAssocId)
+  qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
+  qa->setVertexMergeDz(1.0);
+  qa->setVertexMbdMatchDz(6.0);
+  qa->setRequireSingleVertex(false);
+  qa->setVertexAssoc(trackCaloQA::kAssocDca);
+  qa->setVertexAssocDz(2.0);
   qa->setDoTruth(false);
   qa->Verbosity(0);
   se->registerSubsystem(qa);

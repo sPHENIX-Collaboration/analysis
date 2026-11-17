@@ -12,6 +12,8 @@
 
 #include <mbd/MbdOut.h>
 
+#include <pdbcalbase/PdbParameterMap.h>
+
 #include <jetbase/Jet.h>
 #include <jetbase/JetContainer.h>
 
@@ -25,6 +27,9 @@
 #include <trackbase_historic/TrackSeed.h>
 #include <trackbase_historic/TrackSeedContainer.h>
 #include <trackbase_historic/TrackSeedHelper.h>
+
+#include <calobase/TowerInfo.h>
+#include <calobase/TowerInfoContainer.h>
 
 #include <g4main/PHG4Particle.h>
 #include <g4main/PHG4TruthInfoContainer.h>
@@ -219,7 +224,9 @@ void trackCaloQA::bookReco()
   h_leadTruthJetPt_acc = H1("h_leadTruthJetPt_acc", "leading truth jet, events passing sample cuts;p_{T} [GeV];events", 100, 0, 100);
   h_leadRawRecoJetPt_acc = H1("h_leadRawRecoJetPt_acc", "leading uncalibrated reco jet, events passing sample cuts;p_{T} [GeV];events", 100, 0, 100);
   h_evtCutflow = H1("h_evtCutflow", "reco event selection;;events", 5, -0.5, 4.5);
-  const char *evtLabels[5] = {"all", "MBD |z|", "lead xing-0 vtx", "vtx |z|", "calo jet"};
+  // "lead" vertex everywhere below = the chosen merged crossing-0 vertex (see setVertexChoice),
+  // "sub" = the merged crossing-0 vertex with the most tracks among the others
+  const char *evtLabels[5] = {"all", "MBD |z|", "xing-0 vtx choice", "vtx |z|", "calo jet"};
   for (int i = 0; i < 5; i++) h_evtCutflow->GetXaxis()->SetBinLabel(i + 1, evtLabels[i]);
   h_nJets = H1("h_nJets", "selected calo jets;;jets", 1, -0.5, 0.5);
   h_jetPt = H1("h_jetPt", "selected calo jets;p_{T}^{jet} [GeV];jets", 70, 0, 70);
@@ -233,7 +240,15 @@ void trackCaloQA::bookReco()
   h_vtxZ = H1("h_vtxZ", "lead crossing-0 vertex;z [cm];events", 200, -20, 20);
   h_vtxXY = H2("h_vtxXY", "lead crossing-0 vertex;x [cm];y [cm]", 200, -0.5, 0.5, 200, -0.5, 0.5);
   h_vtxZ_mbdZ = H2("h_vtxZ_mbdZ", ";lead vertex z [cm];MBD z [cm]", 100, -20, 20, 100, -20, 20);
-  h_vtx_dz_lead_sub = H1("h_vtx_dz_lead_sub", "crossing-0 vertices;z_{lead} - z_{sub} [cm];events", 400, -40, 40);
+  h_vtx_dz_lead_sub = H1("h_vtx_dz_lead_sub", "merged crossing-0 vertices;z_{lead} - z_{sub} [cm];events", 400, -40, 40);
+  h_vtxGrp_nRaw_nMerged = H2("h_vtxGrp_nRaw_nMerged", "events passing MBD |z|;crossing-0 vertices;merged crossing-0 vertices", 11, -0.5, 10.5, 11, -0.5, 10.5);
+  h_vtxGrp_mbdDz_12 = H2("h_vtxGrp_mbdDz_12", "events passing MBD |z|, #geq 2 merged crossing-0 vertices;|z - z_{MBD}| closest [cm];|z - z_{MBD}| 2nd closest [cm]", 100, 0, 20, 100, 0, 20);
+  h_vtxGrp_choice = H1("h_vtxGrp_choice", "events passing MBD |z| with a merged crossing-0 vertex;;events", 3, -0.5, 2.5);
+  h_vtxGrp_choice->GetXaxis()->SetBinLabel(1, "1 vertex");
+  h_vtxGrp_choice->GetXaxis()->SetBinLabel(2, "#geq2, MBD-closest = most tracks");
+  h_vtxGrp_choice->GetXaxis()->SetBinLabel(3, "#geq2, they differ");
+  h_vtxSel_mbdDz = H1("h_vtxSel_mbdDz", "chosen merged crossing-0 vertex, before the MBD match cut;z_{vtx} - z_{MBD} [cm];events", 400, -40, 40);
+  h_trkAssoc_id_dca = H2("h_trkAssoc_id_dca", "crossing-0 tracks, events with a chosen vertex;in lead vertex by vertex id;in lead vertex by |DCA_{z}|", 2, -0.5, 1.5, 2, -0.5, 1.5);
   h_mbdQsum = H1("h_mbdQsum", "selected events;MBD charge sum N+S;events", 200, 0, 400);
   h_jetVtx_has = H1("h_jetVtx_has", "tower jets (raw jet container);;events", 2, -0.5, 1.5);
   h_jetVtx_has->GetXaxis()->SetBinLabel(1, "no vertex (z = 0)");
@@ -378,6 +393,36 @@ void trackCaloQA::bookReco()
                       20, nc20.data(), 100, dz100.data(), 2, inJet2.data());
   h_tpcNCandUnique_pt = H2("h_tpcNCandUnique_pt", "TPC seeds;TPC seed p_{T} [GeV];distinct Si seeds among the candidates", kNPtBins, kPtBins.data(), 21, -0.5, 20.5);
   h_tpcNCand_rawUnique = H2("h_tpcNCand_rawUnique", "TPC seeds with candidates;Si candidates (pairs);distinct Si seeds", 21, -0.5, 20.5, 21, -0.5, 20.5);
+  {
+    const std::vector<double> nB31 = lin(31, -0.5, 30.5);
+    const std::vector<double> tB = lin(120, -30, 30);
+    const std::vector<double> zB = lin(2, -0.5, 1.5);
+    h_tc_nSi = H3("h_tc_nSi", "crossing-0 Si seeds p_{T} > 0.5 GeV, jet cone;p_{T}^{jet} [GeV];count;t_{jet} - t_{MBD} [ns] (underflow = no time)",
+                  kNJetPt, jetB.data(), 31, nB31.data(), 120, tB.data());
+    h_tc_nTrk = H3("h_tc_nTrk", "tracks p_{T} > 0.5 GeV passing all cuts, jet cone;p_{T}^{jet} [GeV];count;t_{jet} - t_{MBD} [ns] (underflow = no time)",
+                   kNJetPt, jetB.data(), 31, nB31.data(), 120, tB.data());
+    h_tc_leadT = H3("h_tc_leadT", "selected calo jets;p_{T}^{jet} [GeV];t_{jet} [ns];0 = no, 1 = some crossing-0 Si seeds p_{T} > 0.5 in cone",
+                    kNJetPt, jetB.data(), 120, tB.data(), 2, zB.data());
+    h_tc_dtMbd = H3("h_tc_dtMbd", "selected calo jets;p_{T}^{jet} [GeV];t_{jet} - t_{MBD} [ns];0 = no, 1 = some crossing-0 Si seeds p_{T} > 0.5 in cone",
+                    kNJetPt, jetB.data(), 120, tB.data(), 2, zB.data());
+    const std::vector<double> ohB = lin(55, -0.05, 1.05);
+    const std::vector<double> c4B = lin(4, -0.5, 3.5);
+    const std::vector<double> dpB = lin(80, -1, 1);
+    h_oh_cls = H3("h_oh_cls", "selected calo jets;p_{T}^{jet} [GeV];OHCal energy fraction;0 no xing-0 Si seeds, 1 bent + track, 2 mirrored - track, 3 other",
+                  kNJetPt, jetB.data(), 55, ohB.data(), 4, c4B.data());
+    h_oh_dphiPt = H3("h_oh_dphiPt", "crossing-0 tracks 0.75 < p_{T} < 2 GeV, |#Delta#eta| < 0.4, 15 < p_{T}^{jet} < 30 GeV;(#phi - #phi_{jet}) p_{T} [GeV];jet OHCal energy fraction;0 = -, 1 = +",
+                     80, dpB.data(), 55, ohB.data(), 2, zB.data());
+    h_jetFrac = H3("h_jetFrac", "calo jets passing p_{T} and #eta;OHCal energy fraction;EMCal energy fraction;0 = fails, 1 = passes the fraction cuts",
+                   55, ohB.data(), 55, ohB.data(), 2, zB.data());
+    const std::vector<double> tcB = lin(120, -30, 30);
+    const std::vector<double> fB = lin(9, -0.5, 8.5);
+    const std::vector<double> oh11B = lin(11, -0.05, 1.05);
+    h_tcut_t = H3("h_tcut_t", "TimingCut, events with a selected calo jet;leading jet time [ns];corrected leading jet time [ns];leading jet OHCal fraction",
+                  120, tcB.data(), 120, tcB.data(), 11, oh11B.data());
+    h_tcut_flags = H3("h_tcut_flags", "TimingCut;p_{T}^{lead jet} [GeV];passLeadt | passDeltat<<1 | passMbdDt<<2 (8 = no node);0 = no, 1 = some crossing-0 Si seeds in the lead jet",
+                      kNJetPt, jetB.data(), 9, fB.data(), 2, zB.data());
+    h_tcut_dtMbd = H2("h_tcut_dtMbd", "TimingCut;p_{T}^{lead jet} [GeV];corrected leading jet time - MBD time [ns]", kNJetPt, jetB.data(), 120, -30, 30);
+  }
 
   h_siXing_nIntt = H2("h_siXing_nIntt", "Si seeds;crossing (last bin = unset);INTT clusters on the seed", kXingMax + 51, -50.5, kXingMax + 0.5, 6, -0.5, 5.5);
   const std::vector<double> n5 = lin(6, -0.5, 5.5);
@@ -747,29 +792,93 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   if (!mbdvtx || std::abs(mbdvtx->get_z()) > m_mbdZCut) return Fun4AllReturnCodes::EVENT_OK;
   h_evtCutflow->Fill(1.0, m_w);
 
-  SvtxVertex *pvtx = nullptr;
-  SvtxVertex *svtx = nullptr;
-  int nXing0 = 0;
+  // ---------------- crossing-0 track vertices: merge those closer than m_vtxMergeDz in z, then choose
+  struct VtxGroup
+  {
+    double x{0};
+    double y{0};
+    double z{0};
+    double w{0};
+    unsigned int ntrk{0};
+    std::vector<unsigned int> ids;  // SvtxVertex ids merged into this one
+    double get_x() const { return x; }
+    double get_y() const { return y; }
+    double get_z() const { return z; }
+    unsigned int size_tracks() const { return ntrk; }
+  };
+  std::vector<const SvtxVertex *> raw0;
   for (const auto &[vkey, vtx] : *vertexmap)
   {
-    if (!vtx || vtx->get_beam_crossing() != 0) continue;
-    nXing0++;
-    if (!pvtx || vtx->size_tracks() > pvtx->size_tracks())
-    {
-      svtx = pvtx;
-      pvtx = vtx;
-    }
-    else if (!svtx || vtx->size_tracks() > svtx->size_tracks())
-    {
-      svtx = vtx;
-    }
+    if (vtx && vtx->get_beam_crossing() == 0 && std::isfinite(vtx->get_z())) raw0.push_back(vtx);
   }
-  if (!pvtx || pvtx->size_tracks() == 0) return Fun4AllReturnCodes::EVENT_OK;
+  const int nXing0 = raw0.size();
+  std::sort(raw0.begin(), raw0.end(), [](const SvtxVertex *a, const SvtxVertex *b) { return a->get_z() < b->get_z(); });
+  std::vector<VtxGroup> groups;
+  double lastZ = NAN;
+  for (const auto *vtx : raw0)
+  {
+    if (groups.empty() || vtx->get_z() - lastZ >= m_vtxMergeDz) groups.emplace_back();
+    lastZ = vtx->get_z();
+    auto &g = groups.back();
+    const double w = std::max<double>(1.0, vtx->size_tracks());
+    g.x += w * vtx->get_x();
+    g.y += w * vtx->get_y();
+    g.z += w * vtx->get_z();
+    g.w += w;
+    g.ntrk += vtx->size_tracks();
+    g.ids.push_back(vtx->get_id());
+  }
+  for (auto &g : groups)
+  {
+    g.x /= g.w;
+    g.y /= g.w;
+    g.z /= g.w;
+  }
+
+  const double zMbd = mbdvtx->get_z();
+  int iClosest = -1;
+  int i2nd = -1;
+  int iMost = -1;
+  for (int i = 0; i < (int) groups.size(); i++)
+  {
+    const double d = std::abs(groups[i].z - zMbd);
+    if (iClosest < 0 || d < std::abs(groups[iClosest].z - zMbd))
+    {
+      i2nd = iClosest;
+      iClosest = i;
+    }
+    else if (i2nd < 0 || d < std::abs(groups[i2nd].z - zMbd))
+    {
+      i2nd = i;
+    }
+    if (iMost < 0 || groups[i].ntrk > groups[iMost].ntrk) iMost = i;
+  }
+  h_vtxGrp_nRaw_nMerged->Fill(nXing0, groups.size(), m_w);
+  if (!groups.empty())
+  {
+    h_vtxGrp_choice->Fill(groups.size() == 1 ? 0.0 : (iClosest == iMost ? 1.0 : 2.0), m_w);
+    if (i2nd >= 0) h_vtxGrp_mbdDz_12->Fill(std::abs(groups[iClosest].z - zMbd), std::abs(groups[i2nd].z - zMbd), m_w);
+  }
+  const int iSel = m_vtxChoice == kVtxMostTracks ? iMost : iClosest;
+  if (iSel < 0 || groups[iSel].ntrk == 0) return Fun4AllReturnCodes::EVENT_OK;
+  h_vtxSel_mbdDz->Fill(groups[iSel].z - zMbd, m_w);
+  if (m_vtxChoice == kVtxMbdMatch && std::abs(groups[iSel].z - zMbd) > m_vtxMbdMatchDz) return Fun4AllReturnCodes::EVENT_OK;
+  if (m_requireSingleVtx && groups.size() != 1) return Fun4AllReturnCodes::EVENT_OK;
+  int iSub = -1;
+  for (int i = 0; i < (int) groups.size(); i++)
+  {
+    if (i != iSel && (iSub < 0 || groups[i].ntrk > groups[iSub].ntrk)) iSub = i;
+  }
+  const VtxGroup *pvtx = &groups[iSel];
+  const VtxGroup *svtx = iSub >= 0 ? &groups[iSub] : nullptr;
   h_evtCutflow->Fill(2.0, m_w);
   if (!std::isfinite(pvtx->get_z()) || std::abs(pvtx->get_z()) > m_vtxZCut) return Fun4AllReturnCodes::EVENT_OK;
   h_evtCutflow->Fill(3.0, m_w);
 
-  SvtxVertex *vtxRef[2] = {pvtx, svtx};
+  std::vector<Acts::Vector3> gpos;
+  for (const auto &g : groups) gpos.emplace_back(g.x, g.y, g.z);
+  const int grpRef[2] = {iSel, iSub};
+  const VtxGroup *vtxRef[2] = {pvtx, svtx};
   Acts::Vector3 vpos[2];
   for (int v = 0; v < 2; v++)
   {
@@ -843,9 +952,27 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     if (ex.xing == 0)
     {
       cd.level = kLvlXing0;
+      // the merged vertex this track belongs to: by vertex id, and by smallest |DCA_z| within m_vtxAssocDz
+      int grpById = -1;
+      int grpByDca = -1;
+      float bestDz = std::numeric_limits<float>::max();
+      const unsigned int tvid = track->get_vertex_id();
+      for (int g = 0; g < (int) groups.size(); g++)
+      {
+        if (std::find(groups[g].ids.begin(), groups[g].ids.end(), tvid) != groups[g].ids.end()) grpById = g;
+        const float dz = std::abs(TrackAnalysisUtils::get_dca(track, gpos[g]).second.first);
+        if (dz < bestDz)
+        {
+          bestDz = dz;
+          grpByDca = g;
+        }
+      }
+      if (!(bestDz < m_vtxAssocDz)) grpByDca = -1;
+      h_trkAssoc_id_dca->Fill(grpById == iSel ? 1.0 : 0.0, grpByDca == iSel ? 1.0 : 0.0, m_w);
+      const int myGrp = m_vtxAssoc == kAssocId ? grpById : grpByDca;
       for (int v = 0; v < 2; v++)
       {
-        if (!vtxRef[v] || track->get_vertex_id() != vtxRef[v]->get_id()) continue;
+        if (!vtxRef[v] || myGrp != grpRef[v]) continue;
         cd.vtxLevel[v] = chainFrom(v, dcaSet);
       }
       cd.level = std::max(cd.level, cd.vtxLevel[0]);
@@ -1136,12 +1263,54 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // =====================================================================================
   // calo jets
   std::vector<JetAxis> cJets;
+  // jet time and OHCal fraction as FastJetAlgoSub stores them on the raw jets; JetCalib makes one
+  // calibrated jet per raw jet in order and sets its id to the raw-jet index, but copies neither
+  auto *rawJets = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
   for (auto *jet : *jets)
   {
-    if (jet && jet->get_pt() >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax) cJets.push_back({jet->get_pt(), jet->get_eta(), jet->get_phi()});
+    if (!(jet && jet->get_pt() >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax)) continue;
+    JetAxis ja{jet->get_pt(), jet->get_eta(), jet->get_phi()};
+    const Jet *raw = rawJets && jet->get_id() < rawJets->size() ? rawJets->get_jet(jet->get_id()) : nullptr;
+    if (raw)
+    {
+      if (raw->size_properties() > Jet::PROPERTY::prop_t) ja.t = raw->get_property(Jet::PROPERTY::prop_t);
+      ja.ohFrac = raw->get_ohcal_frac();
+      ja.emFrac = raw->get_emcal_frac();
+    }
+    const bool cutOn = m_jetOhFracMax >= 0 || m_jetEmFracMin >= 0 || m_jetEmFracMax >= 0;
+    bool pass = true;
+    if (cutOn)
+    {
+      pass = std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac);
+      if (pass && m_jetOhFracMax >= 0 && !(ja.ohFrac < m_jetOhFracMax)) pass = false;
+      if (pass && m_jetEmFracMin >= 0 && !(ja.emFrac > m_jetEmFracMin)) pass = false;
+      if (pass && m_jetEmFracMax >= 0 && !(ja.emFrac < m_jetEmFracMax)) pass = false;
+    }
+    if (h_jetFrac && std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac)) h_jetFrac->Fill(ja.ohFrac, ja.emFrac, pass ? 1 : 0, m_w);
+    if (pass) cJets.push_back(ja);
   }
   if (cJets.empty()) return Fun4AllReturnCodes::EVENT_OK;
   std::sort(cJets.begin(), cJets.end(), [](const JetAxis &a, const JetAxis &b) { return a.pt > b.pt; });
+
+  // TimingCut decision for this event, if the module ran
+  m_tcFlags = 8;
+  if (auto *tcp = findNode::getClass<PdbParameterMap>(topNode, m_timingCutNode))
+  {
+    std::map<std::string, double> dp;
+    std::map<std::string, int> ip;
+    for (auto it = tcp->get_dparam_iters().first; it != tcp->get_dparam_iters().second; ++it) dp[it->first] = it->second;
+    for (auto it = tcp->get_iparam_iters().first; it != tcp->get_iparam_iters().second; ++it) ip[it->first] = it->second;
+    m_tcFlags = (ip["passLeadtCut"] ? 1 : 0) | (ip["passDeltatCut"] ? 2 : 0) | (ip["passMbdDtCut"] ? 4 : 0);
+    if (h_tcut_t) h_tcut_t->Fill(std::clamp(dp["maxJett"], -29.99, 29.99), std::clamp(dp["corrMaxJett"], -29.99, 29.99), std::clamp(dp["leadOhFrac"], -0.04, 1.04), m_w);
+    if (h_tcut_dtMbd && std::isfinite(dp["corrMaxJett"]) && std::isfinite(dp["mbd_time"]) && dp["mbd_time"] < 9000)
+      h_tcut_dtMbd->Fill(cJets.front().pt, dp["corrMaxJett"] - dp["mbd_time"], m_w);
+    if (m_applyTimingCut && ip["failAnyTimeCut"]) return Fun4AllReturnCodes::EVENT_OK;
+  }
+  else if (m_applyTimingCut)
+  {
+    std::cout << "trackCaloQA: TimingCut requested but no " << m_timingCutNode << " node. Aborting" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
   h_evtCutflow->Fill(4.0, m_w);
   const int nJ = cJets.size();
 
@@ -1196,6 +1365,39 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
             h_sumPtCone[o][c][r]->Fill(cJets[ij].pt, sC[o][idx], L, m_w);
           }
           h_chFrac[o][c]->Fill(cJets[ij].pt, sC[o][((c * 2) * nJ + ij) * nL + L] / cJets[ij].pt, L, m_w);
+        }
+      }
+      if (c == 1 && (o == kSi || o == kTrk))
+      {
+        // calo jet time vs the MBD time and the crossing-0 content of the jet
+        const double tMbd = mbdOut ? mbdOut->get_t0() : NAN;
+        const int Lsel = o == kSi ? (int) kLvlXing0 : (int) kLvlQuality;
+        for (int ij = 0; ij < nJ; ij++)
+        {
+          const double n = nC[o][((c * 2) * nJ + ij) * nL + Lsel];
+          const double tj = cJets[ij].t;
+          const double dt = std::isfinite(tj) && std::isfinite(tMbd) ? tj - tMbd : -999;
+          (o == kSi ? h_tc_nSi : h_tc_nTrk)->Fill(cJets[ij].pt, std::min(n, 30.0), dt, m_w);
+          if (o == kSi)
+          {
+            if (std::isfinite(tj)) h_tc_leadT->Fill(cJets[ij].pt, tj, n > 0 ? 1 : 0, m_w);
+            if (dt > -999) h_tc_dtMbd->Fill(cJets[ij].pt, dt, n > 0 ? 1 : 0, m_w);
+            // OHCal fraction vs the jet's crossing-0 content and a ~1 GeV track sitting at the jet's OHCal impact point
+            const JetAxis &ja = cJets[ij];
+            bool bentPos = false;
+            bool bentNeg = false;
+            for (const auto &cd : cands[kTrk])
+            {
+              if (cd.level < kLvlXing0 || cd.pt < 0.75 || cd.pt > 2.0 || std::abs(cd.eta - ja.eta) > 0.4) continue;
+              const double x = dphi(cd.phi, ja.phi) * cd.pt;
+              if (cd.charge > 0 && x > 0.3 && x < 0.65) bentPos = true;
+              if (cd.charge < 0 && x < -0.3 && x > -0.65) bentNeg = true;
+              if (ja.pt > 15 && ja.pt < 30 && std::isfinite(ja.ohFrac)) h_oh_dphiPt->Fill(std::clamp(x, -0.999, 0.999), ja.ohFrac, cd.charge > 0 ? 1 : 0, m_w);
+            }
+            const int cls = n <= 0 ? 0 : (bentPos ? 1 : (bentNeg ? 2 : 3));
+            if (std::isfinite(ja.ohFrac)) h_oh_cls->Fill(ja.pt, ja.ohFrac, cls, m_w);
+            if (ij == 0 && h_tcut_flags) h_tcut_flags->Fill(ja.pt, m_tcFlags, n > 0 ? 1 : 0, m_w);
+          }
         }
       }
       for (int L = 0; L < nL; L++)
