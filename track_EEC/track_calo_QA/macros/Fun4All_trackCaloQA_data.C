@@ -52,6 +52,8 @@
 
 #include <calotrigger/TriggerRunInfoReco.h>
 
+#include <tpcconditions/TpcConditionsReco.h>
+
 #include <track_eec/triggerSelector.h>
 #include <trackcaloqa/trackCaloQA.h>
 
@@ -72,6 +74,7 @@ R__LOAD_LIBRARY(libglobalvertex.so)
 R__LOAD_LIBRARY(libjetbackground.so)
 R__LOAD_LIBRARY(libjetbase.so)
 R__LOAD_LIBRARY(libcalotrigger.so)
+R__LOAD_LIBRARY(libTpcConditions.so)
 R__LOAD_LIBRARY(libTrackEEC.so)  // triggerSelector
 R__LOAD_LIBRARY(libTrackCaloQA.so)
 void Fun4All_trackCaloQA_data(
@@ -81,7 +84,7 @@ void Fun4All_trackCaloQA_data(
     const std::string& trackfilelist = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana538_2025p011_v001/DST_TRKR_SEED/run_00079500_00079600/DST_TRKR_SEED_run3pp_ana538_2025p011_v001-00079516-00009.root",
     const std::string& calofilelist = "",
     const std::string& outfilename = "trackCaloQA",
-    const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v3/data_Jet10MBD_ana581")  // v3: MBD-matched merged vertex, DCA_z track assoc; v2 in .../trackCaloQA_v2, v1 in .../trackCaloQA
+    const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v5/data_Jet10MBD_ana581")  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
 {
 
   std::cout << " run: " << runnumber
@@ -165,6 +168,13 @@ void Fun4All_trackCaloQA_data(
   triggerSelector *trigSel = new triggerSelector("triggerSelector");
   trigSel->setTriggerName("Jet 10 GeV + MBD NS >= 1");
   se->registerSubsystem(trigSel);
+
+  // TPC GEM load current (CDB TPC_CONDITIONS, interpolated at the GL1RAWHIT BCO of the event) into the
+  // TpcConditions node: luminosity proxy for trackCaloQA's h_gem_* histograms.
+  // NOTE: its process_event aborts events whose conditions entry has GainOK or FieldOK false
+  // (a few minutes in some 815xx runs), so those events are now dropped from every histogram.
+  TpcConditionsReco *tpcCond = new TpcConditionsReco();
+  se->registerSubsystem(tpcCond);
 
   MbdReco *mbdreco = new MbdReco();
   se->registerSubsystem(mbdreco);

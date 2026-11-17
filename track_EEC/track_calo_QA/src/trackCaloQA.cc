@@ -14,6 +14,10 @@
 
 #include <pdbcalbase/PdbParameterMap.h>
 
+#include <phool/recoConsts.h>
+
+#include <tpcconditions/TpcConditions.h>
+
 #include <jetbase/Jet.h>
 #include <jetbase/JetContainer.h>
 
@@ -89,6 +93,11 @@ namespace
   const int kNJetPt = 14;
   const double kJetPtLo = 0;
   const double kJetPtHi = 70;
+  // GEM load current axis of the h_gem_* histograms (golden Run 25 pp runs: ~1.9 - 4.8)
+  const int kNGem = 60;
+  const double kGemLo = 0;
+  const double kGemHi = 6;
+  const char *kGemTitle = "GEM load current (median G4 IMon)";
 
   bool isNeutrino(int pid)
   {
@@ -435,6 +444,56 @@ void trackCaloQA::bookReco()
                           std::string(kObjTitle[o]) + " p_{T} > 0.2 GeV, 15 < p_{T}^{jet} < 70 GeV, sums as h_lostSums;track vertices not at crossing 0;sums",
                           26, nvB.data(), 6, -0.5, 5.5);
   }
+
+  // ---------------- vs the TPC GEM load current
+  {
+    const std::string gt = kGemTitle;
+    const std::vector<double> gB = lin(kNGem, kGemLo, kGemHi);
+    h_gem_avail = H1("h_gem_avail", "events reaching the reco selection;;events", 2, -0.5, 1.5);
+    h_gem_avail->GetXaxis()->SetBinLabel(1, "no GEM current");
+    h_gem_avail->GetXaxis()->SetBinLabel(2, "GEM current");
+    h_gem_cutflow = H2("h_gem_cutflow", "reco event selection;" + gt + ";step", kNGem, kGemLo, kGemHi, 5, -0.5, 4.5);
+    for (int i = 0; i < 5; i++) h_gem_cutflow->GetYaxis()->SetBinLabel(i + 1, evtLabels[i]);
+    h_gem_run = H2("h_gem_run", "selected events;run;" + gt, 5000, 78000 - 0.5, 83000 - 0.5, kNGem, kGemLo, kGemHi);
+    const std::vector<double> c4 = lin(4, -0.5, 3.5);
+    h_gem_nVtx = H3("h_gem_nVtx", "selected events;" + gt + ";track vertices;0 all, 1 xing 0, 2 not xing 0, 3 merged xing 0",
+                    kNGem, gB.data(), 26, nvB.data(), 4, c4.data());
+    h_gem_mbdQ = H2("h_gem_mbdQ", "selected events;" + gt + ";MBD charge sum N+S", kNGem, kGemLo, kGemHi, 100, 0, 400);
+    h_gem_nTrk = H3("h_gem_nTrk", "tracks p_{T} > 0.2 per event;" + gt + ";tracks;cut level", kNGem, gB.data(), 151, ntB.data(), kNLvl, lvlB.data());
+    h_gem_xingStat = H3("h_gem_xingStat", "all tracks, selected events;" + gt + ";p_{T} [GeV];0 = xing 0, 1 = other xing, 2 = unset",
+                        kNGem, gB.data(), kNPtBins, kPtBins.data(), 3, st3.data());
+    h_gem_nTpc = H3("h_gem_nTpc", "tracks;" + gt + ";TPC clusters;cut level", kNGem, gB.data(), 61, ntpcB.data(), kNLvl, lvlB.data());
+    h_gem_nSil = H3("h_gem_nSil", "tracks;" + gt + ";MVTX + INTT clusters;cut level", kNGem, gB.data(), 11, nsilB.data(), kNLvl, lvlB.data());
+    for (TH1 *h : {(TH1 *) h_gem_nTrk, (TH1 *) h_gem_nTpc, (TH1 *) h_gem_nSil}) labelLevels(h, kTrk, 'z');
+    h_gem_jetPt = H2("h_gem_jetPt", "selected calo jets;" + gt + ";p_{T}^{jet} [GeV]", kNGem, kGemLo, kGemHi, 70, 0, 70);
+    const std::vector<double> nB = lin(61, -0.5, 60.5);
+    for (int o = 0; o < kNObj; o++)
+    {
+      for (int c = 0; c < kNPt; c++)
+      {
+        for (int r = 0; r < 2; r++)
+        {
+          h_gem_nCone[o][c][r] = H3(std::string("h_gem_n_") + kObjName[o] + "_" + kPtName[c] + "_" + kConeName[r],
+                                    std::string(kObjTitle[o]) + " " + kPtTitle[c] + ", " + (r == 0 ? "jet cone" : "perp cone") + ";" + gt + ";count;cut level",
+                                    kNGem, gB.data(), 61, nB.data(), kNLvl, lvlB.data());
+          labelLevels(h_gem_nCone[o][c][r], o, 'z');
+        }
+      }
+      h_gem_lostSums[o] = H2(std::string("h_gem_lostSums_") + kObjName[o],
+                             std::string(kObjTitle[o]) + " p_{T} > 0.2 GeV, 15 < p_{T}^{jet} < 70 GeV, sums as h_lostSums;" + gt + ";sums",
+                             kNGem, kGemLo, kGemHi, 6, -0.5, 5.5);
+    }
+    const std::vector<double> nB31 = lin(31, -0.5, 30.5);
+    h_gem_nSiJet = H3("h_gem_nSiJet", "crossing-0 Si seeds p_{T} > 0.5 GeV, jet cone;" + gt + ";p_{T}^{jet} [GeV];count",
+                      kNGem, gB.data(), kNJetPt, jetB.data(), 31, nB31.data());
+    h_gem_nTrkJet = H3("h_gem_nTrkJet", "tracks p_{T} > 0.5 GeV passing all cuts, jet cone;" + gt + ";p_{T}^{jet} [GeV];count",
+                       kNGem, gB.data(), kNJetPt, jetB.data(), 31, nB31.data());
+    const std::vector<double> ohB = lin(55, -0.05, 1.05);
+    const std::vector<double> zB = lin(2, -0.5, 1.5);
+    h_gem_ohFrac = H3("h_gem_ohFrac", "selected calo jets;" + gt + ";OHCal energy fraction;0 = no, 1 = some crossing-0 Si seeds p_{T} > 0.5 in cone",
+                      kNGem, gB.data(), 55, ohB.data(), 2, zB.data());
+    h_gem_tpcMatch = H2("h_gem_tpcMatch", "TPC seeds p_{T} > 0.5;" + gt + ";0 = no Si cand, 1 = Si cand, 2 = xing-0 Si cand", kNGem, kGemLo, kGemHi, 3, -0.5, 2.5);
+  }
 }
 
 void trackCaloQA::bookTruth()
@@ -779,7 +838,22 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
 
   // =====================================================================================
   // reco event selection, same as trackEEC / seedJetQA
+  // GEM load current of this event (luminosity proxy), if TpcConditionsReco ran and has conditions
+  m_gemOk = false;
+  m_gem = -1;
+  if (auto *cond = findNode::getClass<TpcConditions>(topNode, m_tpcCondNode); cond && cond->get_ConditionsAvailable())
+  {
+    m_gem = cond->get_LoadCurrent();
+    m_gemOk = std::isfinite(m_gem);
+  }
+  const double gx = m_gem;
+  auto gemStep = [&](int step)
+  {
+    if (m_gemOk) h_gem_cutflow->Fill(gx, step, m_w);
+  };
+  h_gem_avail->Fill(m_gemOk ? 1.0 : 0.0, m_w);
   h_evtCutflow->Fill(0.0, m_w);
+  gemStep(0);
   const MbdVertex *mbdvtx = nullptr;
   for (const auto &[mkey, mvtx] : *mbdVtxMap)
   {
@@ -791,6 +865,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   }
   if (!mbdvtx || std::abs(mbdvtx->get_z()) > m_mbdZCut) return Fun4AllReturnCodes::EVENT_OK;
   h_evtCutflow->Fill(1.0, m_w);
+  gemStep(1);
 
   // ---------------- crossing-0 track vertices: merge those closer than m_vtxMergeDz in z, then choose
   struct VtxGroup
@@ -872,8 +947,10 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   const VtxGroup *pvtx = &groups[iSel];
   const VtxGroup *svtx = iSub >= 0 ? &groups[iSub] : nullptr;
   h_evtCutflow->Fill(2.0, m_w);
+  gemStep(2);
   if (!std::isfinite(pvtx->get_z()) || std::abs(pvtx->get_z()) > m_vtxZCut) return Fun4AllReturnCodes::EVENT_OK;
   h_evtCutflow->Fill(3.0, m_w);
+  gemStep(3);
 
   std::vector<Acts::Vector3> gpos;
   for (const auto &g : groups) gpos.emplace_back(g.x, g.y, g.z);
@@ -1312,7 +1389,17 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     return Fun4AllReturnCodes::ABORTRUN;
   }
   h_evtCutflow->Fill(4.0, m_w);
+  gemStep(4);
   const int nJ = cJets.size();
+  if (m_gemOk)
+  {
+    h_gem_run->Fill(recoConsts::instance()->get_IntFlag("RUNNUMBER"), gx, m_w);
+    h_gem_nVtx->Fill(gx, std::min<int>(vertexmap->size(), 25), 0.0, m_w);
+    h_gem_nVtx->Fill(gx, std::min(nXing0, 25), 1.0, m_w);
+    h_gem_nVtx->Fill(gx, std::min<int>(vertexmap->size() - nXing0, 25), 2.0, m_w);
+    h_gem_nVtx->Fill(gx, std::min<int>(groups.size(), 25), 3.0, m_w);
+    for (const auto &j : cJets) h_gem_jetPt->Fill(gx, j.pt, m_w);
+  }
 
   h_nVtx_all->Fill(vertexmap->size(), m_w);
   h_nVtx_xing0->Fill(nXing0, m_w);
@@ -1323,6 +1410,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   h_vtxZ_mbdZ->Fill(zv, mbdvtx->get_z(), m_w);
   const double mbdQ = mbdOut ? mbdOut->get_q(0) + mbdOut->get_q(1) : -1;
   if (mbdOut) h_mbdQsum->Fill(mbdQ, m_w);
+  if (mbdOut && m_gemOk) h_gem_mbdQ->Fill(gx, mbdQ, m_w);
   // the vertex the tower jets were actually built with: TowerJetInput stores it on the jet container
   double jetVtxDz = NAN;
   if (auto *rjets = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode))
@@ -1363,6 +1451,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
             const int idx = ((c * 2 + r) * nJ + ij) * nL + L;
             h_nCone[o][c][r]->Fill(cJets[ij].pt, nC[o][idx], L, m_w);
             h_sumPtCone[o][c][r]->Fill(cJets[ij].pt, sC[o][idx], L, m_w);
+            if (m_gemOk) h_gem_nCone[o][c][r]->Fill(gx, nC[o][idx], L, m_w);
           }
           h_chFrac[o][c]->Fill(cJets[ij].pt, sC[o][((c * 2) * nJ + ij) * nL + L] / cJets[ij].pt, L, m_w);
         }
@@ -1378,6 +1467,11 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           const double tj = cJets[ij].t;
           const double dt = std::isfinite(tj) && std::isfinite(tMbd) ? tj - tMbd : -999;
           (o == kSi ? h_tc_nSi : h_tc_nTrk)->Fill(cJets[ij].pt, std::min(n, 30.0), dt, m_w);
+          if (m_gemOk)
+          {
+            (o == kSi ? h_gem_nSiJet : h_gem_nTrkJet)->Fill(gx, cJets[ij].pt, std::min(n, 30.0), m_w);
+            if (o == kSi && std::isfinite(cJets[ij].ohFrac)) h_gem_ohFrac->Fill(gx, cJets[ij].ohFrac, n > 0 ? 1 : 0, m_w);
+          }
           if (o == kSi)
           {
             if (std::isfinite(tj)) h_tc_leadT->Fill(cJets[ij].pt, tj, n > 0 ? 1 : 0, m_w);
@@ -1439,6 +1533,15 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         h_lostSumsVtx[o]->Fill(nv, 3.0, w * w * y * y);
         h_lostSumsVtx[o]->Fill(nv, 4.0, w * w * x * y);
         h_lostSumsVtx[o]->Fill(nv, 5.0, w);
+        if (m_gemOk)
+        {
+          h_gem_lostSums[o]->Fill(gx, 0.0, w * x);
+          h_gem_lostSums[o]->Fill(gx, 1.0, w * y);
+          h_gem_lostSums[o]->Fill(gx, 2.0, w * w * x * x);
+          h_gem_lostSums[o]->Fill(gx, 3.0, w * w * y * y);
+          h_gem_lostSums[o]->Fill(gx, 4.0, w * w * x * y);
+          h_gem_lostSums[o]->Fill(gx, 5.0, w);
+        }
       }
     }
     for (const auto &cd : cands[o])
@@ -1518,6 +1621,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     const int xs = ex.xing == 0 ? 0 : (ex.xing == SHRT_MAX ? 2 : 1);
     h_xingStat_pt_eta->Fill(cd.pt, cd.eta, xs, m_w);
     h_xingStat_nSil->Fill(nSil, xs, m_w);
+    if (m_gemOk) h_gem_xingStat->Fill(gx, cd.pt, xs, m_w);
 
     for (int L = 0; L <= cd.level; L++)
     {
@@ -1531,6 +1635,11 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       h_nTpc_dRjet->Fill(dRj, ex.nTpc, L, m_w);
       h_nSil_dRjet->Fill(dRj, nSil, L, m_w);
       h_chi2_dRjet->Fill(dRj, ex.chi2, L, m_w);
+      if (m_gemOk)
+      {
+        h_gem_nTpc->Fill(gx, ex.nTpc, L, m_w);
+        h_gem_nSil->Fill(gx, nSil, L, m_w);
+      }
       if (L >= kLvlXing0)
       {
         h_dcaXY_phi->Fill(cd.phi, ex.dcaXY, L, m_w);
@@ -1550,6 +1659,10 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   {
     for (int L = 0; L < kNLvl; L++) h_nTrk_mbdQ->Fill(mbdQ, nTrkLvl[L], L, m_w);
   }
+  if (m_gemOk)
+  {
+    for (int L = 0; L < kNLvl; L++) h_gem_nTrk->Fill(gx, nTrkLvl[L], L, m_w);
+  }
 
   // silicon-TPC matching vs position
   for (int k = 0; k < (int) cands[kTpc].size() && k < (int) tpcMatchStat.size(); k++)
@@ -1558,6 +1671,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     h_tpcMatch_pt_eta->Fill(cd.pt, cd.eta, tpcMatchStat[k], m_w);
     if (cd.pt <= 0.5) continue;
     h_tpcMatch_phi->Fill(cd.phi, tpcMatchStat[k], m_w);
+    if (m_gemOk) h_gem_tpcMatch->Fill(gx, tpcMatchStat[k], m_w);
     double dRj = 1.999;
     for (const auto &j : cJets) dRj = std::min(dRj, std::hypot(cd.eta - j.eta, dphi(cd.phi, j.phi)));
     h_tpcMatch_dRjet->Fill(std::min(dRj, 1.999), tpcMatchStat[k], m_w);

@@ -101,6 +101,10 @@ class trackCaloQA : public SubsysReco
   void setVertexAssocDz(float dz) { m_vtxAssocDz = dz; }
   // switch off the truth part even if truth nodes are found
   void setDoTruth(bool b) { m_doTruth = b; }
+  // TPC GEM load current (median over the undamaged GEM G4 IMon channels, interpolated at the event
+  // BCO) from the TpcConditions node that TpcConditionsReco makes: a luminosity / collision-rate
+  // proxy. The h_gem_* histograms are filled only in events where it is available (data)
+  void setTpcConditionsNodeName(const std::string &name) { m_tpcCondNode = name; }
 
   // jet-sample stitching (sPHENIX Jet Structure TG prescription). Events are dropped before
   // anything else is filled when the leading truth jet in m_truthJetNode is outside [lo, hi),
@@ -231,6 +235,9 @@ class trackCaloQA : public SubsysReco
   int m_vtxAssoc{kAssocDca};
   float m_vtxAssocDz{2.0};     // cm, looser than the DCA_z level so that level still cuts
   bool m_doTruth{true};
+  std::string m_tpcCondNode{"TpcConditions"};
+  bool m_gemOk{false};  // this event has a GEM current
+  float m_gem{-1};      // this event's GEM load current
   float m_leadTruthLo{-1};
   float m_leadTruthHi{-1};
   float m_leadRecoMax{-1};
@@ -377,6 +384,25 @@ class trackCaloQA : public SubsysReco
   // wrong-crossing sums (as h_lostSums) for 15 < pT^jet < 70 GeV, x = number of track vertices
   // not at crossing 0 in the event (out-of-time pileup proxy)
   TH2D *h_lostSumsVtx[kNObj]{};
+
+  // ---------------- reco vs the TPC GEM load current (x axis of every h_gem_* histogram; data only).
+  // Each mirrors an existing histogram with the GEM current as an extra axis.
+  TH1D *h_gem_avail{nullptr};    // all events reaching the reco selection: 0 = no GEM current, 1 = available
+  TH2D *h_gem_cutflow{nullptr};  // y = h_evtCutflow step
+  TH2D *h_gem_run{nullptr};      // selected events: x run number, y GEM current
+  TH3D *h_gem_nVtx{nullptr};     // selected events: y vertices, z 0 all, 1 crossing 0, 2 not crossing 0, 3 merged crossing 0
+  TH2D *h_gem_mbdQ{nullptr};     // selected events: y MBD charge sum
+  TH3D *h_gem_nTrk{nullptr};     // tracks pT > 0.2 per selected event: y count, z level (h_nTrk_mbdQ)
+  TH3D *h_gem_xingStat{nullptr}; // all tracks, selected events: y pT, z 0 xing 0, 1 other, 2 unset (h_xingStat_pt_eta)
+  TH3D *h_gem_nTpc{nullptr};     // tracks: y TPC clusters, z level (h_nTpc_lvl)
+  TH3D *h_gem_nSil{nullptr};     // tracks: y MVTX + INTT clusters, z level
+  TH2D *h_gem_jetPt{nullptr};    // selected calo jets: y jet pT (h_jetPt), per-jet normalisation
+  TH3D *h_gem_nCone[kNObj][kNPt][2]{};  // selected calo jets: y count in [jet / perp] cone, z level (h_nCone)
+  TH3D *h_gem_nSiJet{nullptr};   // selected calo jets: y jet pT, z crossing-0 Si seeds pT > 0.5 in the cone (h_tc_nSi)
+  TH3D *h_gem_nTrkJet{nullptr};  // same, tracks pT > 0.5 passing all cuts (h_tc_nTrk)
+  TH3D *h_gem_ohFrac{nullptr};   // selected calo jets: y OHCal fraction, z 0 = no / 1 = some crossing-0 Si seeds pT > 0.5
+  TH2D *h_gem_lostSums[kNObj]{}; // wrong-crossing sums as h_lostSums, 15 < pT^jet < 70
+  TH2D *h_gem_tpcMatch{nullptr}; // TPC seeds pT > 0.5: y 0 no Si cand, 1 Si cand, 2 xing-0 Si cand (h_tpcMatch_phi)
 
   // ---------------- truth
   TH1D *h_truthEvtCutflow{nullptr};

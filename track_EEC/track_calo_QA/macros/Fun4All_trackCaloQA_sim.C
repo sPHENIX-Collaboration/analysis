@@ -26,6 +26,7 @@
 #include <phool/recoConsts.h>
 
 #include <globalvertex/GlobalVertexReco.h>
+#include <jetbackground/FastJetAlgoSub.h>
 #include <jetbackground/RetowerCEMC.h>
 #include <jetbase/FastJetAlgo.h>
 #include <jetbase/FastJetOptions.h>
@@ -194,7 +195,8 @@ void Fun4All_trackCaloQA_sim(
   towerjetreco->add_input(inih);
   towerjetreco->add_input(inoh);
   FastJetOptions fj_opts({Jet::ANTIKT, JET_R, 0.4, VERBOSITY, verbosity});
-  towerjetreco->add_algo(new FastJetAlgo(fj_opts), "AntiKt_Tower_r04");
+  // FastJetAlgoSub (sPHENIX standard), as in data: jet time and calo-layer fractions
+  towerjetreco->add_algo(new FastJetAlgoSub(fj_opts), "AntiKt_Tower_r04");
   towerjetreco->set_algo_node("ANTIKT");
   towerjetreco->set_input_node("TOWER");
   towerjetreco->Verbosity(verbosity);
@@ -213,8 +215,20 @@ void Fun4All_trackCaloQA_sim(
   qa->SetOutfileName(outfile);
   qa->setJetNodeName("AntiKt_Tower_r04_calib");
   qa->setJetPtMin(15.0);  // calibrated calo jets; sim stitching starts at Jet12
+  // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
+  qa->setJetOhFracMax(0.8);
+  qa->setJetEmFracRange(0.1, 0.9);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
+  // track vertex: merge crossing-0 vertices within 1 cm, take the one closest to the MBD z (within 6 cm),
+  // tracks belong to it by |DCA_z| < 2 cm. Cross-checks: setVertexChoice(trackCaloQA::kVtxMostTracks),
+  // setRequireSingleVertex(true), setVertexAssoc(trackCaloQA::kAssocId)
+  qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
+  qa->setVertexMergeDz(1.0);
+  qa->setVertexMbdMatchDz(6.0);
+  qa->setRequireSingleVertex(false);
+  qa->setVertexAssoc(trackCaloQA::kAssocDca);
+  qa->setVertexAssocDz(2.0);
   qa->setDoTruth(true);
   qa->setTruthJetNodeName("AntiKt_Truth_r04");
   qa->setRawRecoJetNodeName("AntiKt_Tower_r04");
