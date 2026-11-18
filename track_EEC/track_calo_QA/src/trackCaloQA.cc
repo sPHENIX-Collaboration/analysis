@@ -1366,6 +1366,27 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     if (h_jetFrac && std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac)) h_jetFrac->Fill(ja.ohFrac, ja.emFrac, pass ? 1 : 0, m_w);
     if (pass) cJets.push_back(ja);
   }
+  if (m_requireJetSiSeed)
+  {
+    if (!haveSeeds)
+    {
+      std::cout << "trackCaloQA: setRequireJetSiSeed(true) needs the seed containers, none found. Aborting" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+    const double R2 = m_coneR * m_coneR;
+    auto noSi = [&](const JetAxis &ja)
+    {
+      for (const auto &cd : cands[kSi])
+      {
+        if (cd.level < kLvlXing0 || cd.pt <= kPtCut[1]) continue;
+        const double dp = dphi(cd.phi, ja.phi);
+        const double de = cd.eta - ja.eta;
+        if (dp * dp + de * de < R2) return false;
+      }
+      return true;
+    };
+    cJets.erase(std::remove_if(cJets.begin(), cJets.end(), noSi), cJets.end());
+  }
   if (cJets.empty()) return Fun4AllReturnCodes::EVENT_OK;
   std::sort(cJets.begin(), cJets.end(), [](const JetAxis &a, const JetAxis &b) { return a.pt > b.pt; });
 

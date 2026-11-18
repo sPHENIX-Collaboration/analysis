@@ -57,6 +57,10 @@ class trackCaloQA : public SubsysReco
   // with setApplyTimingCut(true) events failing it (failAnyTimeCut) are also dropped
   void setTimingCutNodeName(const std::string &name) { m_timingCutNode = name; }
   void setApplyTimingCut(bool b) { m_applyTimingCut = b; }
+  // keep only calo jets with at least one crossing-0 Si seed p_T > 0.5 within the cone (removes the data jets
+  // with no in-time silicon activity: fakes, background, other crossings). Needs the seed containers; applied
+  // after the calo-fraction cuts and before every per-jet histogram (h_jetFrac and the truth part are unaffected)
+  void setRequireJetSiSeed(bool b) { m_requireJetSiSeed = b; }
   void setDCACuts(float xy, float z)
   {
     m_dcaXYCut = xy;
@@ -219,6 +223,7 @@ class trackCaloQA : public SubsysReco
   float m_jetEmFracMax{-1};
   std::string m_timingCutNode{"TimingCutParams"};
   bool m_applyTimingCut{false};
+  bool m_requireJetSiSeed{false};
   float m_coneR{0.4};
   float m_partEtaMax{1.1};
   float m_dcaXYCut{2};
