@@ -424,6 +424,8 @@ void trackCaloQA::bookReco()
                      80, dpB.data(), 55, ohB.data(), 2, zB.data());
     h_jetFrac = H3("h_jetFrac", "calo jets passing p_{T} and #eta;OHCal energy fraction;EMCal energy fraction;0 = fails, 1 = passes the fraction cuts",
                    55, ohB.data(), 55, ohB.data(), 2, zB.data());
+    h_jetIhFrac = H3("h_jetIhFrac", "calo jets passing p_{T} and #eta;IHCal energy fraction;p_{T}^{jet} [GeV];0 = fails, 1 = passes the fraction cuts",
+                     55, ohB.data(), kNJetPt, jetB.data(), 2, zB.data());
     const std::vector<double> tcB = lin(120, -30, 30);
     const std::vector<double> fB = lin(9, -0.5, 8.5);
     const std::vector<double> oh11B = lin(11, -0.05, 1.05);
@@ -1361,27 +1363,73 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // jet time and OHCal fraction as FastJetAlgoSub stores them on the raw jets; JetCalib makes one
   // calibrated jet per raw jet in order and sets its id to the raw-jet index, but copies neither
   auto *rawJets = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+  // tower method (TimingCut / jetTimingCalib): constituent tower energies of the raw jet over the raw jet E
+  TowerInfoContainer *towOH = nullptr, *towIH = nullptr, *towEM = nullptr;
+  if (m_jetFracFromTowers)
+  {
+    towOH = findNode::getClass<TowerInfoContainer>(topNode, "TOWERINFO_CALIB_HCALOUT");
+    towIH = findNode::getClass<TowerInfoContainer>(topNode, "TOWERINFO_CALIB_HCALIN");
+    towEM = findNode::getClass<TowerInfoContainer>(topNode, "TOWERINFO_CALIB_CEMC_RETOWER");
+    if (!towOH || !towIH || !towEM)
+    {
+      std::cout << "trackCaloQA: setJetFracFromTowers(true) needs TOWERINFO_CALIB_HCALOUT / _HCALIN / _CEMC_RETOWER. Aborting" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+  }
   for (auto *jet : *jets)
   {
     if (!(jet && jet->get_pt() >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax)) continue;
     JetAxis ja{jet->get_pt(), jet->get_eta(), jet->get_phi()};
-    const Jet *raw = rawJets && jet->get_id() < rawJets->size() ? rawJets->get_jet(jet->get_id()) : nullptr;
+    Jet *raw = rawJets && jet->get_id() < rawJets->size() ? rawJets->get_jet(jet->get_id()) : nullptr;
     if (raw)
     {
       if (raw->size_properties() > Jet::PROPERTY::prop_t) ja.t = raw->get_property(Jet::PROPERTY::prop_t);
-      ja.ohFrac = raw->get_ohcal_frac();
-      ja.emFrac = raw->get_emcal_frac();
+      if (!m_jetFracFromTowers)
+      {
+        ja.ohFrac = raw->get_ohcal_frac();
+        ja.emFrac = raw->get_emcal_frac();
+      }
+      else
+      {
+        double eOH = 0, eIH = 0, eEM = 0;
+        for (const auto &comp : raw->get_comp_vec())
+        {
+          if (comp.first == Jet::HCALOUT_TOWER || comp.first == Jet::HCALOUT_TOWERINFO)  // 7 or 27, as TimingCut
+          {
+            if (auto *tw = towOH->get_tower_at_channel(comp.second)) eOH += tw->get_energy();
+          }
+          else if (comp.first == Jet::HCALIN_TOWERINFO)
+          {
+            if (auto *tw = towIH->get_tower_at_channel(comp.second)) eIH += tw->get_energy();
+          }
+          else if (comp.first == Jet::CEMC_TOWERINFO_RETOWER)
+          {
+            if (auto *tw = towEM->get_tower_at_channel(comp.second)) eEM += tw->get_energy();
+          }
+        }
+        const double e = raw->get_e();
+        if (e != 0)
+        {
+          ja.ohFrac = eOH / e;
+          ja.ihFrac = eIH / e;
+          ja.emFrac = eEM / e;
+        }
+      }
     }
-    const bool cutOn = m_jetOhFracMax >= 0 || m_jetEmFracMin >= 0 || m_jetEmFracMax >= 0;
+    const bool ihCutOn = m_jetIhFracMax >= 0;
+    const bool cutOn = m_jetOhFracMin >= 0 || m_jetOhFracMax >= 0 || ihCutOn || m_jetEmFracMin >= 0 || m_jetEmFracMax >= 0;
     bool pass = true;
     if (cutOn)
     {
-      pass = std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac);
+      pass = std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac) && (!ihCutOn || std::isfinite(ja.ihFrac));
+      if (pass && m_jetOhFracMin >= 0 && !(ja.ohFrac > m_jetOhFracMin)) pass = false;
       if (pass && m_jetOhFracMax >= 0 && !(ja.ohFrac < m_jetOhFracMax)) pass = false;
+      if (pass && ihCutOn && !(ja.ihFrac < m_jetIhFracMax)) pass = false;
       if (pass && m_jetEmFracMin >= 0 && !(ja.emFrac > m_jetEmFracMin)) pass = false;
       if (pass && m_jetEmFracMax >= 0 && !(ja.emFrac < m_jetEmFracMax)) pass = false;
     }
     if (h_jetFrac && std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac)) h_jetFrac->Fill(ja.ohFrac, ja.emFrac, pass ? 1 : 0, m_w);
+    if (h_jetIhFrac && std::isfinite(ja.ihFrac)) h_jetIhFrac->Fill(std::clamp(ja.ihFrac, -0.049f, 1.049f), ja.pt, pass ? 1 : 0, m_w);
     if (pass) cJets.push_back(ja);
   }
   if (m_requireJetSiSeed)
@@ -1420,7 +1468,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     if (h_tcut_t) h_tcut_t->Fill(std::clamp(dp["maxJett"], -29.99, 29.99), std::clamp(dp["corrMaxJett"], -29.99, 29.99), std::clamp(dp["leadOhFrac"], -0.04, 1.04), m_w);
     if (h_tcut_dtMbd && std::isfinite(dp["corrMaxJett"]) && std::isfinite(dp["mbd_time"]) && dp["mbd_time"] < 9000)
       h_tcut_dtMbd->Fill(cJets.front().pt, dp["corrMaxJett"] - dp["mbd_time"], m_w);
-    if (m_applyTimingCut && ip["failAnyTimeCut"]) return Fun4AllReturnCodes::EVENT_OK;
+    const bool tcFail = (m_timingCutMode == kTcLeadMbd) ? !(ip["passLeadtCut"] && ip["passMbdDtCut"]) : ip["failAnyTimeCut"] != 0;
+    if (m_applyTimingCut && tcFail) return Fun4AllReturnCodes::EVENT_OK;
   }
   else if (m_applyTimingCut)
   {

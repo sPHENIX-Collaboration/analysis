@@ -44,19 +44,33 @@ class trackCaloQA : public SubsysReco
   void setVertexCut(float cut) { m_vtxZCut = cut; }
   void setMbdVertexCut(float cut) { m_mbdZCut = cut; }
   void setJetPtMin(float cut) { m_jetPtMin = cut; }
-  // calo-jet cleaning on the FastJetAlgoSub calo fractions of the raw jet: keep OHCal fraction < ohMax and
-  // emMin < EMCal fraction < emMax. A value < 0 switches that bound off; with any bound on, jets without
-  // finite fractions are dropped
+  // calo-jet cleaning on the calo energy fractions of the raw jet: keep ohMin < OHCal fraction < ohMax,
+  // IHCal fraction < ihMax and emMin < EMCal fraction < emMax. A value < 0 switches that bound off; with any
+  // bound on, jets without finite fractions are dropped
   void setJetOhFracMax(float ohMax) { m_jetOhFracMax = ohMax; }
+  void setJetOhFracRange(float ohMin, float ohMax)
+  {
+    m_jetOhFracMin = ohMin;
+    m_jetOhFracMax = ohMax;
+  }
+  void setJetIhFracMax(float ihMax) { m_jetIhFracMax = ihMax; }
   void setJetEmFracRange(float emMin, float emMax)
   {
     m_jetEmFracMin = emMin;
     m_jetEmFracMax = emMax;
   }
+  // false (default): fractions from FastJetAlgoSub (Jet::get_ohcal_frac / get_emcal_frac, no IHCal fraction).
+  // true: as TimingCut and jetTimingCalib, sum of the raw jet's constituent tower energies in
+  // TOWERINFO_CALIB_HCALOUT / _HCALIN / _CEMC_RETOWER divided by the raw jet E
+  void setJetFracFromTowers(bool b) { m_jetFracFromTowers = b; }
   // read the TimingCut decision (PdbParameterMap m_timingCutNode on the PAR node) into the h_tcut_* histograms;
-  // with setApplyTimingCut(true) events failing it (failAnyTimeCut) are also dropped
+  // with setApplyTimingCut(true) events failing it are also dropped. Which flags must pass is set by setTimingCutMode:
+  // kTcAny (default): failAnyTimeCut must be 0 (lead-jet time and dijet Delta t, plus MBD only if TimingCut aborts on it);
+  // kTcLeadMbd: passLeadtCut and passMbdDtCut (as VandyJetDSTSkimmer, no dijet requirement)
+  enum TimingCutMode { kTcAny = 0, kTcLeadMbd = 1 };
   void setTimingCutNodeName(const std::string &name) { m_timingCutNode = name; }
   void setApplyTimingCut(bool b) { m_applyTimingCut = b; }
+  void setTimingCutMode(int mode) { m_timingCutMode = mode; }
   // keep only calo jets with at least one crossing-0 Si seed p_T > 0.5 within the cone (removes the data jets
   // with no in-time silicon activity: fakes, background, other crossings). Needs the seed containers; applied
   // after the calo-fraction cuts and before every per-jet histogram (h_jetFrac and the truth part are unaffected)
@@ -184,6 +198,7 @@ class trackCaloQA : public SubsysReco
     float t{std::numeric_limits<float>::quiet_NaN()};       // calo jets: E-weighted tower time [ns]
     float ohFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: OHCal energy fraction
     float emFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: EMCal energy fraction
+    float ihFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: IHCal energy fraction (tower method only)
   };
 
   // counts and summed pT of cands with pT > each cut, per level, in each jet cone and in the
@@ -218,11 +233,15 @@ class trackCaloQA : public SubsysReco
   float m_mbdZCut{10};
   float m_jetPtMin{15};  // calo and truth jets; sim stitching starts at Jet12 (truth jets > 14 GeV)
   float m_jetEtaMax{0.7};
+  float m_jetOhFracMin{-1};
   float m_jetOhFracMax{-1};
+  float m_jetIhFracMax{-1};
   float m_jetEmFracMin{-1};
   float m_jetEmFracMax{-1};
+  bool m_jetFracFromTowers{false};
   std::string m_timingCutNode{"TimingCutParams"};
   bool m_applyTimingCut{false};
+  int m_timingCutMode{kTcAny};
   bool m_requireJetSiSeed{false};
   float m_coneR{0.4};
   float m_partEtaMax{1.1};
@@ -370,6 +389,8 @@ class trackCaloQA : public SubsysReco
   TH3D *h_oh_dphiPt{nullptr};
   // calo jets passing pT and eta, before the calo-fraction cuts: x OHCal fraction, y EMCal fraction, z 0 = fails, 1 = passes them
   TH3D *h_jetFrac{nullptr};
+  // same jets: x IHCal fraction (tower method; NaN otherwise, not filled), y jet pT, z 0 = fails, 1 = passes the fraction cuts
+  TH3D *h_jetIhFrac{nullptr};
   // TimingCut, events with a selected calo jet (before m_applyTimingCut): x leading jet time, y corrected time
   // (corrMaxJett), z leading-jet OHCal fraction as TimingCut computes it
   TH3D *h_tcut_t{nullptr};
