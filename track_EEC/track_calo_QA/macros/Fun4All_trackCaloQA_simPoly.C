@@ -214,7 +214,8 @@ void Fun4All_trackCaloQA_simPoly(
     const float truthHi = -1,
     const float recoMax = -1,
     const double xsec = 0,
-    const std::string &trackDst = "")
+    const std::string &trackDst = "",
+    const bool requireJetSiSeed = false)  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
 {
   auto *se = Fun4AllServer::instance();
   se->Verbosity(1);
@@ -328,6 +329,7 @@ void Fun4All_trackCaloQA_simPoly(
   qa->setJetPtMin(15.0);
   qa->setJetOhFracMax(0.8);
   qa->setJetEmFracRange(0.1, 0.9);
+  qa->setRequireJetSiSeed(requireJetSiSeed);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
   qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);

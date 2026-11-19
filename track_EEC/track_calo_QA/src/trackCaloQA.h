@@ -378,6 +378,25 @@ class trackCaloQA : public SubsysReco
   TH3D *h_tcut_flags{nullptr};
   // x leading selected calo jet pT, y corrMaxJett - mbd_time
   TH2D *h_tcut_dtMbd{nullptr};
+
+  // Jet-trigger emulation: E_T sums of calibrated good towers (retowered EMCal + IHCal + OHCal, 24 x 64 grid) in
+  // 8 x 8 (0.8 x 0.8) windows, stride 2 in eta and phi (phi wraps), like the L1 jet patches. Per selected calo jet:
+  // own = max patch whose window contains the jet axis, other = max patch that does not overlap the jet cone
+  // (|deta| > 0.8 or |dphi| > 0.8 between patch centre and jet axis), event = max patch of the event.
+  // Selected calo jets (after all jet cuts), tracks pT > 0.5 passing all cuts / crossing-0 Si seeds pT > 0.5:
+  // x jet pT, y count, z patch E_T [GeV]
+  TH3D *h_trg_nTrk[3]{};  // own, other, event
+  TH3D *h_trg_nSi[3]{};
+  // x jet pT, y own patch E_T, z other patch E_T
+  TH3D *h_trg_ownOther{nullptr};
+  // x jet pT, y EMCal fraction, z own patch E_T
+  TH3D *h_trg_emFrac{nullptr};
+  // x jet pT, y tracks (all cuts) in cone, z EMCal fraction
+  TH3D *h_trg_nTrkEm{nullptr};
+  // events with a selected calo jet: x leading jet pT, y event max patch E_T
+  TH2D *h_trg_evtPatch{nullptr};
+  std::string m_towerPrefix{"TOWERINFO_CALIB"};
+  bool m_trgWarned{false};
   int m_tcFlags{8};
 
   // Si seeds: crossing (last bin = unset) vs INTT clusters on the seed, and crossing status

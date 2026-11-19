@@ -34,6 +34,7 @@
 
 #include <calobase/TowerInfo.h>
 #include <calobase/TowerInfoContainer.h>
+#include <calobase/RawTowerGeomContainer.h>
 
 #include <g4main/PHG4Particle.h>
 #include <g4main/PHG4TruthInfoContainer.h>
@@ -431,6 +432,23 @@ void trackCaloQA::bookReco()
     h_tcut_flags = H3("h_tcut_flags", "TimingCut;p_{T}^{lead jet} [GeV];passLeadt | passDeltat<<1 | passMbdDt<<2 (8 = no node);0 = no, 1 = some crossing-0 Si seeds in the lead jet",
                       kNJetPt, jetB.data(), 9, fB.data(), 2, zB.data());
     h_tcut_dtMbd = H2("h_tcut_dtMbd", "TimingCut;p_{T}^{lead jet} [GeV];corrected leading jet time - MBD time [ns]", kNJetPt, jetB.data(), 120, -30, 30);
+
+    // jet-trigger emulation (0.8 x 0.8 tower E_T patches)
+    const std::vector<double> peB = lin(80, 0, 40);
+    const std::vector<double> emB = lin(22, -0.05, 1.05);
+    const char *pn[3] = {"own", "other", "event"};
+    const char *pt[3] = {"max patch containing the jet axis", "max patch not overlapping the jet cone", "event max patch"};
+    for (int k = 0; k < 3; k++)
+    {
+      h_trg_nTrk[k] = H3(std::string("h_trg_nTrk_") + pn[k], std::string("selected calo jets;p_{T}^{jet} [GeV];tracks p_{T} > 0.5 passing all cuts in cone;") + pt[k] + " E_{T} [GeV]",
+                         kNJetPt, jetB.data(), 31, nB31.data(), 80, peB.data());
+      h_trg_nSi[k] = H3(std::string("h_trg_nSi_") + pn[k], std::string("selected calo jets;p_{T}^{jet} [GeV];crossing-0 Si seeds p_{T} > 0.5 in cone;") + pt[k] + " E_{T} [GeV]",
+                        kNJetPt, jetB.data(), 31, nB31.data(), 80, peB.data());
+    }
+    h_trg_ownOther = H3("h_trg_ownOther", "selected calo jets;p_{T}^{jet} [GeV];own patch E_{T} [GeV];other patch E_{T} [GeV]", kNJetPt, jetB.data(), 80, peB.data(), 80, peB.data());
+    h_trg_emFrac = H3("h_trg_emFrac", "selected calo jets;p_{T}^{jet} [GeV];EMCal energy fraction;own patch E_{T} [GeV]", kNJetPt, jetB.data(), 22, emB.data(), 80, peB.data());
+    h_trg_nTrkEm = H3("h_trg_nTrkEm", "selected calo jets;p_{T}^{jet} [GeV];tracks p_{T} > 0.5 passing all cuts in cone;EMCal energy fraction", kNJetPt, jetB.data(), 31, nB31.data(), 22, emB.data());
+    h_trg_evtPatch = H2("h_trg_evtPatch", "events with a selected calo jet;p_{T}^{lead jet} [GeV];event max patch E_{T} [GeV]", kNJetPt, jetB.data(), 80, 0, 40);
   }
 
   h_siXing_nIntt = H2("h_siXing_nIntt", "Si seeds;crossing (last bin = unset);INTT clusters on the seed", kXingMax + 51, -50.5, kXingMax + 0.5, 6, -0.5, 5.5);
@@ -1622,6 +1640,89 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           if (o == kTrk && L == kLvlLeadVtx && std::isfinite(jetVtxDz) && cd.pt > 0.5 && std::abs(dp) < m_coneR) h_dEta_jetVtxDz->Fill(jetVtxDz, de, m_w);
           if (std::abs(de) < m_coneR) h_dPhi_pt[o][cd.charge > 0]->Fill(dp, cd.pt, L, m_w);
           if (dr < 1) h_dR_pt[o]->Fill(dr, cd.pt, L, m_w);
+        }
+      }
+    }
+  }
+
+  // jet-trigger emulation (see the header): 8 x 8 tower E_T windows, stride 2, on the 24 x 64 HCal grid
+  {
+    const char *tn[3] = {"_CEMC_RETOWER", "_HCALIN", "_HCALOUT"};
+    auto *geo = findNode::getClass<RawTowerGeomContainer>(topNode, "TOWERGEOM_HCALIN");
+    TowerInfoContainer *tc[3];
+    bool ok = geo != nullptr;
+    for (int k = 0; k < 3; k++)
+    {
+      tc[k] = findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + tn[k]);
+      ok = ok && tc[k];
+    }
+    if (!ok)
+    {
+      if (!m_trgWarned) std::cout << "trackCaloQA: tower or TOWERGEOM_HCALIN nodes missing, no trigger-patch histograms" << std::endl;
+      m_trgWarned = true;
+    }
+    else
+    {
+      constexpr int NE = 24, NP = 64, W = 8;
+      double et[NE][NP] = {};
+      for (auto *c : tc)
+      {
+        for (unsigned int ch = 0; ch < c->size(); ch++)
+        {
+          auto *tw = c->get_tower_at_channel(ch);
+          if (!tw || !tw->get_isGood()) continue;
+          const unsigned int key = c->encode_key(ch);
+          const int ie = c->getTowerEtaBin(key), ip = c->getTowerPhiBin(key);
+          if (ie < 0 || ie >= NE || ip < 0 || ip >= NP) continue;
+          et[ie][ip] += tw->get_energy() / std::cosh(geo->get_etacenter(ie));
+        }
+      }
+      struct Patch
+      {
+        double et, eta, phi;
+      };
+      std::vector<Patch> patches;
+      for (int se = 0; se + W <= NE; se += 2)
+      {
+        const double eta = 0.5 * (geo->get_etacenter(se + W / 2 - 1) + geo->get_etacenter(se + W / 2));
+        for (int sp = 0; sp < NP; sp += 2)
+        {
+          double s = 0;
+          for (int a = 0; a < W; a++)
+          {
+            for (int b = 0; b < W; b++) s += et[se + a][(sp + b) % NP];
+          }
+          const double p1 = geo->get_phicenter((sp + W / 2 - 1) % NP), p2 = geo->get_phicenter((sp + W / 2) % NP);
+          patches.push_back({s, eta, std::atan2(std::sin(p1) + std::sin(p2), std::cos(p1) + std::cos(p2))});
+        }
+      }
+      double evMax = 0;
+      for (const auto &p : patches) evMax = std::max(evMax, p.et);
+      h_trg_evtPatch->Fill(cJets.front().pt, evMax, m_w);
+      const int nLt = nLevels(kTrk), nLs = nLevels(kSi);
+      for (int ij = 0; ij < nJ; ij++)
+      {
+        const JetAxis &j = cJets[ij];
+        double own = 0, other = 0;
+        for (const auto &p : patches)
+        {
+          const double de = std::abs(p.eta - j.eta), dp = std::abs(dphi(p.phi, j.phi));
+          if (de < 0.4 && dp < 0.4) own = std::max(own, p.et);
+          if (de > 0.8 || dp > 0.8) other = std::max(other, p.et);
+        }
+        const double v[3] = {own, other, evMax};
+        const double nt = nC[kTrk][((1 * 2 + 0) * nJ + ij) * nLt + kLvlQuality];
+        const double ns = haveSeeds ? nC[kSi][((1 * 2 + 0) * nJ + ij) * nLs + kLvlXing0] : -1;
+        for (int k = 0; k < 3; k++)
+        {
+          h_trg_nTrk[k]->Fill(j.pt, std::min(nt, 30.0), v[k], m_w);
+          if (ns >= 0) h_trg_nSi[k]->Fill(j.pt, std::min(ns, 30.0), v[k], m_w);
+        }
+        h_trg_ownOther->Fill(j.pt, own, other, m_w);
+        if (std::isfinite(j.emFrac))
+        {
+          h_trg_emFrac->Fill(j.pt, j.emFrac, own, m_w);
+          h_trg_nTrkEm->Fill(j.pt, std::min(nt, 30.0), j.emFrac, m_w);
         }
       }
     }

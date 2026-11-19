@@ -84,7 +84,8 @@ void Fun4All_trackCaloQA_data(
     const std::string& trackfilelist = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana538_2025p011_v001/DST_TRKR_SEED/run_00079500_00079600/DST_TRKR_SEED_run3pp_ana538_2025p011_v001-00079516-00009.root",
     const std::string& calofilelist = "",
     const std::string& outfilename = "trackCaloQA",
-    const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v5/data_Jet10MBD_ana581")  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
+    const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v5/data_Jet10MBD_ana581",
+    const bool requireJetSiSeed = false)  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
 {
 
   std::cout << " run: " << runnumber
@@ -250,6 +251,7 @@ void Fun4All_trackCaloQA_data(
   // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
   qa->setJetOhFracMax(0.8);
   qa->setJetEmFracRange(0.1, 0.9);
+  qa->setRequireJetSiSeed(requireJetSiSeed);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
   // track vertex: merge crossing-0 vertices within 1 cm, take the one closest to the MBD z (within 6 cm),
