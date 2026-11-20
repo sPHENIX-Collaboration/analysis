@@ -243,6 +243,34 @@ void trackCaloQA::bookReco()
   h_jetEtaPhi = H2("h_jetEtaPhi", "selected calo jets;#eta;#phi", 28, -0.7, 0.7, 64, -M_PI, M_PI);
   h_jetEtaPhi_si = H3("h_jetEtaPhi_si", "selected calo jets;#eta;#phi;0 no / 1 some xing-0 Si seeds p_{T} > 0.5 in cone, 15-20 GeV; 2 / 3 same, p_{T} #geq 20 GeV",
                       28, -0.7, 0.7, 64, -M_PI, M_PI, 4, -0.5, 3.5);
+  {
+    const std::string ct = "0 / 1 no / some xing-0 Si seeds in cone, 15-20 GeV; 2 / 3 same, #geq 20 GeV";
+    h_ns_leadFrac = H3("h_ns_leadFrac", "selected calo jets;lead tower E / raw jet E;lead tower calo (0 EM, 1 IH, 2 OH);" + ct, 50, 0, 1, 3, -0.5, 2.5, 4, -0.5, 3.5);
+    h_ns_leadMap = H3("h_ns_leadMap", "selected calo jets, lead tower;i#eta;i#phi;class * 3 + calo (0 EM, 1 IH, 2 OH)", 24, -0.5, 23.5, 64, -0.5, 63.5, 12, -0.5, 11.5);
+    h_ns_leadTime = H3("h_ns_leadTime", "selected calo jets;lead tower time [samples];lead tower calo;" + ct, 200, -5, 5, 3, -0.5, 2.5, 4, -0.5, 3.5);
+    h_ns_leadChi2 = H3("h_ns_leadChi2", "selected calo jets;log_{10} lead tower #chi^{2};lead tower calo;" + ct, 90, -1, 8, 3, -0.5, 2.5, 4, -0.5, 3.5);
+    h_ns_leadStatus = H2("h_ns_leadStatus", "selected calo jets, lead tower;;" + ct, 9, -0.5, 8.5, 4, -0.5, 3.5);
+    const char *stl[9] = {"all", "hot", "badChi2", "notInstr", "noCalib", "ZS", "recovered", "saturated", "!good"};
+    for (int i = 0; i < 9; i++) h_ns_leadStatus->GetXaxis()->SetBinLabel(i + 1, stl[i]);
+    h_ns_lead2 = H3("h_ns_lead2", "selected calo jets;lead tower E / raw jet E;2nd tower E / lead tower E;" + ct, 50, 0, 1, 50, 0, 1, 4, -0.5, 3.5);
+    h_ns_nTwr = H2("h_ns_nTwr", "selected calo jets;constituent towers E > 0.1 GeV;" + ct, 101, -0.5, 100.5, 4, -0.5, 3.5);
+    h_ns_width = H2("h_ns_width", "selected calo jets;E-weighted #LT#DeltaR#GT of towers to the axis;" + ct, 50, 0, 0.5, 4, -0.5, 3.5);
+    h_ns_frac = H3("h_ns_frac", "selected calo jets;OHCal fraction;EMCal fraction;" + ct, 22, -0.05, 1.05, 22, -0.05, 1.05, 4, -0.5, 3.5);
+    h_ns_mbdQ_nSi = H3("h_ns_mbdQ_nSi", "selected calo jets;MBD charge sum N+S;crossing-0 Si seeds p_{T} > 0.5 in cone;0 = 15-20 GeV, 1 = #geq 20 GeV", 100, 0, 400, 31, -0.5, 30.5, 2, -0.5, 1.5);
+    h_ns_mbdQNS = H3("h_ns_mbdQNS", "selected calo jets;MBD charge S;MBD charge N;" + ct, 100, 0, 200, 100, 0, 200, 4, -0.5, 3.5);
+    h_ns_mbdNpmt = H3("h_ns_mbdNpmt", "selected calo jets;MBD PMTs hit S;MBD PMTs hit N;" + ct, 65, -0.5, 64.5, 65, -0.5, 64.5, 4, -0.5, 3.5);
+    h_ns_nSiEvt = H3("h_ns_nSiEvt", "selected calo jets;crossing-0 Si seeds p_{T} > 0.5 outside the cone;in cone;0 = 15-20 GeV, 1 = #geq 20 GeV", 101, -0.5, 100.5, 31, -0.5, 30.5, 2, -0.5, 1.5);
+    h_ns_nSiAnyX = H2("h_ns_nSiAnyX", "selected calo jets;Si seeds p_{T} > 0.5 in cone, any crossing;" + ct, 31, -0.5, 30.5, 4, -0.5, 3.5);
+    h_ns_siXing = H2("h_ns_siXing", "Si seeds p_{T} > 0.5 in selected calo jet cones;crossing (last bin = unset);" + ct, kXingMax + 51, -50.5, kXingMax + 0.5, 4, -0.5, 3.5);
+    h_ns_nTrkEvt = H2("h_ns_nTrkEvt", "selected calo jets;tracks p_{T} > 0.5 passing all cuts, outside the cone;" + ct, 101, -0.5, 100.5, 4, -0.5, 3.5);
+    h_ns_vtxNtrk = H2("h_ns_vtxNtrk", "selected calo jets;tracks in the lead vertex;" + ct, 101, -0.5, 100.5, 4, -0.5, 3.5);
+    h_ns_nVtx0 = H2("h_ns_nVtx0", "selected calo jets;crossing-0 track vertices;" + ct, 11, -0.5, 10.5, 4, -0.5, 3.5);
+    h_ns_vtxMbdDz = H2("h_ns_vtxMbdDz", "selected calo jets;z_{vtx} - z_{MBD} [cm];" + ct, 200, -10, 10, 4, -0.5, 3.5);
+    h_ns_vtxZ = H2("h_ns_vtxZ", "selected calo jets;lead vertex z [cm];" + ct, 60, -30, 30, 4, -0.5, 3.5);
+    h_ns_lead = H3("h_ns_lead", "selected calo jets;0 = leading selected jet, 1 = not;selected jets in the event;" + ct, 2, -0.5, 1.5, 8, 0.5, 8.5, 4, -0.5, 3.5);
+    h_ns_dijet = H3("h_ns_dijet", "selected calo jets;|#Delta#phi| to the highest-p_{T} other selected jet (< 0 = none);p_{T}^{other} / p_{T};" + ct, 33, -0.2, M_PI, 30, 0, 3, 4, -0.5, 3.5);
+    h_ns_run = H2("h_ns_run", "selected calo jets;run;" + ct, 5000, 78000 - 0.5, 83000 - 0.5, 4, -0.5, 3.5);
+  }
   h_jetEta_vtxZ = H2("h_jetEta_vtxZ", "selected calo jets;lead vertex z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
   h_jetEta_mbdZ = H2("h_jetEta_mbdZ", "selected calo jets;MBD z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
 
@@ -1383,6 +1411,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     if (!(jet && jet->get_pt() >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax)) continue;
     JetAxis ja{jet->get_pt(), jet->get_eta(), jet->get_phi()};
     Jet *raw = rawJets && jet->get_id() < rawJets->size() ? rawJets->get_jet(jet->get_id()) : nullptr;
+    if (raw) ja.rawId = jet->get_id();
     if (raw)
     {
       if (raw->size_properties() > Jet::PROPERTY::prop_t) ja.t = raw->get_property(Jet::PROPERTY::prop_t);
@@ -1694,6 +1723,124 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           if (dr < 1) h_dR_pt[o]->Fill(dr, cd.pt, L, m_w);
         }
       }
+    }
+  }
+
+  // QA of jets without a crossing-0 Si seed (see the header, h_ns_*)
+  if (haveSeeds)
+  {
+    const int nLs = nLevels(kSi);
+    const double R2 = m_coneR * m_coneR;
+    auto inCone = [&](const Cand &cd, const JetAxis &j)
+    {
+      const double dp = dphi(cd.phi, j.phi), de = cd.eta - j.eta;
+      return dp * dp + de * de < R2;
+    };
+    auto *rawJ = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+    TowerInfoContainer *tcN[3] = {findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_CEMC_RETOWER"),
+                                  findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_HCALIN"),
+                                  findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_HCALOUT")};
+    auto *geoN = findNode::getClass<RawTowerGeomContainer>(topNode, "TOWERGEOM_HCALIN");
+    const bool towOk = rawJ && tcN[0] && tcN[1] && tcN[2] && geoN;
+    const int run = recoConsts::instance()->get_IntFlag("RUNNUMBER");
+    for (int ij = 0; ij < nJ; ij++)
+    {
+      const JetAxis &j = cJets[ij];
+      const double n = nC[kSi][((1 * 2) * nJ + ij) * nLs + kLvlXing0];
+      const int hi = j.pt >= 20 ? 1 : 0;
+      const int cls = (n > 0 ? 1 : 0) + 2 * hi;
+      // tower structure of the raw jet
+      if (towOk && j.rawId >= 0 && j.rawId < (int) rawJ->size())
+      {
+        Jet *raw = rawJ->get_jet(j.rawId);
+        double eSum = 0, e1 = 0, e2 = 0, wdr = 0;
+        int nT = 0, cal1 = -1, ie1 = -1, ip1 = -1;
+        TowerInfo *t1 = nullptr;
+        for (const auto &comp : raw->get_comp_vec())
+        {
+          int k = -1;
+          if (comp.first == Jet::CEMC_TOWERINFO_RETOWER) k = 0;
+          else if (comp.first == Jet::HCALIN_TOWERINFO) k = 1;
+          else if (comp.first == Jet::HCALOUT_TOWERINFO || comp.first == Jet::HCALOUT_TOWER) k = 2;
+          if (k < 0) continue;
+          auto *tw = tcN[k]->get_tower_at_channel(comp.second);
+          if (!tw) continue;
+          const double e = tw->get_energy();
+          const unsigned int key = tcN[k]->encode_key(comp.second);
+          const int ie = tcN[k]->getTowerEtaBin(key), ip = tcN[k]->getTowerPhiBin(key);
+          eSum += e;
+          if (e > 0.1) nT++;
+          if (ie >= 0 && ie < 24 && ip >= 0 && ip < 64)
+            wdr += e * std::hypot(geoN->get_etacenter(ie) - j.eta, dphi(geoN->get_phicenter(ip), j.phi));
+          if (e > e1)
+          {
+            e2 = e1;
+            e1 = e;
+            t1 = tw;
+            cal1 = k;
+            ie1 = ie;
+            ip1 = ip;
+          }
+          else if (e > e2) e2 = e;
+        }
+        const double eRaw = raw->get_e();
+        if (t1 && eRaw > 0)
+        {
+          h_ns_leadFrac->Fill(std::min(e1 / eRaw, 0.999), cal1, cls, m_w);
+          h_ns_lead2->Fill(std::min(e1 / eRaw, 0.999), std::min(e2 / e1, 0.999), cls, m_w);
+          h_ns_leadMap->Fill(ie1, ip1, cls * 3 + cal1, m_w);
+          const float tt = t1->get_time();
+          if (std::isfinite(tt)) h_ns_leadTime->Fill(std::clamp<double>(tt, -4.999, 4.999), cal1, cls, m_w);
+          const float c2 = t1->get_chi2();
+          h_ns_leadChi2->Fill(std::isfinite(c2) && c2 > 0 ? std::clamp(std::log10(c2), -0.99f, 7.99f) : -0.99, cal1, cls, m_w);
+          const bool st[9] = {true, t1->get_isHot(), t1->get_isBadChi2(), t1->get_isNotInstr(), t1->get_isNoCalib(), t1->get_isZS(), t1->get_isRecovered(), t1->get_isSaturated(), !t1->get_isGood()};
+          for (int b = 0; b < 9; b++)
+            if (st[b]) h_ns_leadStatus->Fill(b, cls, m_w);
+        }
+        h_ns_nTwr->Fill(std::min(nT, 100), cls, m_w);
+        if (eSum > 0) h_ns_width->Fill(std::min(wdr / eSum, 0.499), cls, m_w);
+      }
+      if (std::isfinite(j.ohFrac) && std::isfinite(j.emFrac)) h_ns_frac->Fill(std::clamp(j.ohFrac, -0.04f, 1.04f), std::clamp(j.emFrac, -0.04f, 1.04f), cls, m_w);
+      // MBD
+      if (mbdOut)
+      {
+        h_ns_mbdQ_nSi->Fill(std::min(mbdOut->get_q(0) + mbdOut->get_q(1), 399.9f), std::min(n, 30.0), hi, m_w);
+        h_ns_mbdQNS->Fill(std::min(mbdOut->get_q(0), 199.9f), std::min(mbdOut->get_q(1), 199.9f), cls, m_w);
+        h_ns_mbdNpmt->Fill(mbdOut->get_npmt(0), mbdOut->get_npmt(1), cls, m_w);
+      }
+      // silicon / tracks in the event and the cone
+      int nSiOut = 0, nSiAny = 0, nTrkOut = 0;
+      for (const auto &cd : cands[kSi])
+      {
+        if (cd.pt <= 0.5) continue;
+        const bool in = inCone(cd, j);
+        if (in)
+        {
+          nSiAny++;
+          h_ns_siXing->Fill(xingBin(cd.xing), cls, m_w);
+        }
+        else if (cd.level >= kLvlXing0) nSiOut++;
+      }
+      for (const auto &cd : cands[kTrk])
+      {
+        if (cd.pt > 0.5 && cd.level >= kLvlQuality && !inCone(cd, j)) nTrkOut++;
+      }
+      h_ns_nSiEvt->Fill(std::min(nSiOut, 100), std::min(n, 30.0), hi, m_w);
+      h_ns_nSiAnyX->Fill(std::min(nSiAny, 30), cls, m_w);
+      h_ns_nTrkEvt->Fill(std::min(nTrkOut, 100), cls, m_w);
+      // vertex
+      h_ns_vtxNtrk->Fill(std::min<int>(pvtx->size_tracks(), 100), cls, m_w);
+      h_ns_nVtx0->Fill(std::min(nXing0, 10), cls, m_w);
+      h_ns_vtxMbdDz->Fill(std::clamp<double>(zv - mbdvtx->get_z(), -9.99, 9.99), cls, m_w);
+      h_ns_vtxZ->Fill(std::clamp<double>(zv, -29.9, 29.9), cls, m_w);
+      // event topology
+      h_ns_lead->Fill(ij == 0 ? 0 : 1, std::min(nJ, 8), cls, m_w);
+      int io = -1;
+      for (int k = 0; k < nJ; k++)
+        if (k != ij && (io < 0 || cJets[k].pt > cJets[io].pt)) io = k;
+      if (io < 0) h_ns_dijet->Fill(-0.1, 0.01, cls, m_w);
+      else h_ns_dijet->Fill(std::abs(dphi(cJets[io].phi, j.phi)), std::min(cJets[io].pt / j.pt, 2.999f), cls, m_w);
+      h_ns_run->Fill(run, cls, m_w);
     }
   }
 

@@ -199,6 +199,7 @@ class trackCaloQA : public SubsysReco
     float ohFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: OHCal energy fraction
     float emFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: EMCal energy fraction
     float ihFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: IHCal energy fraction (tower method only)
+    int rawId{-1};                                          // calo jets: index of the raw (uncalibrated) jet
   };
 
   // counts and summed pT of cands with pT > each cut, per level, in each jet cone and in the
@@ -287,6 +288,32 @@ class trackCaloQA : public SubsysReco
   // selected calo jets: x eta, y phi, z 0 = no crossing-0 Si seed pT > 0.5 in cone & 15 <= pT < 20, 1 = with one & 15-20,
   // 2 = none & pT >= 20, 3 = with one & pT >= 20 (where the jets without in-time silicon activity sit)
   TH3D *h_jetEtaPhi_si{nullptr};
+  // QA of jets without a crossing-0 Si seed (h_ns_*). "class" axis everywhere = as h_jetEtaPhi_si:
+  // 0 = no crossing-0 Si seed pT > 0.5 in cone & 15 <= pT < 20, 1 = some & 15-20, 2 = none & pT >= 20, 3 = some & pT >= 20.
+  // Tower quantities use the raw-jet constituents (TOWERINFO_CALIB_*); calo 0 = EMCal (retowered), 1 = IHCal, 2 = OHCal.
+  TH3D *h_ns_leadFrac{nullptr};    // x lead tower E / raw jet E, y calo of the lead tower, z class
+  TH3D *h_ns_leadMap{nullptr};     // x lead tower ieta, y iphi, z class * 3 + calo
+  TH3D *h_ns_leadTime{nullptr};    // x lead tower time [samples], y calo, z class
+  TH3D *h_ns_leadChi2{nullptr};    // x log10 lead tower chi2, y calo, z class
+  TH2D *h_ns_leadStatus{nullptr};  // x status bit of the lead tower, y class
+  TH3D *h_ns_lead2{nullptr};       // x lead tower E / raw jet E, y 2nd tower E / lead tower E, z class
+  TH2D *h_ns_nTwr{nullptr};        // x constituent towers with E > 0.1 GeV, y class
+  TH2D *h_ns_width{nullptr};       // x E-weighted <dR> of constituent towers to the jet axis, y class
+  TH3D *h_ns_frac{nullptr};        // x OHCal fraction, y EMCal fraction, z class
+  TH3D *h_ns_mbdQ_nSi{nullptr};    // x MBD charge sum N+S, y crossing-0 Si seeds pT > 0.5 in cone, z 0 = 15-20 GeV, 1 = >= 20 GeV
+  TH3D *h_ns_mbdQNS{nullptr};      // x MBD charge S, y MBD charge N, z class
+  TH3D *h_ns_mbdNpmt{nullptr};     // x MBD PMTs hit S, y N, z class
+  TH3D *h_ns_nSiEvt{nullptr};      // x crossing-0 Si seeds pT > 0.5 in the event outside the jet cone, y in cone, z 0 = 15-20 GeV, 1 = >= 20 GeV
+  TH2D *h_ns_nSiAnyX{nullptr};     // x Si seeds pT > 0.5 in cone, any crossing (incl. unset), y class
+  TH2D *h_ns_siXing{nullptr};      // x crossing of Si seeds pT > 0.5 in cone (last bin unset), y class
+  TH2D *h_ns_nTrkEvt{nullptr};     // x tracks passing all cuts pT > 0.5 in the event outside the cone, y class
+  TH2D *h_ns_vtxNtrk{nullptr};     // x tracks in the lead vertex, y class
+  TH2D *h_ns_nVtx0{nullptr};       // x crossing-0 track vertices, y class
+  TH2D *h_ns_vtxMbdDz{nullptr};    // x z_vtx - z_MBD [cm], y class
+  TH2D *h_ns_vtxZ{nullptr};        // x lead vertex z [cm], y class
+  TH3D *h_ns_lead{nullptr};        // x 0 = leading selected jet, 1 = not, y selected jets in the event, z class
+  TH3D *h_ns_dijet{nullptr};       // x |dphi| to the highest-pT other selected jet (-0.1 = none), y pT_other / pT, z class
+  TH2D *h_ns_run{nullptr};         // x run, y class
   TH2D *h_jetEta_vtxZ{nullptr};
   TH2D *h_jetEta_mbdZ{nullptr};
   TH1D *h_nVtx_all{nullptr};
