@@ -241,6 +241,8 @@ void trackCaloQA::bookReco()
   h_nJets = H1("h_nJets", "selected calo jets;;jets", 1, -0.5, 0.5);
   h_jetPt = H1("h_jetPt", "selected calo jets;p_{T}^{jet} [GeV];jets", 70, 0, 70);
   h_jetEtaPhi = H2("h_jetEtaPhi", "selected calo jets;#eta;#phi", 28, -0.7, 0.7, 64, -M_PI, M_PI);
+  h_jetEtaPhi_si = H3("h_jetEtaPhi_si", "selected calo jets;#eta;#phi;0 no / 1 some xing-0 Si seeds p_{T} > 0.5 in cone, 15-20 GeV; 2 / 3 same, p_{T} #geq 20 GeV",
+                      28, -0.7, 0.7, 64, -M_PI, M_PI, 4, -0.5, 3.5);
   h_jetEta_vtxZ = H2("h_jetEta_vtxZ", "selected calo jets;lead vertex z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
   h_jetEta_mbdZ = H2("h_jetEta_mbdZ", "selected calo jets;MBD z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
 
@@ -1562,6 +1564,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           }
           if (o == kSi)
           {
+            h_jetEtaPhi_si->Fill(cJets[ij].eta, cJets[ij].phi, (n > 0 ? 1 : 0) + (cJets[ij].pt >= 20 ? 2 : 0), m_w);
             if (std::isfinite(tj)) h_tc_leadT->Fill(cJets[ij].pt, tj, n > 0 ? 1 : 0, m_w);
             if (dt > -999) h_tc_dtMbd->Fill(cJets[ij].pt, dt, n > 0 ? 1 : 0, m_w);
             // OHCal fraction vs the jet's crossing-0 content and a ~1 GeV track sitting at the jet's OHCal impact point

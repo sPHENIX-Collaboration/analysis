@@ -284,6 +284,9 @@ class trackCaloQA : public SubsysReco
   TH1D *h_nJets{nullptr};  // selected calo jets; per-jet normalisation
   TH1D *h_jetPt{nullptr};
   TH2D *h_jetEtaPhi{nullptr};
+  // selected calo jets: x eta, y phi, z 0 = no crossing-0 Si seed pT > 0.5 in cone & 15 <= pT < 20, 1 = with one & 15-20,
+  // 2 = none & pT >= 20, 3 = with one & pT >= 20 (where the jets without in-time silicon activity sit)
+  TH3D *h_jetEtaPhi_si{nullptr};
   TH2D *h_jetEta_vtxZ{nullptr};
   TH2D *h_jetEta_mbdZ{nullptr};
   TH1D *h_nVtx_all{nullptr};
