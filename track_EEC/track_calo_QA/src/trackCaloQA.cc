@@ -270,6 +270,13 @@ void trackCaloQA::bookReco()
     h_ns_lead = H3("h_ns_lead", "selected calo jets;0 = leading selected jet, 1 = not;selected jets in the event;" + ct, 2, -0.5, 1.5, 8, 0.5, 8.5, 4, -0.5, 3.5);
     h_ns_dijet = H3("h_ns_dijet", "selected calo jets;|#Delta#phi| to the highest-p_{T} other selected jet (< 0 = none);p_{T}^{other} / p_{T};" + ct, 33, -0.2, M_PI, 30, 0, 3, 4, -0.5, 3.5);
     h_ns_run = H2("h_ns_run", "selected calo jets;run;" + ct, 5000, 78000 - 0.5, 83000 - 0.5, 4, -0.5, 3.5);
+    h_ns_shape = H3("h_ns_shape", "selected calo jets;E-weighted RMS of tower i#eta;RMS of tower i#phi;" + ct, 40, 0, 4, 40, 0, 4, 4, -0.5, 3.5);
+    h_ns_colFrac = H2("h_ns_colFrac", "selected calo jets;largest single-i#phi column E / jet E;" + ct, 50, 0, 1, 4, -0.5, 3.5);
+    h_ns_tGrad = H3("h_ns_tGrad", "selected calo jets, #geq 3 OHCal towers E > 0.3 GeV;OHCal tower time slope vs i#eta [samples / tower];0 = jet #eta < 0, 1 = #geq 0;" + ct,
+                    80, -0.4, 0.4, 2, -0.5, 1.5, 4, -0.5, 3.5);
+    h_ns_stripN = H3("h_ns_stripN", "selected calo jets;OHCal towers E > 0.2 GeV, lead i#phi #pm 1, |#Deltai#eta| > 4;same, 16 i#phi away (control);" + ct, 31, -0.5, 30.5, 31, -0.5, 30.5, 4, -0.5, 3.5);
+    h_ns_stripE = H3("h_ns_stripE", "selected calo jets;OHCal E, lead i#phi #pm 1, |#Deltai#eta| > 4 [GeV];same, 16 i#phi away (control) [GeV];" + ct, 50, 0, 10, 50, 0, 10, 4, -0.5, 3.5);
+    h_ns_stripIH = H3("h_ns_stripIH", "selected calo jets;IHCal towers E > 0.1 GeV, lead i#phi #pm 1, |#Deltai#eta| > 4;same, 16 i#phi away (control);" + ct, 31, -0.5, 30.5, 31, -0.5, 30.5, 4, -0.5, 3.5);
   }
   h_jetEta_vtxZ = H2("h_jetEta_vtxZ", "selected calo jets;lead vertex z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
   h_jetEta_mbdZ = H2("h_jetEta_mbdZ", "selected calo jets;MBD z [cm];jet #eta", 20, -10, 10, 28, -0.7, 0.7);
@@ -1743,6 +1750,24 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     auto *geoN = findNode::getClass<RawTowerGeomContainer>(topNode, "TOWERGEOM_HCALIN");
     const bool towOk = rawJ && tcN[0] && tcN[1] && tcN[2] && geoN;
     const int run = recoConsts::instance()->get_IntFlag("RUNNUMBER");
+    // full tower grid (good towers), for the halo strips
+    static double gE[3][24][64];
+    if (towOk)
+    {
+      for (int k = 0; k < 3; k++)
+      {
+        for (int a = 0; a < 24; a++)
+          for (int b = 0; b < 64; b++) gE[k][a][b] = 0;
+        for (unsigned int ch = 0; ch < tcN[k]->size(); ch++)
+        {
+          auto *tw = tcN[k]->get_tower_at_channel(ch);
+          if (!tw || !tw->get_isGood()) continue;
+          const unsigned int key = tcN[k]->encode_key(ch);
+          const int ie = tcN[k]->getTowerEtaBin(key), ip = tcN[k]->getTowerPhiBin(key);
+          if (ie >= 0 && ie < 24 && ip >= 0 && ip < 64) gE[k][ie][ip] = tw->get_energy();
+        }
+      }
+    }
     for (int ij = 0; ij < nJ; ij++)
     {
       const JetAxis &j = cJets[ij];
@@ -1799,6 +1824,80 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         }
         h_ns_nTwr->Fill(std::min(nT, 100), cls, m_w);
         if (eSum > 0) h_ns_width->Fill(std::min(wdr / eSum, 0.499), cls, m_w);
+        // halo test: shape around the lead tower, single-phi-column share, OHCal time gradient, strips outside the jet
+        if (t1 && eSum > 0 && ie1 >= 0 && ip1 >= 0)
+        {
+          double sw = 0, se = 0, se2 = 0, sp = 0, sp2 = 0;
+          double col[64] = {};
+          double tw0 = 0, tx = 0, ty = 0, txx = 0, txy = 0;
+          int nTt = 0, ieMin = 99, ieMax = -1;
+          for (const auto &comp : raw->get_comp_vec())
+          {
+            int k = -1;
+            if (comp.first == Jet::CEMC_TOWERINFO_RETOWER) k = 0;
+            else if (comp.first == Jet::HCALIN_TOWERINFO) k = 1;
+            else if (comp.first == Jet::HCALOUT_TOWERINFO || comp.first == Jet::HCALOUT_TOWER) k = 2;
+            if (k < 0) continue;
+            auto *tw = tcN[k]->get_tower_at_channel(comp.second);
+            if (!tw) continue;
+            const double e = tw->get_energy();
+            const unsigned int key = tcN[k]->encode_key(comp.second);
+            const int ie = tcN[k]->getTowerEtaBin(key), ip = tcN[k]->getTowerPhiBin(key);
+            if (ie < 0 || ie >= 24 || ip < 0 || ip >= 64 || e <= 0) continue;
+            int dpI = ip - ip1;
+            if (dpI > 32) dpI -= 64;
+            if (dpI < -32) dpI += 64;
+            sw += e;
+            se += e * ie;
+            se2 += e * ie * ie;
+            sp += e * dpI;
+            sp2 += e * dpI * dpI;
+            col[ip] += e;
+            const float tt = tw->get_time();
+            if (k == 2 && e > 0.3 && std::isfinite(tt))
+            {
+              tw0 += e;
+              tx += e * ie;
+              ty += e * tt;
+              txx += e * ie * ie;
+              txy += e * ie * tt;
+              nTt++;
+              ieMin = std::min(ieMin, ie);
+              ieMax = std::max(ieMax, ie);
+            }
+          }
+          if (sw > 0)
+          {
+            const double rE = std::sqrt(std::max(0.0, se2 / sw - (se / sw) * (se / sw)));
+            const double rP = std::sqrt(std::max(0.0, sp2 / sw - (sp / sw) * (sp / sw)));
+            h_ns_shape->Fill(std::min(rE, 3.99), std::min(rP, 3.99), cls, m_w);
+            h_ns_colFrac->Fill(std::min(*std::max_element(col, col + 64) / sw, 0.999), cls, m_w);
+          }
+          if (nTt >= 3 && ieMax > ieMin)
+          {
+            const double den = tw0 * txx - tx * tx;
+            if (den > 0) h_ns_tGrad->Fill(std::clamp((tw0 * txy - tx * ty) / den, -0.399, 0.399), j.eta >= 0 ? 1 : 0, cls, m_w);
+          }
+          int nS = 0, nC2 = 0, nSi2 = 0, nCi = 0;
+          double eS = 0, eC = 0;
+          for (int a = 0; a < 24; a++)
+          {
+            if (std::abs(a - ie1) <= 4) continue;
+            for (int d = -1; d <= 1; d++)
+            {
+              const int ps = (ip1 + d + 64) % 64, pc = (ip1 + 16 + d + 64) % 64;
+              if (gE[2][a][ps] > 0.2) nS++;
+              if (gE[2][a][pc] > 0.2) nC2++;
+              if (gE[1][a][ps] > 0.1) nSi2++;
+              if (gE[1][a][pc] > 0.1) nCi++;
+              eS += std::max(0.0, gE[2][a][ps]);
+              eC += std::max(0.0, gE[2][a][pc]);
+            }
+          }
+          h_ns_stripN->Fill(std::min(nS, 30), std::min(nC2, 30), cls, m_w);
+          h_ns_stripIH->Fill(std::min(nSi2, 30), std::min(nCi, 30), cls, m_w);
+          h_ns_stripE->Fill(std::min(eS, 9.99), std::min(eC, 9.99), cls, m_w);
+        }
       }
       if (std::isfinite(j.ohFrac) && std::isfinite(j.emFrac)) h_ns_frac->Fill(std::clamp(j.ohFrac, -0.04f, 1.04f), std::clamp(j.emFrac, -0.04f, 1.04f), cls, m_w);
       // MBD

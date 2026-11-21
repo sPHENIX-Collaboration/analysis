@@ -314,6 +314,13 @@ class trackCaloQA : public SubsysReco
   TH3D *h_ns_lead{nullptr};        // x 0 = leading selected jet, 1 = not, y selected jets in the event, z class
   TH3D *h_ns_dijet{nullptr};       // x |dphi| to the highest-pT other selected jet (-0.1 = none), y pT_other / pT, z class
   TH2D *h_ns_run{nullptr};         // x run, y class
+  // beam-halo test (tower grid 24 x 64, all calos): a halo muon runs along z at fixed phi through the whole OHCal
+  TH3D *h_ns_shape{nullptr};       // x E-weighted RMS of constituent tower ieta, y RMS of iphi (around the lead tower), z class
+  TH2D *h_ns_colFrac{nullptr};     // x largest single-iphi column energy / jet constituent energy, y class
+  TH3D *h_ns_tGrad{nullptr};       // x slope of OHCal constituent tower time vs ieta [samples / tower] (E > 0.3, >= 3 towers), y 0 = jet eta < 0, 1 = >= 0, z class
+  TH3D *h_ns_stripN{nullptr};      // x OHCal towers E > 0.2 GeV in the lead tower's iphi +-1 strip with |dieta| > 4 (outside the jet), y same 16 iphi away (control), z class
+  TH3D *h_ns_stripE{nullptr};      // x OHCal energy in that strip outside the jet [GeV], y control strip, z class
+  TH3D *h_ns_stripIH{nullptr};     // x IHCal towers E > 0.1 GeV in that strip outside the jet, y control strip, z class
   TH2D *h_jetEta_vtxZ{nullptr};
   TH2D *h_jetEta_mbdZ{nullptr};
   TH1D *h_nVtx_all{nullptr};
