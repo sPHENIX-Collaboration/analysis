@@ -228,6 +228,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   TH1::SetDefaultSumw2(true);  // fills are cross-section weighted in simulation
   bookReco();
   bookV12();
+  bookV13();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -566,7 +567,9 @@ void trackCaloQA::bookReco()
 //____________________________________________________________________________.. v12 histograms
 void trackCaloQA::bookV12()
 {
-  const std::vector<double> jb5 = {15, 20, 25, 30, 40, 60};  // jet pT bins (last bin also holds > 60)
+  // jet pT bins (last bin also holds > 60); v13 raw-pT selection: raw 10-12-15-20-30-60
+  const std::vector<double> jb5 = m_selectRaw ? std::vector<double>{10, 12, 15, 20, 30, 60} : std::vector<double>{15, 20, 25, 30, 40, 60};
+  const double jLo = m_selectRaw ? 10 : 15;  // lower edge of the 45 x 1 GeV jet-pT axes
   const std::vector<double> cat8 = lin(8, -0.5, 7.5);
   const std::string catT = "cat = si + 2 role (si 0 no / 1 some xing-0 Si seed; role 0 all, 1 tag, 2 probe, 3 untagged)";
   auto L = [](int n) { return lin(n, -0.5, n - 0.5); };
@@ -593,7 +596,7 @@ void trackCaloQA::bookV12()
   }
   // section 2
   {
-    const std::vector<double> pB = lin(45, 15, 60), c4 = L(4), bB = lin(60, 0, 3);
+    const std::vector<double> pB = lin(45, jLo, jLo + 45), c4 = L(4), bB = lin(60, 0, 3);
     const std::string pc = "pair: si_{tag} + 2 si_{probe}";
     h12_tpPair = H3("h12_tpPair", "tag-probe pairs |#Delta#phi| > 3#pi/4;p_{T}^{tag} [GeV];p_{T}^{probe} [GeV];" + pc, 45, pB.data(), 45, pB.data(), 4, c4.data());
     h12_tpBal = H3("h12_tpBal", "tag-probe pairs;p_{T}^{probe} / p_{T}^{tag};p_{T}^{tag} [GeV];" + pc, 60, bB.data(), 5, jb5.data(), 4, c4.data());
@@ -649,7 +652,7 @@ void trackCaloQA::bookV12()
   }
   // B
   {
-    const std::vector<double> y4 = L(4), epB = lin(50, 0, 10), ptB = {0.5, 0.75, 1, 1.5, 2, 3}, z4 = L(4), nB = lin(31, -0.5, 30.5), jB = lin(45, 15, 60);
+    const std::vector<double> y4 = L(4), epB = lin(50, 0, 10), ptB = {0.5, 0.75, 1, 1.5, 2, 3}, z4 = L(4), nB = lin(31, -0.5, 30.5), jB = lin(45, jLo, jLo + 45);
     h12_spFrac = H3("h12_spFrac", "selected calo jets;p_{T}^{jet} [GeV];0 lead tower not OHCal, 1 no track, 2 negative, 3 positive track at the lead tower;" + catT, 5, jb5.data(), 4, y4.data(), 8, cat8.data());
     h12_spEp = H3("h12_spEp", "jets with a track (p_{T} 0.5-3) projected to within 1 tower of the OHCal lead tower;lead tower E / p;track p_{T} [GeV];si * 2 + charge", 50, epB.data(), 5, ptB.data(), 4, z4.data());
     h12_spNTrk = H3("h12_spNTrk", "selected calo jets;p_{T}^{jet} [GeV];tracks p_{T} > 0.5 all cuts in cone;si * 2 + (lead tower E/p > 2 from one track)", 45, jB.data(), 31, nB.data(), 4, z4.data());
@@ -682,7 +685,7 @@ void trackCaloQA::bookV12()
     h_xVtx_mbdDz = H3("h_xVtx_mbdDz", "events with >= 2 crossing-0 vertices;|z_{A} - z_{MBD}| (A MBD-closest) [cm];|z_{B} - z_{MBD}| (B busiest other) [cm];" + ct, 60, dB.data(), 60, dB.data(), 2, z2.data());
     h_xVtx_ntrk = H3("h_xVtx_ntrk", "events with >= 2 crossing-0 vertices;tracks in A's list;tracks in B's list;" + ct, 61, nB.data(), 61, nB.data(), 2, z2.data());
     h_xVtx_dz = H2("h_xVtx_dz", "events with >= 2 crossing-0 vertices;z_{B} - z_{A} [cm];" + ct, 100, -25, 25, 2, -0.5, 1.5);
-    const std::vector<double> jB = lin(45, 15, 60), y80 = lin(80, -0.5, 79.5), z4 = L(4), cB = lin(50, 0, 2), dpB = lin(50, -1, 1), dB2 = lin(120, -1.2, 1.2), rB = lin(50, 0, 1),
+    const std::vector<double> jB = lin(45, jLo, jLo + 45), y80 = lin(80, -0.5, 79.5), z4 = L(4), cB = lin(50, 0, 2), dpB = lin(50, -1, 1), dB2 = lin(120, -1.2, 1.2), rB = lin(50, 0, 1),
                               dxyB = lin(100, -1, 1), dzB = lin(100, -2, 2);
     const std::string zt = "choice: 0 MBD-closest (A), 1 busiest (B)";
     h_xVtx_nCone = H3("h_xVtx_nCone", "events where B is the busiest;p_{T}^{jet} [GeV];tracks p_{T} > 0.5 in cone (0-39) / perp cone (40-79);si * 2 + choice", 45, jB.data(), 80, y80.data(), 4, z4.data());
@@ -694,6 +697,42 @@ void trackCaloQA::bookV12()
     h_xVtx_trkPt = H3("h_xVtx_trkPt", "events where B is the busiest, event-wide;p_{T} [GeV];charge;" + zt, kNPtBins, kPtBins.data(), 2, y2.data(), 2, z2.data());
     h_xVtx_dca = H3("h_xVtx_dca", "events where B is the busiest, crossing-0 tracks in the vertex list;DCA_{xy} [cm];DCA_{z} [cm];" + zt, 100, dxyB.data(), 100, dzB.data(), 2, z2.data());
   }
+}
+
+void trackCaloQA::bookV13()
+{
+  auto L = [](int n) { return lin(n, -0.5, n - 0.5); };
+  const double jLo = m_selectRaw ? 10 : 15;
+  const std::vector<double> jB = lin(45, jLo, jLo + 45), z2 = L(2), z4 = L(4), z6 = L(6), z8 = L(8), z10 = L(10);
+  const std::vector<double> jb5 = m_selectRaw ? std::vector<double>{10, 12, 15, 20, 30, 60} : std::vector<double>{15, 20, 25, 30, 40, 60};
+  const std::string pt = m_selectRaw ? "raw p_{T}^{jet} [GeV]" : "p_{T}^{jet} [GeV]";
+  {
+    const std::vector<double> cB = lin(80, 0, 80);
+    h13_calRaw = H3("h13_calRaw", "selected calo jets;" + pt + ";calibrated p_{T}^{jet} [GeV];si", 45, jB.data(), 80, cB.data(), 2, z2.data());
+  }
+  {
+    const std::vector<double> dB = lin(120, -0.15, 0.15), ptB = {1, 1.5, 2, 3, 5, 8}, ipB = lin(64, -0.5, 63.5), eB = lin(22, -1.1, 1.1);
+    const std::string zt = "calo (0 EM retowered, 1 IH, 2 OH) * 2 + charge";
+    h13_isoCen = H3("h13_isoCen", "isolated tracks all cuts;#phi_{centroid 5#times5} - #phi_{proj} [rad];p_{T} [GeV];" + zt, 120, dB.data(), 5, ptB.data(), 6, z6.data());
+    h13_isoCenPhi = H3("h13_isoCenPhi", "isolated tracks p_{T} > 2;#phi_{centroid} - #phi_{proj} [rad];projected tower i#phi;" + zt, 120, dB.data(), 64, ipB.data(), 6, z6.data());
+    h13_isoCenEta = H3("h13_isoCenEta", "isolated tracks p_{T} > 2;#phi_{centroid} - #phi_{proj} [rad];track #eta;" + zt, 120, dB.data(), 22, eB.data(), 6, z6.data());
+    h13_isoCenDEta = H3("h13_isoCenDEta", "isolated tracks all cuts;#eta_{centroid 5#times5} - #eta_{proj, detector};p_{T} [GeV];" + zt, 120, dB.data(), 5, ptB.data(), 6, z6.data());
+  }
+  {
+    const std::vector<double> dB = lin(120, -1.2, 1.2), rB = lin(50, 0, 1), xB = lin(120, -1.2, 1.2), ptB = {0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5};
+    h13_dPhiC = H3("h13_dPhiC", "tracks all cuts, corrected axis, |#Delta#eta| < R;#Delta#phi (track - corrected jet);p_{T} [GeV];(si * 2 + charge) * 2 + high jet p_{T}", 120, dB.data(), kNPtBins, kPtBins.data(), 8, z8.data());
+    h13_dRC = H3("h13_dRC", "tracks all cuts, corrected axis;#DeltaR;p_{T} [GeV];si * 2 + charge", 50, rB.data(), kNPtBins, kPtBins.data(), 4, z4.data());
+    h13_bendC = H3("h13_bendC", "tracks all cuts, corrected axis, low-p_{T} jets;#Delta#phi #times p_{T} [GeV];p_{T} [GeV];charge * 5 + OHCal fraction bin (/0.2)", 120, xB.data(), 7, ptB.data(), 10, z10.data());
+  }
+  {
+    const std::vector<double> oB = lin(10, 0, 1), cB = lin(50, 0, 2);
+    const std::string dt = "def * 2 + si (def 0: R 0.4 calo axis, 1: R 0.6, 2: R 0.4 bend-aware seeds and corrected axis)";
+    h13_siDef = H3("h13_siDef", "selected calo jets;" + pt + ";OHCal fraction;" + dt, 45, jB.data(), 10, oB.data(), 6, z6.data());
+    h13_siDefCh = H3("h13_siDefCh", "selected calo jets;#Sigma p_{T}^{trk} / p_{T}^{jet};" + pt + ";" + dt, 50, cB.data(), 5, jb5.data(), 6, z6.data());
+    h13_noSiPhi = H2("h13_noSiPhi", "selected calo jets;jet #phi;" + dt, 256, -M_PI, M_PI, 6, -0.5, 5.5);
+  }
+  h13_jetEvSi = H3("h13_jetEvSi", "selected calo jets;" + pt + ";si;event has a crossing-0 Si seed p_{T} > 0.5", 45, jB.data(), 2, z2.data(), 2, z2.data());
+  h13_tpPairEv = H3("h13_tpPairEv", "tag-probe pairs;tag " + pt + ";si_{tag} + 2 si_{probe};event Si", 45, jB.data(), 4, z4.data(), 2, z2.data());
 }
 
 void trackCaloQA::bookTruth()
@@ -1134,10 +1173,15 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     h_vtxGrp_choice->Fill(groups.size() == 1 ? 0.0 : (iClosest == iMost ? 1.0 : 2.0), m_w);
     if (i2nd >= 0) h_vtxGrp_mbdDz_12->Fill(std::abs(groups[iClosest].z - zMbd), std::abs(groups[i2nd].z - zMbd), m_w);
   }
-  const int iSel = m_vtxChoice == kVtxMostTracks ? iMost : iClosest;
+  int iSel = m_vtxChoice == kVtxMostTracks ? iMost : iClosest;
+  if (m_vtxChoice == kVtxBusiestNearMbd)  // v13: busiest among the vertices within the MBD match window
+  {
+    for (int i = 0; i < (int) groups.size(); i++)
+      if (std::abs(groups[i].z - zMbd) <= m_vtxMbdMatchDz && groups[i].ntrk > groups[iSel].ntrk) iSel = i;
+  }
   if (iSel < 0 || groups[iSel].ntrk == 0) return Fun4AllReturnCodes::EVENT_OK;
   h_vtxSel_mbdDz->Fill(groups[iSel].z - zMbd, m_w);
-  if (m_vtxChoice == kVtxMbdMatch && std::abs(groups[iSel].z - zMbd) > m_vtxMbdMatchDz) return Fun4AllReturnCodes::EVENT_OK;
+  if ((m_vtxChoice == kVtxMbdMatch || m_vtxChoice == kVtxBusiestNearMbd) && std::abs(groups[iSel].z - zMbd) > m_vtxMbdMatchDz) return Fun4AllReturnCodes::EVENT_OK;
   if (m_requireSingleVtx && groups.size() != 1) return Fun4AllReturnCodes::EVENT_OK;
   int iSub = -1;
   for (int i = 0; i < (int) groups.size(); i++)
@@ -1674,11 +1718,33 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       return Fun4AllReturnCodes::ABORTRUN;
     }
   }
+  // v13: calibrated pT per raw-jet index from the cross-check node (sim: data JES), else from the selection node
+  std::map<unsigned int, float> calPt;
+  if (!m_calJetNode.empty())
+  {
+    if (auto *cj = findNode::getClass<JetContainer>(topNode, m_calJetNode))
+    {
+      for (auto *j : *cj)
+        if (j) calPt[j->get_id()] = j->get_pt();
+    }
+    else if (!m_calWarned)
+    {
+      std::cout << "trackCaloQA: no " << m_calJetNode << " node, calibrated pT from " << m_jetNodeName << std::endl;
+      m_calWarned = true;
+    }
+  }
   for (auto *jet : *jets)
   {
-    if (!(jet && jet->get_pt() >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax)) continue;
-    JetAxis ja{jet->get_pt(), jet->get_eta(), jet->get_phi()};
+    if (!jet) continue;
     Jet *raw = rawJets && jet->get_id() < rawJets->size() ? rawJets->get_jet(jet->get_id()) : nullptr;
+    if (m_selectRaw && !raw) continue;
+    const float selPt = m_selectRaw ? raw->get_pt() : jet->get_pt();
+    if (!(selPt >= m_jetPtMin && std::abs(jet->get_eta()) <= m_jetEtaMax)) continue;
+    JetAxis ja{selPt, jet->get_eta(), jet->get_phi()};
+    {
+      const auto itc = calPt.find(jet->get_id());
+      ja.ptCal = itc != calPt.end() ? itc->second : jet->get_pt();
+    }
     if (raw) ja.rawId = jet->get_id();
     if (raw)
     {
@@ -2388,7 +2454,9 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       return false;
     };
     auto qi = [](const Cand &cd) { return cd.charge > 0 ? 1 : 0; };
-    auto ptJ = [](double pt) { return std::min(pt, 59.9); };
+    const double jTop = m_selectRaw ? 54.9 : 59.9;   // top of the 45 x 1 GeV jet-pT axes (jb5 axes keep > 60 in the last bin)
+    const double hiCut = m_selectRaw ? 15.0 : 25.0;  // "high" jet pT split (raw 15 ~ calibrated 20)
+    auto ptJ = [jTop](double pt) { return std::min(pt, jTop); };
 
     // jet categories
     std::vector<int> jS(nJ), jTag(nJ), jPrb(nJ);
@@ -2455,6 +2523,36 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       return e;
     };
 
+    // ---- v13: corrected axis, Si-class definitions, event Si class
+    std::vector<double> jPhiC(nJ), jRad(nJ);
+    std::vector<int> jSiD1(nJ, 0), jSiD2(nJ, 0);
+    int evSi = 0;
+    for (int ij = 0; ij < nJ; ij++)
+    {
+      const JetAxis &j = cJets[ij];
+      const double fe = std::isfinite(j.emFrac) ? j.emFrac : 0.5, fo = std::isfinite(j.ohFrac) ? j.ohFrac : 0.5;
+      const double fi = std::isfinite(j.ihFrac) ? j.ihFrac : std::max(0.0, 1 - fe - fo);
+      const double fs = fe + fi + fo > 0 ? fe + fi + fo : 1;
+      jPhiC[ij] = TVector2::Phi_mpi_pi(j.phi + (fe * m_phiOff[0] + fi * m_phiOff[1] + fo * m_phiOff[2]) / fs);
+      jRad[ij] = (fe * kRad[0] + fi * kRad[1] + fo * kRad[2]) / fs;  // energy-weighted calo radius [m]
+    }
+    if (haveSeeds)
+    {
+      for (const auto &sd : cands[kSi])
+      {
+        if (sd.level < kLvlXing0 || sd.pt <= kPtCut[1]) continue;
+        evSi = 1;
+        for (int ij = 0; ij < nJ; ij++)
+        {
+          const JetAxis &j = cJets[ij];
+          const double de = sd.eta - j.eta;
+          if (std::hypot(dphi(sd.phi, j.phi), de) < 0.6) jSiD1[ij] = 1;
+          const double phiCalo = sd.phi - (sd.charge > 0 ? 1 : -1) * bendShift(sd.pt, jRad[ij]);
+          if (std::hypot(dphi(phiCalo, jPhiC[ij]), de) < m_coneR) jSiD2[ij] = 1;
+        }
+      }
+    }
+
     // ---- section 1, 4, 5, B, C, E: per jet
     for (int ij = 0; ij < nJ; ij++)
     {
@@ -2462,7 +2560,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       const std::vector<int> cs = cats(ij);
       const int si = jS[ij];
       const double jp = ptJ(j.pt);
-      const int hiJ = j.pt >= 25 ? 1 : 0;
+      const int hiJ = j.pt >= hiCut ? 1 : 0;
       for (int c : cs)
       {
         h12_jetPt->Fill(std::min<double>(j.pt, 99.9), c, m_w);
@@ -2500,7 +2598,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           if (dr < 1) h12_dR->Fill(dr, cd.pt, c * 2 + q, m_w);
         }
         // section 4: bending variable, jets 15-30 GeV
-        if (j.pt < 30 && std::abs(de) < m_coneR && cd.pt > 0.5 && cd.pt < 5)
+        if (j.pt < (m_selectRaw ? 22 : 30) && std::abs(de) < m_coneR && cd.pt > 0.5 && cd.pt < 5)
         {
           const double x = std::clamp(dp * cd.pt, -1.199, 1.199);
           h12_bend->Fill(x, cd.pt, q * 17 + std::clamp((int) ((j.eta + 0.7) / 0.35), 0, 3), m_w);
@@ -2509,6 +2607,30 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         }
       }
       for (int c : cs) h12_chFrac->Fill(std::min(sumPt / j.pt, 1.999), jp, c, m_w);
+      // v13 per-jet
+      {
+        const int sd[3] = {si, jSiD1[ij], jSiD2[ij]};
+        const double of = std::isfinite(j.ohFrac) ? std::clamp(j.ohFrac, 0.0f, 0.999f) : 0.0;
+        for (int d = 0; d < 3; d++)
+        {
+          h13_siDef->Fill(ptJ(j.pt), of, d * 2 + sd[d], m_w);
+          h13_siDefCh->Fill(std::min(sumPt / j.pt, 1.999), jp, d * 2 + sd[d], m_w);
+          h13_noSiPhi->Fill(j.phi, d * 2 + sd[d], m_w);
+        }
+        if (std::isfinite(j.ptCal)) h13_calRaw->Fill(ptJ(j.pt), std::min<double>(j.ptCal, 79.9), si, m_w);
+        h13_jetEvSi->Fill(ptJ(j.pt), si, evSi, m_w);
+        const int ob = std::isfinite(j.ohFrac) ? std::clamp((int) (j.ohFrac / 0.2), 0, 4) : -1;
+        for (int k : good)
+        {
+          const Cand &cd = tr[k];
+          const double dpc = dphi(cd.phi, jPhiC[ij]), de = cd.eta - j.eta, drc = std::hypot(dpc, de);
+          const int q = qi(cd);
+          if (std::abs(de) < m_coneR) h13_dPhiC->Fill(std::clamp(dpc, -1.199, 1.199), cd.pt, (si * 2 + q) * 2 + hiJ, m_w);
+          if (drc < 1) h13_dRC->Fill(drc, cd.pt, si * 2 + q, m_w);
+          if (ob >= 0 && j.pt < (m_selectRaw ? 22 : 30) && std::abs(de) < m_coneR && cd.pt > 0.5 && cd.pt < 5)
+            h13_bendC->Fill(std::clamp(dpc * cd.pt, -1.199, 1.199), cd.pt, q * 5 + ob, m_w);
+        }
+      }
       // charged-track axis
       if (nIn05 >= 2 && sPt > 0)
       {
@@ -2576,7 +2698,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
       if (spY >= 0)
         for (int c : cs) h12_spFrac->Fill(jp, spY, c, m_w);
-      h12_spNTrk->Fill(std::min<double>(j.pt, 59.9), std::min(nIn05, 30), si * 2 + (spFlag ? 1 : 0), m_w);
+      h12_spNTrk->Fill(ptJ(j.pt), std::min(nIn05, 30), si * 2 + (spFlag ? 1 : 0), m_w);
     }
 
     // ---- section 2: tag-probe pairs
@@ -2592,6 +2714,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         h12_tpPair->Fill(ptJ(cJets[it].pt), ptJ(cJets[ip].pt), pc, m_w);
         h12_tpBal->Fill(std::min(cJets[ip].pt / cJets[it].pt, 2.999f), ptJ(cJets[it].pt), pc, m_w);
         h12_tpDphi->Fill(adp, pc, m_w);
+        h13_tpPairEv->Fill(ptJ(cJets[it].pt), pc, evSi, m_w);
       }
     }
 
@@ -2640,8 +2763,9 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         if (q == 0 && p > 0.4 && p < 0.6) h12_dedxRun->Fill(run, std::min(dd, 999.0), m_w);
       }
       // A / G: isolated tracks projected to the calorimeters
-      if (gridOk && cd.pt > 0.5 && cd.pt < 5)
+      if (gridOk && cd.pt > 0.5 && cd.pt < 8)  // v12 fills keep pT < 5; v13 centroids use pT 1-8
       {
+        const bool v12pt = cd.pt < 5;
         bool iso = true;
         for (const auto &j : cJets) iso = iso && std::hypot(cd.eta - j.eta, dphi(cd.phi, j.phi)) > 2 * m_coneR;
         for (int k2 : good)
@@ -2666,14 +2790,46 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
             }
             const double e = e3x3(c, pr);
             eSum += e;
-            h12_isoE->Fill(std::min(e / p, 2.999), cd.pt, c * 2 + q, m_w);
+            if (v12pt) h12_isoE->Fill(std::min(e / p, 2.999), cd.pt, c * 2 + q, m_w);
+            // v13: E-weighted 5x5 centroid around the projected point, relative to the projected phi / detector eta
+            RawTowerGeomContainer *gC = c == 2 ? geoOH : geoIH;
+            if (cd.pt > 1 && gC)
+            {
+              RawTowerGeomContainer *g = gC;
+              double sE = 0, sP = 0, sEt = 0;
+              for (int a = pr.ie - 2; a <= pr.ie + 2; a++)
+              {
+                if (a < 0 || a >= 24) continue;
+                for (int b = -2; b <= 2; b++)
+                {
+                  const int ib = (pr.ip + b + 64) % 64;
+                  const double et = gEv12[c][a][ib];
+                  if (et <= 0) continue;
+                  sE += et;
+                  sP += et * dphi(g->get_phicenter(ib), pr.phi);
+                  sEt += et * g->get_etacenter(a);
+                }
+              }
+              if (sE > 0.1)
+              {
+                const double dPc = std::clamp(sP / sE, -0.1499, 0.1499);
+                const double etaDet = std::asinh((zv / 100.0 + kRad[c] * std::sinh(cd.eta)) / kRad[c]);
+                h13_isoCen->Fill(dPc, cd.pt, c * 2 + q, m_w);
+                h13_isoCenDEta->Fill(std::clamp(sEt / sE - etaDet, -0.1499, 0.1499), cd.pt, c * 2 + q, m_w);
+                if (cd.pt > 2)
+                {
+                  h13_isoCenPhi->Fill(dPc, pr.ip, c * 2 + q, m_w);
+                  h13_isoCenEta->Fill(dPc, cd.eta, c * 2 + q, m_w);
+                }
+              }
+            }
             if (c == 2)
             {
               eOH = e;
               pOH = pr;
             }
           }
-          if (ok)
+          if (ok && v12pt)
           {
             h12_isoE->Fill(std::min(eSum / p, 2.999), cd.pt, 3 * 2 + q, m_w);
             const int pb = cd.pt < 0.8 ? 0 : (cd.pt < 1.1 ? 1 : (cd.pt < 1.5 ? 2 : (cd.pt < 3 ? 3 : -1)));
@@ -2753,7 +2909,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
             if (std::abs(de) < m_coneR) h_xVtx_dPhi->Fill(std::clamp(dp, -1.199, 1.199), cd.pt, qi(cd) * 2 + v, m_w);
             if (dr < 1) h_xVtx_dR->Fill(dr, cd.pt, v, m_w);
           }
-          const double jpt = std::clamp<double>(j.pt, 15, 59.9);
+          const double jpt = std::clamp<double>(j.pt, jTop - 44.9, jTop);
           h_xVtx_nCone->Fill(jpt, std::min(nIn, 39), jS[ij] * 2 + v, m_w);
           h_xVtx_nCone->Fill(jpt, 40 + std::min(nPerp, 39), jS[ij] * 2 + v, m_w);
           h_xVtx_chFrac->Fill(jpt, std::min(sPt / j.pt, 1.999), jS[ij] * 2 + v, m_w);

@@ -98,7 +98,8 @@ class trackCaloQA : public SubsysReco
   enum VtxChoice
   {
     kVtxMbdMatch = 0,
-    kVtxMostTracks
+    kVtxMostTracks,
+    kVtxBusiestNearMbd  // v13: the vertex with the most tracks among those within the MBD match window
   };
   void setVertexChoice(int c) { m_vtxChoice = c; }
   void setVertexMergeDz(float dz) { m_vtxMergeDz = dz; }
@@ -132,6 +133,19 @@ class trackCaloQA : public SubsysReco
   // track projection to the calorimeters: solenoid field and the radius where it ends (straight line beyond)
   void setFieldProjection(float bTesla, float coilR) { m_bField = bTesla; m_coilR = coilR; }
   void setVertexAssocDz(float dz) { m_vtxAssocDz = dz; }
+  // ---- v13 options (macros/v13_plan.md)
+  // select calo jets by the matched raw (uncalibrated) jet pT >= setJetPtMin; every jet-pT axis then uses raw pT
+  void setJetSelectRaw(bool b) { m_selectRaw = b; }
+  // node whose jet with id = raw index gives the "calibrated" pT recorded next to raw pT (sim: data JES cross-check);
+  // empty: the selection node (setJetNodeName)
+  void setCalJetNodeName(const std::string &name) { m_calJetNode = name; }
+  // calo phi offsets [rad] (EMCal, IHCal, OHCal) added to the jet axis for the corrected-axis histograms (h13_*C)
+  void setCaloPhiOffset(float em, float ih, float oh)
+  {
+    m_phiOff[0] = em;
+    m_phiOff[1] = ih;
+    m_phiOff[2] = oh;
+  }
   // switch off the truth part even if truth nodes are found
   void setDoTruth(bool b) { m_doTruth = b; }
   // TPC GEM load current (median over the undamaged GEM G4 IMon channels, interpolated at the event
@@ -215,6 +229,7 @@ class trackCaloQA : public SubsysReco
     float emFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: EMCal energy fraction
     float ihFrac{std::numeric_limits<float>::quiet_NaN()};  // calo jets: IHCal energy fraction (tower method only)
     int rawId{-1};                                          // calo jets: index of the raw (uncalibrated) jet
+    float ptCal{std::numeric_limits<float>::quiet_NaN()};   // v13: calibrated pT (pt is raw pT with setJetSelectRaw)
   };
 
   // counts and summed pT of cands with pT > each cut, per level, in each jet cone and in the
@@ -618,6 +633,26 @@ class trackCaloQA : public SubsysReco
   TH3D *h_xVtx_dR{nullptr};       // x dR, y track pT, z choice
   TH3D *h_xVtx_trkPt{nullptr};    // event-wide: x pT, y charge, z choice
   TH3D *h_xVtx_dca{nullptr};      // crossing-0 tracks in the vertex list: x DCA_xy, y DCA_z, z choice
+
+  // ---- v13
+  bool m_selectRaw{false};
+  std::string m_calJetNode;
+  bool m_calWarned{false};
+  float m_phiOff[3]{0, 0, 0};
+  void bookV13();
+  TH3D *h13_calRaw{nullptr};    // selected jets: x raw pT, y calibrated pT, z si
+  TH3D *h13_isoCen{nullptr};    // isolated tracks: x E-weighted 5x5 phi centroid - projected phi, y pT, z calo * 2 + charge
+  TH3D *h13_isoCenPhi{nullptr}; // same, pT > 2: x dphi, y projected tower iphi, z calo * 2 + charge
+  TH3D *h13_isoCenEta{nullptr}; // same, pT > 2: x dphi, y track eta, z calo * 2 + charge
+  TH3D *h13_isoCenDEta{nullptr};// x E-weighted eta centroid - projected detector eta, y pT, z calo * 2 + charge
+  TH3D *h13_dPhiC{nullptr};     // corrected axis: x dphi (|deta| < R), y track pT, z (si * 2 + charge) * 2 + hiJ
+  TH3D *h13_dRC{nullptr};       // corrected axis: x dR, y track pT, z si * 2 + charge
+  TH3D *h13_bendC{nullptr};     // corrected axis: x dphi * pT, y pT, z charge * 5 + OHCal fraction bin
+  TH3D *h13_siDef{nullptr};     // selected jets: x jet pT, y OHCal fraction, z def * 2 + si (def 0 R0.4, 1 R0.6, 2 bend-aware corrected axis)
+  TH3D *h13_siDefCh{nullptr};   // x sum pT / jet pT, y jet pT bin, z def * 2 + si
+  TH2D *h13_noSiPhi{nullptr};   // x jet phi (256 bins), y def * 2 + si
+  TH3D *h13_jetEvSi{nullptr};   // x jet pT, y si, z event has a crossing-0 Si seed pT > 0.5
+  TH3D *h13_tpPairEv{nullptr};  // tag-probe pairs: x tag pT, y pair category, z event Si
 };
 
 #endif
