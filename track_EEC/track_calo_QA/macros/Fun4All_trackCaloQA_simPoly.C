@@ -215,7 +215,8 @@ void Fun4All_trackCaloQA_simPoly(
     const float recoMax = -1,
     const double xsec = 0,
     const std::string &trackDst = "",
-    const bool requireJetSiSeed = false)  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
+    const bool requireJetSiSeed = false,  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
+    const bool towerFracCuts = false)     // true (v8): fractions from constituent towers / raw jet E (as TimingCut), 0.1<oh<0.9, ih<0.5, 0.1<em<0.9
 {
   auto *se = Fun4AllServer::instance();
   se->Verbosity(1);
@@ -327,18 +328,31 @@ void Fun4All_trackCaloQA_simPoly(
   qa->SetOutfileName(outfile);
   qa->setJetNodeName("AntiKt_Tower_r04_calib");
   qa->setJetPtMin(15.0);
-  qa->setJetOhFracMax(0.8);
-  qa->setJetEmFracRange(0.1, 0.9);
+  if (towerFracCuts)
+  {
+    qa->setJetFracFromTowers(true);
+    qa->setJetOhFracRange(0.1, 0.9);
+    qa->setJetIhFracMax(0.5);
+    qa->setJetEmFracRange(0.1, 0.9);
+  }
+  else
+  {
+    qa->setJetOhFracMax(0.8);
+    qa->setJetEmFracRange(0.1, 0.9);
+  }
   qa->setRequireJetSiSeed(requireJetSiSeed);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
   qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
-  qa->setVertexMergeDz(1.0);
+  qa->setVertexMergeDz(0);  // v12: no vertex merging
   qa->setVertexMbdMatchDz(6.0);
   qa->setRequireSingleVertex(false);
-  qa->setVertexAssoc(trackCaloQA::kAssocDca);
+  qa->setVertexAssoc(trackCaloQA::kAssocList);  // v12: SvtxVertex track lists
+  qa->setDCACuts(0.5, 0.2);                       // v12: |DCA_xy| < 0.5, |DCA_z| < 0.2 cm
   qa->setVertexAssocDz(2.0);
   qa->setDoTruth(true);
+  qa->setTagProbe(15, 15, 0.73);  // v12: sim patches x 0.73 (data / sim patch response, trigTurnOn.C)
+  qa->setClusterNodeName("TRKR_CLUSTER");
   qa->setTruthJetNodeName("AntiKt_Truth_r04");
   qa->setRawRecoJetNodeName("AntiKt_Tower_r04");
   qa->setLeadTruthJetWindow(truthLo, truthHi);

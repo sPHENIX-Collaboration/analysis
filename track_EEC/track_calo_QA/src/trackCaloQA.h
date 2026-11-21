@@ -116,6 +116,21 @@ class trackCaloQA : public SubsysReco
     kAssocId
   };
   void setVertexAssoc(int a) { m_vtxAssoc = a; }
+  // v12: kAssocList, the track belongs to the vertex whose SvtxVertex track list contains it (default from v12)
+  static constexpr int kAssocList = 2;
+  // ---- v12 options
+  // TPC dE/dx: cluster node (data DST_TRKR_TRACKS: TRKR_CLUSTER_SEED, sim: TRKR_CLUSTER) and TPC geometry node
+  void setClusterNodeName(const std::string &name) { m_clusterNode = name; }
+  // tag / probe from the offline 0.8 x 0.8 trigger patches: tag = own patch E_T > tagMin, probe = patch not
+  // overlapping the jet > probeMin. Sim patches are multiplied by patchScale first (data / sim patch response, 0.73)
+  void setTagProbe(float tagMin, float probeMin, float patchScale)
+  {
+    m_tagOwnMin = tagMin;
+    m_probeOtherMin = probeMin;
+    m_patchScale = patchScale;
+  }
+  // track projection to the calorimeters: solenoid field and the radius where it ends (straight line beyond)
+  void setFieldProjection(float bTesla, float coilR) { m_bField = bTesla; m_coilR = coilR; }
   void setVertexAssocDz(float dz) { m_vtxAssocDz = dz; }
   // switch off the truth part even if truth nodes are found
   void setDoTruth(bool b) { m_doTruth = b; }
@@ -246,18 +261,18 @@ class trackCaloQA : public SubsysReco
   bool m_requireJetSiSeed{false};
   float m_coneR{0.4};
   float m_partEtaMax{1.1};
-  float m_dcaXYCut{2};
-  float m_dcaZCut{1};
+  float m_dcaXYCut{0.5};
+  float m_dcaZCut{0.2};
   int m_minInttHits{1};
   int m_minMvtxHits{2};
   int m_minTPCHits{25};    // n_TPC > 24
   float m_qualityCut{10};  // track quality < 10
   float m_seedDzCut{2};
   int m_vtxChoice{kVtxMbdMatch};
-  float m_vtxMergeDz{1.0};     // cm
+  float m_vtxMergeDz{0};       // cm; v12: 0 = no merging, each crossing-0 vertex on its own
   float m_vtxMbdMatchDz{6.0};  // cm, ~3 x the MBD - track vertex resolution in sim
   bool m_requireSingleVtx{false};
-  int m_vtxAssoc{kAssocDca};
+  int m_vtxAssoc{kAssocList};
   float m_vtxAssocDz{2.0};     // cm, looser than the DCA_z level so that level still cuts
   bool m_doTruth{true};
   std::string m_tpcCondNode{"TpcConditions"};
@@ -522,6 +537,87 @@ class trackCaloQA : public SubsysReco
   TH3D *h_dupl[kNObj]{};              // x truth pT, y reco objects matched to it, z level
   TH3D *h_trkOrigin{nullptr};         // x track pT, y origin, z level
   TH3D *h_trkOrigin_jet{nullptr};     // same, tracks in calo jet cones
+
+  // =====================================================================================================
+  // v12 (see macros/v12_plan.md). Tracks are "all cuts" (kLvlQuality, lead vertex) unless stated.
+  // Jet category cat = si + 2 * role: si 0 = no crossing-0 Si seed pT > 0.5 in the cone, 1 = some;
+  // role 0 all jets, 1 tag, 2 probe, 3 untagged (a jet can be tag and probe). Jet pT bins 15-20-25-30-40-60(+).
+  std::string m_clusterNode{"TRKR_CLUSTER_SEED"};
+  float m_tagOwnMin{15};
+  float m_probeOtherMin{15};
+  float m_patchScale{1};
+  float m_bField{1.4};
+  float m_coilR{1.5};
+  bool m_dedxWarned{false};
+  void bookV12();
+  // section 1: per-jet QA by category
+  TH2D *h12_jetPt{nullptr};       // x jet pT, y cat
+  TH3D *h12_jetEtaPhi{nullptr};   // x eta, y phi, z cat
+  TH3D *h12_ohFrac{nullptr};      // x OHCal fraction, y jet pT bin, z cat
+  TH3D *h12_emFrac{nullptr};      // x EMCal fraction, y jet pT bin, z cat
+  TH3D *h12_chFrac{nullptr};      // x sum pT (tracks pT > 0.2) / jet pT, y jet pT bin, z cat
+  TH3D *h12_trkPt{nullptr};       // x track pT, y jet pT bin, z (cat * 2 + charge) * 2 + region (0 cone, 1 perp cone)
+  TH3D *h12_dPhi{nullptr};        // x dphi (|deta| < R), y track pT, z (cat * 2 + charge) * 2 + (jet pT >= 25)
+  TH3D *h12_dEta{nullptr};        // x deta (|dphi| < R), same y, z
+  TH3D *h12_dR{nullptr};          // x dR, y track pT, z cat * 2 + charge
+  // section 2: tag-probe pairs (|dphi| > 3pi/4), pair category = si_tag + 2 si_probe
+  TH3D *h12_tpPair{nullptr};      // x tag pT, y probe pT, z pair category
+  TH3D *h12_tpBal{nullptr};       // x probe pT / tag pT, y tag pT bin, z pair category
+  TH2D *h12_tpDphi{nullptr};      // x |dphi|, y pair category
+  // section 3: positive-track excess
+  TH3D *h12_qPtEta{nullptr};      // x pT, y eta, z charge * 3 + region (0 event, 1 in a jet cone, 2 transverse to the lead jet)
+  TH3D *h12_qPhi{nullptr};        // x phi, y pT, z charge * 3 + region
+  TH3D *h12_qVz{nullptr};         // x vertex z, y pT, z charge
+  TH3D *h12_qRun{nullptr};        // x run, y pT, z charge
+  TH3D *h12_qGem{nullptr};        // x GEM current, y pT, z charge
+  TH3D *h12_qLvl{nullptr};        // cut tracing: x level reached (filled for every level up to it), y pT, z charge * 2 + in cone
+  TH3D *h12_qSeed{nullptr};       // all tracks (no cuts): x pT, y seed type (0 TPC+Si, 1 TPC only, 2 Si only), z charge * 2 + in cone
+  TH3D *h12_ratTpc{nullptr};      // x track pT / TPC seed pT, y track pT, z charge * 2 + in cone
+  TH3D *h12_ratSi{nullptr};       // x track pT / Si seed pT, same
+  TH3D *h12_dqpt{nullptr};        // x q/pT(track) - q/pT(seed) [1/GeV], y track pT, z charge * 2 + (0 TPC seed, 1 Si seed)
+  TH3D *h12_candDPhi{nullptr};    // Si candidates of TPC seeds: x TPC seed pT, y phi_TPC - phi_Si, z TPC seed charge
+  TH3D *h12_tQ{nullptr};          // truth charged primaries in reco-selected events: x pT, y eta, z charge * 2 + in a reco jet cone
+  // section 4: bending variable dphi * pT, jets 15-30 GeV, tracks |deta| < R
+  TH3D *h12_bend{nullptr};        // x dphi * pT, y track pT, z charge * 17 + split (0-3 jet eta, 4-11 jet phi, 12-16 OHCal fraction)
+  // section 5 / C: charged-track axis
+  TH3D *h12_dRch{nullptr};        // x dR to the charged axis (pT-weighted, tracks pT > 0.5 in cone, >= 2), y track pT, z cat * 2 + charge
+  TH3D *h12_axisOff{nullptr};     // x dphi(calo - charged axis), y jet net track charge, z si + 2 * (jet pT >= 25)
+  TH3D *h12_axisOffEta{nullptr};  // x deta(calo - charged axis), same
+  TH3D *h12_effNN{nullptr};       // sim: x dR to the nearest other truth charged pT > 0.2, y truth pT, z (0 den, 1 found at all cuts) * 2 + in truth jet
+  // A / G: isolated tracks projected to the calorimeters
+  TH3D *h12_isoE{nullptr};        // x E(3x3) / p, y track pT, z calo (0 EM, 1 IH, 2 OH, 3 sum) * 2 + charge
+  TH3D *h12_isoAng{nullptr};      // x OHCal E(3x3) / p, y crossing angle to the tile plane [deg], z charge * 4 + pT bin
+  TH3D *h12_isoEta{nullptr};      // x OHCal E(3x3) / p, y track eta, z charge * 4 + pT bin
+  TH3D *h12_isoPos{nullptr};      // x OHCal E(3x3) / p, y position of the impact point in the OHCal tower in phi (0-1), z charge * 4 + pT bin
+  // B: jets whose OHCal lead tower is near one track's projected OHCal impact
+  TH3D *h12_spFrac{nullptr};      // x jet pT bin, y 0 lead not OHCal, 1 no track, 2 negative, 3 positive, z cat
+  TH3D *h12_spEp{nullptr};        // x lead tower E / p, y track pT, z si * 2 + charge
+  TH3D *h12_spNTrk{nullptr};      // x jet pT, y tracks pT > 0.5 in cone, z si * 2 + (lead tower E / p > 2 from one track pT < 3)
+  // D: charged-only jets (anti-kT 0.4 on tracks pT > 0.2)
+  TH3D *h12_chJet{nullptr};       // x charged-jet pT, y eta, z 0 crossing-0 tracks, 1 all cuts, 2 truth charged (sim)
+  // E: raw jet pT
+  TH3D *h12_rawSi{nullptr};       // x raw jet pT, y OHCal fraction, z si
+  TH3D *h12_rawQ{nullptr};        // x raw jet pT, y 0 bent window, 1 mirrored, 2 other (tracks 0.75-2 GeV, |deta| < R), z charge
+  TH3D *h12_rawNTrk{nullptr};     // x raw jet pT, y tracks pT > 0.5 in cone, z si
+  // F: TPC dE/dx (truncated mean of the lowest 70% of TPC clusters, >= 20 clusters, ADC / cm)
+  TH3D *h12_dedx{nullptr};        // x p, y dE/dx, z charge * 4 + (0 event, 1 jet cone, 2 bent window, 3 |DCA_xy| > 0.1)
+  TH2D *h12_dedxRun{nullptr};     // negative tracks p 0.4-0.6 (MIP pions): x run, y dE/dx
+  // I: vertex choice
+  TH2D *h12_assoc{nullptr};       // crossing-0 tracks passing all cuts by DCA to the lead vertex: x in its track list, y 0
+  TH2D *h12_assocMiss{nullptr};   // those not in the list: x nMvtx, y nIntt
+  TH1D *h12_vtxNearDz{nullptr};   // z(lead) - z(nearest other crossing-0 vertex)
+  // events with >= 2 crossing-0 vertices: A = MBD-closest (lead), B = busiest other; last axis 0 = A is the busiest, 1 = B is
+  TH3D *h_xVtx_mbdDz{nullptr};    // x |z_A - z_MBD|, y |z_B - z_MBD|
+  TH3D *h_xVtx_ntrk{nullptr};     // x tracks in A's list, y in B's list
+  TH2D *h_xVtx_dz{nullptr};       // x z_B - z_A
+  // events where B is the busiest: last axis 0 = A as the reference, 1 = B
+  TH3D *h_xVtx_nCone{nullptr};    // x jet pT, y tracks pT > 0.5 in [cone / perp] (y offset 0 / 40), z si * 2 + choice
+  TH3D *h_xVtx_chFrac{nullptr};   // x jet pT, y sum pT / jet pT, z si * 2 + choice
+  TH3D *h_xVtx_dEtaDPhi{nullptr}; // x dphi, y deta (tracks pT > 0.5), z choice
+  TH3D *h_xVtx_dPhi{nullptr};     // x dphi (|deta| < R), y track pT, z charge * 2 + choice
+  TH3D *h_xVtx_dR{nullptr};       // x dR, y track pT, z choice
+  TH3D *h_xVtx_trkPt{nullptr};    // event-wide: x pT, y charge, z choice
+  TH3D *h_xVtx_dca{nullptr};      // crossing-0 tracks in the vertex list: x DCA_xy, y DCA_z, z choice
 };
 
 #endif

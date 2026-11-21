@@ -40,7 +40,9 @@ libTrackCaloQA_la_LIBADD = \
   -ltrack \
   -ltpc \
   -lphg4hit \
-  -lfastjet
+  -lfastjet \
+  -lg4detectors_io \
+  -lmetadata
 
 
 BUILT_SOURCES = testexternals.cc

@@ -59,6 +59,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <string>
 
 
@@ -85,7 +86,9 @@ void Fun4All_trackCaloQA_data(
     const std::string& calofilelist = "",
     const std::string& outfilename = "trackCaloQA",
     const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v5/data_Jet10MBD_ana581",
-    const bool requireJetSiSeed = false)  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
+    const bool requireJetSiSeed = false,  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
+    const bool towerFracCuts = false,     // true (v8): fractions from constituent towers / raw jet E (as TimingCut), 0.1<oh<0.9, ih<0.5, 0.1<em<0.9
+    const std::string& timingPayload = "")  // non-empty (v8): run TimingCut with this local OHCAL_JET_TIME_FRACTION payload and drop failing events  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
 {
 
   std::cout << " run: " << runnumber
@@ -156,7 +159,7 @@ void Fun4All_trackCaloQA_data(
 
   auto *hitsinseed = new Fun4AllDstInputManager("TrackInputManager");
   // seedJetQA needs the seed containers but not the clusters (seed eta/phi/pT are stored on the seeds)
-  hitsinseed->BranchSelect("DST#TRKR#TRKR_CLUSTER_SEED", 0);
+  // v12: TRKR_CLUSTER_SEED is read for the TPC dE/dx (was BranchSelect-ed off before v12)
   hitsinseed->AddListFile(trackfilelist);
   se->registerInputManager(hitsinseed);
 
@@ -230,12 +233,40 @@ void Fun4All_trackCaloQA_data(
   se->registerSubsystem(jetCalib04);
 
   // TimingCut on the raw FastJetAlgoSub jets (they carry the time); doAbort = false, so it only records
-  // its decision in TimingCutParams, which trackCaloQA histograms (h_tcut_*). qa->setApplyTimingCut(true) drops failing events.
-  // OFF: its OHCal-fraction time correction (CDB OHCAL_JET_TIME_FRACTION) exists only for Run 24 pp (runs 47289-53864);
-  // for these Run 25 runs Init fails and every event is marked as failing
-  const bool doTimingCut = false;
+  // its decision in TimingCutParams, which trackCaloQA histograms (h_tcut_*) and, with setApplyTimingCut(true), cuts on.
+  // There is no Run 25 OHCAL_JET_TIME_FRACTION payload in the CDB (only Run 24 pp, runs 47289-53864), so the
+  // local fit from jetTimingCalib is used: dump this run's CDB urls, append the payload, and switch CDBInterface
+  // to that file (same as jetTimingCalib/macros/testTimingCutPayload.C). Must happen before TimingCut is registered.
+  const bool doTimingCut = !timingPayload.empty();
   if (doTimingCut)
   {
+    const char* scratch = gSystem->Getenv("_CONDOR_SCRATCH_DIR");
+    const std::string calibs = std::string(scratch ? scratch : ".") + "/cdb_calibs_" + std::to_string(runnumber) + "_" + std::to_string(segment) + ".txt";
+    CDBInterface::instance()->DumpCalibrations(calibs);
+    {
+      // file mode has no "<key>_default" fallback (getUrl does it against the DB), so add each key that only
+      // has a _default payload for this run under its plain name (e.g. HCALIN_BadTowerMap, else CaloTowerStatus exits)
+      std::map<std::string, std::string> urls;
+      {
+        std::ifstream in(calibs);
+        std::string key, url;
+        while (in >> key >> url) urls[key] = url;
+      }
+      std::ofstream out(calibs, std::ios::app);
+      const std::string suf = "_default";
+      for (const auto& [key, url] : urls)
+      {
+        if (key.size() > suf.size() && key.compare(key.size() - suf.size(), suf.size(), suf) == 0)
+        {
+          const std::string base = key.substr(0, key.size() - suf.size());
+          if (!urls.count(base)) out << base << " " << url << std::endl;
+        }
+      }
+      out << "OHCAL_JET_TIME_FRACTION " << timingPayload << std::endl;
+    }
+    CDBInterface::instance()->ReadCalibrationsFromFile(calibs);
+    std::cout << "TimingCut payload: " << CDBInterface::instance()->getUrl("OHCAL_JET_TIME_FRACTION") << std::endl;
+
     TimingCut* tc = new TimingCut("AntiKt_Tower_r04","TimingCutModule",false);
     tc->Verbosity(0);
     se->registerSubsystem(tc);
@@ -248,9 +279,26 @@ void Fun4All_trackCaloQA_data(
   qa->SetOutfileName(qaoutfile.Data());
   qa->setJetNodeName("AntiKt_Tower_r04_calib");
   qa->setJetPtMin(15.0);  // calibrated calo jets; sim stitching starts at Jet12
-  // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
-  qa->setJetOhFracMax(0.8);
-  qa->setJetEmFracRange(0.1, 0.9);
+  if (towerFracCuts)
+  {
+    // v8: fractions as TimingCut / jetTimingCalib compute them (constituent tower E / raw jet E)
+    qa->setJetFracFromTowers(true);
+    qa->setJetOhFracRange(0.1, 0.9);
+    qa->setJetIhFracMax(0.5);
+    qa->setJetEmFracRange(0.1, 0.9);
+  }
+  else
+  {
+    // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
+    qa->setJetOhFracMax(0.8);
+    qa->setJetEmFracRange(0.1, 0.9);
+  }
+  if (doTimingCut)
+  {
+    // as VandyJetDSTSkimmer: keep events whose leading jet passes the corrected-time and jet-MBD Delta t cuts (no dijet requirement)
+    qa->setApplyTimingCut(true);
+    qa->setTimingCutMode(trackCaloQA::kTcLeadMbd);
+  }
   qa->setRequireJetSiSeed(requireJetSiSeed);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
@@ -258,12 +306,14 @@ void Fun4All_trackCaloQA_data(
   // tracks belong to it by |DCA_z| < 2 cm. Cross-checks: setVertexChoice(trackCaloQA::kVtxMostTracks),
   // setRequireSingleVertex(true), setVertexAssoc(trackCaloQA::kAssocId)
   qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
-  qa->setVertexMergeDz(1.0);
+  qa->setVertexMergeDz(0);  // v12: no vertex merging
   qa->setVertexMbdMatchDz(6.0);
   qa->setRequireSingleVertex(false);
-  qa->setVertexAssoc(trackCaloQA::kAssocDca);
+  qa->setVertexAssoc(trackCaloQA::kAssocList);  // v12: SvtxVertex track lists
+  qa->setDCACuts(0.5, 0.2);                       // v12: |DCA_xy| < 0.5, |DCA_z| < 0.2 cm
   qa->setVertexAssocDz(2.0);
   qa->setDoTruth(false);
+  qa->setTagProbe(15, 15, 1.0);  // v12 tag / probe patch thresholds, data patches unscaled
   qa->Verbosity(0);
   se->registerSubsystem(qa);
 
