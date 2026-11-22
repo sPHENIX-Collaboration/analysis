@@ -653,6 +653,23 @@ class trackCaloQA : public SubsysReco
   TH2D *h13_noSiPhi{nullptr};   // x jet phi (256 bins), y def * 2 + si
   TH3D *h13_jetEvSi{nullptr};   // x jet pT, y si, z event has a crossing-0 Si seed pT > 0.5
   TH3D *h13_tpPairEv{nullptr};  // tag-probe pairs: x tag pT, y pair category, z event Si
+
+  // ---- v14: jets (raw pT < 22) whose lead tower is in the OHCal; m = 1 no all-cut track (0.5-3 GeV) projected within 1 tower,
+  // 2 negative, 3 positive track projected there (as h12_spFrac). z6 = (m - 1) * 2 + si; "other" = the other all-cut tracks 0.5-3 GeV in those jets' cones
+  void bookV14();
+  TH3D *h14_leadMap{nullptr};   // x lead OHCal tower ieta, y iphi, z z6 (raw 10-15 only)
+  TH3D *h14_leadTime{nullptr};  // x lead tower time [samples], y lead tower E, z z6
+  TH3D *h14_leadChi2{nullptr};  // x log10 lead tower chi2, y lead tower E, z z6
+  TH3D *h14_leadShape{nullptr}; // x E_lead / E_OH(3x3), y E_front(EM + IH 3x3) / E_lead, z z6
+  TH3D *h14_leadFrac{nullptr};  // x E_lead / E_raw jet, y OHCal towers > 0.3 GeV in the jet, z z6
+  TH3D *h14_leadE{nullptr};     // matched jets: x lead tower E, y matched track p, z charge * 2 + si
+  TH3D *h14_mPos{nullptr};      // matched track: x q * (phi_proj - phi_lead tower) / tower width, y (eta_proj - eta_lead tower) / width, z charge * 2 + si
+  TH3D *h14_mCl{nullptr};       // x TPC clusters, y MVTX * 5 + INTT clusters, z charge * 2 + matched (0 other, 1 matched)
+  TH3D *h14_mDca{nullptr};      // x DCA_xy, y DCA_z, z charge * 2 + matched
+  TH3D *h14_mQual{nullptr};     // x quality, y track eta, z charge * 2 + matched
+  TH3D *h14_mDedx{nullptr};     // x p, y dE/dx, z charge * 2 + matched
+  TH3D *h14_mAng{nullptr};      // x track angle to the OHCal tile plane [deg], y track pT, z charge * 2 + matched
+  TH3D *h14_run{nullptr};       // jets raw 10-15: x run, y m (0 lead not OHCal, 1-3 as above), z si
 };
 
 #endif

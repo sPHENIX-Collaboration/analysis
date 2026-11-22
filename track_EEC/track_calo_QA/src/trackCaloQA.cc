@@ -229,6 +229,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookReco();
   bookV12();
   bookV13();
+  bookV14();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -733,6 +734,47 @@ void trackCaloQA::bookV13()
   }
   h13_jetEvSi = H3("h13_jetEvSi", "selected calo jets;" + pt + ";si;event has a crossing-0 Si seed p_{T} > 0.5", 45, jB.data(), 2, z2.data(), 2, z2.data());
   h13_tpPairEv = H3("h13_tpPairEv", "tag-probe pairs;tag " + pt + ";si_{tag} + 2 si_{probe};event Si", 45, jB.data(), 4, z4.data(), 2, z2.data());
+}
+
+void trackCaloQA::bookV14()
+{
+  auto L = [](int n) { return lin(n, -0.5, n - 0.5); };
+  const std::vector<double> z4 = L(4), z6 = L(6), z2 = L(2);
+  const std::string zt = "(m - 1) * 2 + si (m 1 no track, 2 negative, 3 positive track at the lead tower)";
+  const std::string zm = "charge * 2 + matched (0 other track in the cone, 1 track at the lead tower)";
+  {
+    const std::vector<double> ieB = L(24), ipB = L(64);
+    h14_leadMap = H3("h14_leadMap", "jets raw 10-15, OHCal lead tower;lead tower i#eta;lead tower i#phi;" + zt, 24, ieB.data(), 64, ipB.data(), 6, z6.data());
+  }
+  {
+    const std::vector<double> tB = lin(120, -6, 6), cB = lin(90, -1, 8), eB = {0, 1, 2, 3, 4, 6, 8, 12, 20, 40};
+    h14_leadTime = H3("h14_leadTime", "jets raw < 22, OHCal lead tower;lead tower time [samples];lead tower E [GeV];" + zt, 120, tB.data(), 9, eB.data(), 6, z6.data());
+    h14_leadChi2 = H3("h14_leadChi2", "jets raw < 22, OHCal lead tower;log_{10} lead tower #chi^{2};lead tower E [GeV];" + zt, 90, cB.data(), 9, eB.data(), 6, z6.data());
+  }
+  {
+    const std::vector<double> sB = lin(50, 0, 1), fB = lin(60, 0, 3), nB = lin(31, -0.5, 30.5);
+    h14_leadShape = H3("h14_leadShape", "jets raw < 22, OHCal lead tower;E_{lead} / E_{OH 3#times3};E_{EM+IH 3#times3} / E_{lead};" + zt, 50, sB.data(), 60, fB.data(), 6, z6.data());
+    h14_leadFrac = H3("h14_leadFrac", "jets raw < 22, OHCal lead tower;E_{lead} / E_{raw jet};OHCal towers > 0.3 GeV in the jet;" + zt, 50, sB.data(), 31, nB.data(), 6, z6.data());
+  }
+  {
+    const std::vector<double> eB = lin(80, 0, 20), pB = {0.5, 0.75, 1, 1.5, 2, 3, 5};
+    h14_leadE = H3("h14_leadE", "jets raw < 22, track at the OHCal lead tower;lead tower E [GeV];track p [GeV];charge * 2 + si", 80, eB.data(), 6, pB.data(), 4, z4.data());
+    const std::vector<double> dB = lin(60, -1.5, 1.5);
+    h14_mPos = H3("h14_mPos", "track at the OHCal lead tower;q (#phi_{proj} - #phi_{lead}) / tower width;(#eta_{proj} - #eta_{lead}) / tower width;charge * 2 + si", 60, dB.data(), 60, dB.data(), 4, z4.data());
+  }
+  {
+    const std::vector<double> tB = lin(61, -0.5, 60.5), sB = lin(40, -0.5, 39.5), xyB = lin(100, -0.5, 0.5), zB = lin(80, -0.2, 0.2), qB = lin(50, 0, 10), etB = lin(22, -1.1, 1.1),
+                              pB = lin(25, 0.5, 3), dB = lin(100, 0, 2000), aB = lin(90, -45, 45), ptB = {0.5, 0.75, 1, 1.5, 2, 3};
+    h14_mCl = H3("h14_mCl", "all-cut tracks 0.5-3 GeV in jets raw < 22 with an OHCal lead tower;TPC clusters;MVTX * 5 + INTT clusters;" + zm, 61, tB.data(), 40, sB.data(), 4, z4.data());
+    h14_mDca = H3("h14_mDca", "same;DCA_{xy} [cm];DCA_{z} [cm];" + zm, 100, xyB.data(), 80, zB.data(), 4, z4.data());
+    h14_mQual = H3("h14_mQual", "same;track quality;track #eta;" + zm, 50, qB.data(), 22, etB.data(), 4, z4.data());
+    h14_mDedx = H3("h14_mDedx", "same;p [GeV];dE/dx [ADC/cm];" + zm, 25, pB.data(), 100, dB.data(), 4, z4.data());
+    h14_mAng = H3("h14_mAng", "same;track angle to the OHCal tile plane [deg];p_{T} [GeV];" + zm, 90, aB.data(), 5, ptB.data(), 4, z4.data());
+  }
+  {
+    const std::vector<double> runB = lin(5000, 78000 - 0.5, 83000 - 0.5), mB = L(4);
+    h14_run = H3("h14_run", "selected jets raw 10-15;run;m (0 lead not OHCal, 1 no track, 2 -, 3 + track at the OHCal lead tower);si", 5000, runB.data(), 4, mB.data(), 2, z2.data());
+  }
 }
 
 void trackCaloQA::bookTruth()
@@ -2067,6 +2109,10 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     int ie{-1};
     int ip{-1};
     double e{0};
+    float t{NAN};     // v14: lead tower time, chi2; OHCal towers > 0.3 GeV and raw E of the jet
+    float chi2{NAN};
+    int nOH{0};
+    double eRaw{0};
   };
   std::vector<int> jetSi(nJ, -1);
   std::vector<LeadTwr> jLead(nJ);
@@ -2123,7 +2169,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       {
         Jet *raw = rawJ->get_jet(j.rawId);
         double eSum = 0, e1 = 0, e2 = 0, wdr = 0;
-        int nT = 0, cal1 = -1, ie1 = -1, ip1 = -1;
+        int nT = 0, nOH = 0, cal1 = -1, ie1 = -1, ip1 = -1;
         TowerInfo *t1 = nullptr;
         for (const auto &comp : raw->get_comp_vec())
         {
@@ -2139,6 +2185,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           const int ie = tcN[k]->getTowerEtaBin(key), ip = tcN[k]->getTowerPhiBin(key);
           eSum += e;
           if (e > 0.1) nT++;
+          if (k == 2 && e > 0.3) nOH++;
           if (ie >= 0 && ie < 24 && ip >= 0 && ip < 64)
             wdr += e * std::hypot(geoN->get_etacenter(ie) - j.eta, dphi(geoN->get_phicenter(ip), j.phi));
           if (e > e1)
@@ -2155,7 +2202,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         const double eRaw = raw->get_e();
         if (t1)
         {
-          jLead[ij] = {cal1, ie1, ip1, e1};
+          jLead[ij] = {cal1, ie1, ip1, e1, t1->get_time(), t1->get_chi2(), nOH, eRaw};
           jRawPt[ij] = raw->get_pt();
         }
         if (t1 && eRaw > 0)
@@ -2691,6 +2738,58 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           spFlag = ep > 2;
           h12_spEp->Fill(std::min(ep, 9.99), cd.pt, si * 2 + qi(cd), m_w);
         }
+        // ---- v14: the OHCal lead tower of low-pT jets, the matched track and the other tracks in the cone
+        if (j.pt < (m_selectRaw ? 22 : 30))
+        {
+          const LeadTwr &L = jLead[ij];
+          const int z6 = (spY - 1) * 2 + si;
+          if (j.pt < hiCut) h14_leadMap->Fill(L.ie, L.ip, z6, m_w);
+          const double eL = std::min(L.e, 39.9);
+          if (std::isfinite(L.t)) h14_leadTime->Fill(std::clamp<double>(L.t, -5.999, 5.999), eL, z6, m_w);
+          h14_leadChi2->Fill(std::isfinite(L.chi2) && L.chi2 > 0 ? std::clamp(std::log10(L.chi2), -0.99f, 7.99f) : -0.99, eL, z6, m_w);
+          double eOH = 0, eFr = 0;
+          for (int a = L.ie - 1; a <= L.ie + 1; a++)
+          {
+            if (a < 0 || a >= 24) continue;
+            for (int b = -1; b <= 1; b++)
+            {
+              const int ib = (L.ip + b + 64) % 64;
+              eOH += std::max(0.0, gEv12[2][a][ib]);
+              eFr += std::max(0.0, gEv12[0][a][ib]) + std::max(0.0, gEv12[1][a][ib]);
+            }
+          }
+          if (L.e > 0)
+          {
+            h14_leadShape->Fill(eOH > 0 ? std::min(L.e / eOH, 0.999) : 0.999, std::min(eFr / L.e, 2.999), z6, m_w);
+            if (L.eRaw > 0) h14_leadFrac->Fill(std::min(L.e / L.eRaw, 0.999), std::min(L.nOH, 30), z6, m_w);
+          }
+          if (bestK >= 0 && geoOH)
+          {
+            const Cand &cd = tr[bestK];
+            const int q = qi(cd);
+            h14_leadE->Fill(std::min(L.e, 19.99), std::min<double>(cd.pt * std::cosh(cd.eta), 4.99), q * 2 + si, m_w);
+            const Proj pr = project(cd, 2);
+            const double zHit = zv / 100.0 + kRad[2] * std::sinh(cd.eta);
+            const double wP = 2 * M_PI / 64, wE = 2.2 / 24;
+            const double xP = (cd.charge > 0 ? 1 : -1) * dphi(pr.phi, geoOH->get_phicenter(L.ip)) / wP;
+            const double xE = (std::asinh(zHit / kRad[2]) - geoOH->get_etacenter(L.ie)) / wE;
+            h14_mPos->Fill(std::clamp(xP, -1.499, 1.499), std::clamp(xE, -1.499, 1.499), q * 2 + si, m_w);
+          }
+          for (int k : good)
+          {
+            const Cand &cd = tr[k];
+            if (cd.pt < 0.5 || cd.pt > 3) continue;
+            const bool matched = k == bestK;
+            if (!matched && std::hypot(dphi(cd.phi, j.phi), cd.eta - j.eta) > m_coneR) continue;
+            const auto &ex = trkX[k];
+            const int zq = qi(cd) * 2 + (matched ? 1 : 0);
+            h14_mCl->Fill(std::min(ex.nTpc, 60), std::min(ex.nMvtx, 7) * 5 + std::min(ex.nIntt, 4), zq, m_w);
+            h14_mDca->Fill(std::clamp<double>(ex.dcaXY, -0.4999, 0.4999), std::clamp<double>(ex.dcaZ, -0.1999, 0.1999), zq, m_w);
+            h14_mQual->Fill(std::min<double>(ex.quality, 9.999), cd.eta, zq, m_w);
+            if (std::isfinite(ex.dedx)) h14_mDedx->Fill(cd.pt * std::cosh(cd.eta), std::min<double>(ex.dedx, 1999), zq, m_w);
+            h14_mAng->Fill(std::clamp(-(cd.charge > 0 ? 1 : -1) * trackDir(cd.pt, kRad[2]) * 180 / M_PI, -44.9, 44.9), cd.pt, zq, m_w);
+          }
+        }
       }
       else if (jLead[ij].cal < 0)
       {
@@ -2698,6 +2797,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
       if (spY >= 0)
         for (int c : cs) h12_spFrac->Fill(jp, spY, c, m_w);
+      if (spY >= 0 && j.pt < hiCut) h14_run->Fill(run, spY, si, m_w);
       h12_spNTrk->Fill(ptJ(j.pt), std::min(nIn05, 30), si * 2 + (spFlag ? 1 : 0), m_w);
     }
 
