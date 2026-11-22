@@ -28,6 +28,8 @@ class TH1;
 class TH1D;
 class TH2D;
 class TH3D;
+class Jet;
+class TowerInfoContainer;
 
 class trackCaloQA : public SubsysReco
 {
@@ -163,6 +165,17 @@ class trackCaloQA : public SubsysReco
   void setLeadRecoJetMax(float max) { m_leadRecoMax = max; }
   void setRawRecoJetNodeName(const std::string &name) { m_rawRecoJetNode = name; }
   void setCrossSection(double pb) { m_xsec = pb; }
+  // v15: OHCal single-tower jet cut. A selected jet whose highest-E constituent tower is in the OHCal fails when
+  // E_lead / E_OH(3x3) >= fracMax (3x3 = lead tower + good neighbouring OHCal towers). mode 0 off, 1 keep the
+  // passing jets, 2 keep only the failing jets (run two instances with modes 1 and 2 for the pass / fail sets)
+  void setLeadOh3x3Cut(float fracMax, int mode)
+  {
+    m_leadOh3x3Max = fracMax;
+    m_leadOhCutMode = mode;
+  }
+  // v15: events dropped by a filter registered before this module (MB pre-filter); called from that filter's End
+  // (before this module's End). Added to h_sampleNorm bins 1 and 2 so the per-event normalisation stays right.
+  void addPrefilteredEvents(long nRejected, long nSeen);
 
   // charged-particle pT thresholds
   static constexpr int kNPt = 3;
@@ -670,6 +683,32 @@ class trackCaloQA : public SubsysReco
   TH3D *h14_mDedx{nullptr};     // x p, y dE/dx, z charge * 2 + matched
   TH3D *h14_mAng{nullptr};      // x track angle to the OHCal tile plane [deg], y track pT, z charge * 2 + matched
   TH3D *h14_run{nullptr};       // jets raw 10-15: x run, y m (0 lead not OHCal, 1-3 as above), z si
+
+  // ---- v15 (macros/v15_plan.md): OHCal single-tower cut and jets below the selection threshold
+  float m_leadOh3x3Max{-1};
+  int m_leadOhCutMode{0};
+  struct LeadOH
+  {
+    int cal{-1};       // calorimeter of the highest-E constituent tower (0 EM retowered, 1 IH, 2 OH), -1 none
+    int ie{-1};
+    int ip{-1};
+    double e{0};
+    double frac{-1};   // OHCal lead only: E_lead / (E_lead + good OHCal neighbours > 0 in the 3x3)
+    bool dead{false};  // OHCal lead only: a neighbour in the 3x3 (inside the eta range) is not a good tower
+  };
+  double m_gOH[24][64]{};  // OHCal good-tower energies (0 for bad towers), filled per event by prepV15
+  bool m_bOH[24][64]{};    // true for a good tower
+  bool m_v15Ok{false};
+  TowerInfoContainer *m_v15tc[3]{};
+  void bookV15();
+  void prepV15(PHCompositeNode *topNode);
+  LeadOH leadOH(Jet *raw) const;
+  static int fracBin(const LeadOH &L);  // 0 lead not OHCal, 1-8 OHCal lead with frac in the h15 y bins
+  void fillV15(PHCompositeNode *topNode, const std::vector<Cand> &tr, float zv);
+  TH1D *h15_prefilter{nullptr};  // bin 1 events seen by the pre-filter, bin 2 rejected (weighted by 1, not the cross section)
+  TH3D *h15_selFrac{nullptr};    // jets passing every other selection cut: x raw pT, y lead class (fracBin), z 0 dropped / 1 kept by the v15 cut
+  TH3D *h15_lowJet{nullptr};     // every raw jet pT >= 4, |eta| < jet eta max: x raw pT, y fracBin, z track at the lead (0 none, 1 -, 2 +) * 2 + dead neighbour
+  TH3D *h15_resp{nullptr};       // sim, same jets: x matched truth jet pT (-1..0: no truth jet within dR 0.3), y raw pT, z fracBin * 3 + track class
 };
 
 #endif

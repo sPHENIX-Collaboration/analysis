@@ -230,6 +230,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookV12();
   bookV13();
   bookV14();
+  bookV15();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -774,6 +775,195 @@ void trackCaloQA::bookV14()
   {
     const std::vector<double> runB = lin(5000, 78000 - 0.5, 83000 - 0.5), mB = L(4);
     h14_run = H3("h14_run", "selected jets raw 10-15;run;m (0 lead not OHCal, 1 no track, 2 -, 3 + track at the OHCal lead tower);si", 5000, runB.data(), 4, mB.data(), 2, z2.data());
+  }
+}
+
+// ---- v15 (macros/v15_plan.md)
+namespace
+{
+  // y axis of the v15 histograms: -1..0 lead tower not in the OHCal, then E_lead / E_OH(3x3) of an OHCal lead
+  const std::vector<double> kV15FracB = {-1, 0, 0.5, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98, 1.0001};
+}
+
+void trackCaloQA::bookV15()
+{
+  h15_prefilter = H1("h15_prefilter", "pre-filter before trackCaloQA (unweighted);1 events seen, 2 rejected;events", 2, 0.5, 2.5);
+  const int nF = (int) kV15FracB.size() - 1;
+  const std::string yT = "lead tower: -1..0 not OHCal, else E_{lead} / E_{OH 3#times3}";
+  {
+    const std::vector<double> xB = lin(50, 10, 60), zB = lin(2, -0.5, 1.5);
+    h15_selFrac = H3("h15_selFrac", "jets passing the other selection cuts;raw p_{T} [GeV];" + yT + ";0 dropped, 1 kept by the v15 cut", 50, xB.data(), nF, kV15FracB.data(), 2, zB.data());
+  }
+  {
+    const std::vector<double> xB = lin(72, 4, 40), zB = lin(6, -0.5, 5.5);
+    h15_lowJet = H3("h15_lowJet", "raw jets p_{T} > 4, |#eta| < max;raw p_{T} [GeV];" + yT + ";all-cut track 0.5-3 GeV at the OHCal lead (0 none, 1 -, 2 +) * 2 + bad tower in the 3#times3", 72, xB.data(), nF, kV15FracB.data(), 6, zB.data());
+    const std::vector<double> tB = lin(41, -1, 40), z27 = lin(nF * 3, -0.5, nF * 3 - 0.5);
+    h15_resp = H3("h15_resp", "raw jets p_{T} > 4 (sim);matched truth jet p_{T} [GeV] (-1..0 none within #DeltaR 0.3);raw p_{T} [GeV];lead class (0 not OHCal, 1-8 E_{lead}/E_{3#times3} bins) * 3 + track at the lead (0 none, 1 -, 2 +)", 41, tB.data(), 72, xB.data(), nF * 3, z27.data());
+  }
+}
+
+void trackCaloQA::addPrefilteredEvents(long nRejected, long nSeen)
+{
+  if (h_sampleNorm)
+  {
+    h_sampleNorm->Fill(1, (double) nRejected);
+    h_sampleNorm->Fill(2, (double) nRejected * m_xsec);
+  }
+  if (h15_prefilter)
+  {
+    h15_prefilter->Fill(1, (double) nSeen);
+    h15_prefilter->Fill(2, (double) nRejected);
+  }
+}
+
+void trackCaloQA::prepV15(PHCompositeNode *topNode)
+{
+  m_v15tc[0] = findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_CEMC_RETOWER");
+  m_v15tc[1] = findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_HCALIN");
+  m_v15tc[2] = findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_HCALOUT");
+  m_v15Ok = m_v15tc[0] && m_v15tc[1] && m_v15tc[2];
+  if (!m_v15Ok) return;
+  for (int a = 0; a < 24; a++)
+    for (int b = 0; b < 64; b++)
+    {
+      m_gOH[a][b] = 0;
+      m_bOH[a][b] = false;
+    }
+  TowerInfoContainer *tc = m_v15tc[2];
+  for (unsigned int ch = 0; ch < tc->size(); ch++)
+  {
+    auto *tw = tc->get_tower_at_channel(ch);
+    if (!tw) continue;
+    const unsigned int key = tc->encode_key(ch);
+    const int ie = tc->getTowerEtaBin(key), ip = tc->getTowerPhiBin(key);
+    if (ie < 0 || ie >= 24 || ip < 0 || ip >= 64) continue;
+    m_bOH[ie][ip] = tw->get_isGood();
+    m_gOH[ie][ip] = m_bOH[ie][ip] ? tw->get_energy() : 0;
+  }
+}
+
+trackCaloQA::LeadOH trackCaloQA::leadOH(Jet *raw) const
+{
+  LeadOH L;
+  if (!raw || !m_v15Ok) return L;
+  for (const auto &comp : raw->get_comp_vec())
+  {
+    int k = -1;
+    if (comp.first == Jet::CEMC_TOWERINFO_RETOWER) k = 0;
+    else if (comp.first == Jet::HCALIN_TOWERINFO) k = 1;
+    else if (comp.first == Jet::HCALOUT_TOWERINFO || comp.first == Jet::HCALOUT_TOWER) k = 2;
+    if (k < 0) continue;
+    auto *tw = m_v15tc[k]->get_tower_at_channel(comp.second);
+    if (!tw) continue;
+    const double e = tw->get_energy();
+    if (e > L.e)
+    {
+      const unsigned int key = m_v15tc[k]->encode_key(comp.second);
+      L.cal = k;
+      L.e = e;
+      L.ie = m_v15tc[k]->getTowerEtaBin(key);
+      L.ip = m_v15tc[k]->getTowerPhiBin(key);
+    }
+  }
+  if (L.cal == 2 && L.ie >= 0 && L.ie < 24 && L.ip >= 0 && L.ip < 64)
+  {
+    double sum = L.e;
+    for (int a = L.ie - 1; a <= L.ie + 1; a++)
+    {
+      if (a < 0 || a >= 24) continue;
+      for (int db = -1; db <= 1; db++)
+      {
+        if (a == L.ie && db == 0) continue;
+        const int b = (L.ip + db + 64) % 64;
+        if (!m_bOH[a][b]) L.dead = true;
+        sum += std::max(0.0, m_gOH[a][b]);
+      }
+    }
+    L.frac = L.e / sum;
+  }
+  else if (L.cal == 2)
+  {
+    L.cal = -1;  // OHCal lead outside the 24 x 64 grid: unusable
+  }
+  return L;
+}
+
+int trackCaloQA::fracBin(const LeadOH &L)
+{
+  if (L.cal != 2) return 0;
+  for (int i = (int) kV15FracB.size() - 2; i >= 1; i--)
+    if (L.frac >= kV15FracB[i]) return i;
+  return 1;
+}
+
+void trackCaloQA::fillV15(PHCompositeNode *topNode, const std::vector<Cand> &tr, float zv)
+{
+  if (!m_v15Ok) return;
+  auto *rawJ = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+  auto *geoOH = findNode::getClass<RawTowerGeomContainer>(topNode, "TOWERGEOM_HCALOUT");
+  if (!geoOH) geoOH = findNode::getClass<RawTowerGeomContainer>(topNode, "TOWERGEOM_HCALIN");
+  if (!rawJ || !geoOH) return;
+  JetContainer *tJ = m_doTruth ? findNode::getClass<JetContainer>(topNode, m_truthJetNode) : nullptr;
+  // all-cut tracks 0.5-3 GeV projected to OHCal mid-depth, as the v12 / v14 lead-tower match
+  const double R = 2.25;
+  auto bendShift = [&](double pt)
+  {
+    const double rho = pt / (0.3 * m_bField);
+    if (R <= m_coilR) return std::asin(std::min(1.0, R / (2 * rho)));
+    const double a = std::asin(std::min(1.0, m_coilR / (2 * rho)));
+    return 2 * a - std::asin(m_coilR * std::sin(a) / R);
+  };
+  struct P
+  {
+    int ie;
+    int ip;
+    int q;
+    float pt;
+  };
+  std::vector<P> pr;
+  for (const auto &cd : tr)
+  {
+    if (cd.level < kLvlQuality || cd.pt < 0.5 || cd.pt > 3) continue;
+    const double phi = TVector2::Phi_mpi_pi(cd.phi - (cd.charge > 0 ? 1 : -1) * bendShift(cd.pt));
+    const double zHit = zv / 100.0 + R * std::sinh(cd.eta);
+    const int ie = geoOH->get_etabin(std::asinh(zHit / R)), ip = geoOH->get_phibin(phi);
+    if (ie < 0 || ie >= 24 || ip < 0 || ip >= 64) continue;
+    pr.push_back({ie, ip, cd.charge > 0 ? 1 : 0, cd.pt});
+  }
+  for (auto *j : *rawJ)
+  {
+    if (!j || j->get_pt() < 4 || std::abs(j->get_eta()) > m_jetEtaMax) continue;
+    const LeadOH L = leadOH(j);
+    int trk = 0;
+    if (L.cal == 2)
+    {
+      float best = -1;
+      for (const auto &p : pr)
+      {
+        int dp = std::abs(p.ip - L.ip);
+        dp = std::min(dp, 64 - dp);
+        if (std::abs(p.ie - L.ie) > 1 || dp > 1) continue;
+        if (p.pt > best)
+        {
+          best = p.pt;
+          trk = 1 + p.q;
+        }
+      }
+    }
+    const double y = L.cal == 2 ? std::min(L.frac, 1.0) : -0.5;
+    const double x = std::min<double>(j->get_pt(), 39.99);
+    h15_lowJet->Fill(x, y, trk * 2 + (L.dead ? 1 : 0), m_w);
+    if (tJ)
+    {
+      double tpt = -0.5;
+      for (auto *t : *tJ)
+      {
+        if (!t) continue;
+        const double dr = std::hypot(t->get_eta() - j->get_eta(), dphi(t->get_phi(), j->get_phi()));
+        if (dr < 0.3 && t->get_pt() > tpt) tpt = t->get_pt();
+      }
+      h15_resp->Fill(std::min(tpt, 39.99), x, fracBin(L) * 3 + trk, m_w);
+    }
   }
 }
 
@@ -1747,6 +1937,12 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // jet time and OHCal fraction as FastJetAlgoSub stores them on the raw jets; JetCalib makes one
   // calibrated jet per raw jet in order and sets its id to the raw-jet index, but copies neither
   auto *rawJets = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+  prepV15(topNode);
+  if (m_leadOhCutMode > 0 && !m_v15Ok)
+  {
+    std::cout << "trackCaloQA: setLeadOh3x3Cut needs " << m_towerPrefix << "_CEMC_RETOWER / _HCALIN / _HCALOUT. Aborting" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
+  }
   // tower method (TimingCut / jetTimingCalib): constituent tower energies of the raw jet over the raw jet E
   TowerInfoContainer *towOH = nullptr, *towIH = nullptr, *towEM = nullptr;
   if (m_jetFracFromTowers)
@@ -1837,6 +2033,15 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     }
     if (h_jetFrac && std::isfinite(ja.ohFrac) && std::isfinite(ja.emFrac)) h_jetFrac->Fill(ja.ohFrac, ja.emFrac, pass ? 1 : 0, m_w);
     if (h_jetIhFrac && std::isfinite(ja.ihFrac)) h_jetIhFrac->Fill(std::clamp(ja.ihFrac, -0.049f, 1.049f), ja.pt, pass ? 1 : 0, m_w);
+    // v15: OHCal single-tower cut
+    if (pass && m_v15Ok && raw)
+    {
+      const LeadOH L = leadOH(raw);
+      const bool fail = L.cal == 2 && m_leadOh3x3Max > 0 && L.frac >= m_leadOh3x3Max;
+      const bool keep = m_leadOhCutMode == 0 || (m_leadOhCutMode == 1 ? !fail : fail);
+      h15_selFrac->Fill(std::min(selPt, 59.99f), L.cal == 2 ? std::min(L.frac, 1.0) : -0.5, keep ? 1 : 0, m_w);
+      if (!keep) pass = false;
+    }
     if (pass) cJets.push_back(ja);
   }
   if (m_requireJetSiSeed)
@@ -1860,6 +2065,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     };
     cJets.erase(std::remove_if(cJets.begin(), cJets.end(), noSi), cJets.end());
   }
+  fillV15(topNode, cands[kTrk], zv);  // v15: every raw jet > 4 GeV, also in events without a selected jet
   if (cJets.empty()) return Fun4AllReturnCodes::EVENT_OK;
   std::sort(cJets.begin(), cJets.end(), [](const JetAxis &a, const JetAxis &b) { return a.pt > b.pt; });
 
