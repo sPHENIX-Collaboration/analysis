@@ -34,6 +34,7 @@ libTrackCaloQA_la_LIBADD = \
   -ltrackbase_historic_io \
   -ltrackbase_historic \
   -lmbd_io \
+  -lffarawobjects \
   -lpdbcalBase \
   -lcalo_io \
   -lffaobjects \

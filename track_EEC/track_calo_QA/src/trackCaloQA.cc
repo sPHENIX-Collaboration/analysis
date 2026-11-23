@@ -11,6 +11,10 @@
 #include <globalvertex/SvtxVertexMap.h>
 
 #include <mbd/MbdOut.h>
+#include <mbd/MbdPmtContainer.h>
+#include <mbd/MbdPmtHit.h>
+
+#include <ffarawobjects/Gl1Packet.h>
 
 #include <pdbcalbase/PdbParameterMap.h>
 
@@ -231,6 +235,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookV13();
   bookV14();
   bookV15();
+  bookV16();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -967,6 +972,141 @@ void trackCaloQA::fillV15(PHCompositeNode *topNode, const std::vector<Cand> &tr,
   }
 }
 
+// =====================================================================================
+// v16 (macros/v16_plan.md)
+void trackCaloQA::bookV16()
+{
+  const std::string cT = "c16 = (role * 4 + raw p_{T} bin) * 2 + si (role 0 all, 1 probe; bins 10-15, 15-20, 20-30, #geq 30; si 0 none, 1 some)";
+  h16_tpcN = H3("h16_tpcN", "selected jets;TPC seeds p_{T} > 0.5 in the region;region (0 cone, 1 perp) * 4 + status (0 no Si cand, 1 non-xing-0 only, 2 xing-0, 3 all);" + cT, 41, -0.5, 40.5, 8, -0.5, 7.5, 16, -0.5, 15.5);
+  h16_tpcDz = H3("h16_tpcDz", "TPC seeds p_{T} > 0.5 in a selected-jet region;z_{0} - z_{vtx} [cm];region * 3 + status;" + cT, 150, -150, 150, 6, -0.5, 5.5, 16, -0.5, 15.5);
+  h16_tpcMed = H3("h16_tpcMed", "selected jets, #geq 2 TPC seeds in the cone;median z_{0} - z_{vtx} [cm];half inter-quartile range of z_{0} [cm];" + cT, 150, -150, 150, 30, 0, 30, 16, -0.5, 15.5);
+  h16_tpcEta = H3("h16_tpcEta", "selected jets, #geq 2 TPC seeds in the cone;TPC #eta (p_{T}-weighted) - calo #eta;TPC #eta - calo #eta seen from the median z_{0};" + cT, 80, -1, 1, 80, -1, 1, 16, -0.5, 15.5);
+  h16_tpcFrac = H3("h16_tpcFrac", "selected jets;#Sigma p_{T} TPC seeds (p_{T} > 0.5) in the cone / jet p_{T};0 all seeds, 1 status-0 seeds;" + cT, 40, 0, 2, 2, -0.5, 1.5, 16, -0.5, 15.5);
+  h16_mbdRms = H3("h16_mbdRms", "selected jets;MBD south hit-time RMS [ns];MBD north hit-time RMS [ns];" + cT, 50, 0, 10, 50, 0, 10, 16, -0.5, 15.5);
+  h16_mbdGap = H3("h16_mbdGap", "selected jets;MBD south largest hit-time gap [ns];MBD north largest hit-time gap [ns];" + cT, 50, 0, 10, 50, 0, 10, 16, -0.5, 15.5);
+  h16_bunch = H2("h16_bunch", "selected jets;GL1 bunch number;" + cT, 120, -0.5, 119.5, 16, -0.5, 15.5);
+  h16_rate = H2("h16_rate", "selected jets;raw rate of the rate bit [kHz];" + cT, 250, 0, 1000, 16, -0.5, 15.5);
+  h16_evBunch = H1("h16_evBunch", "selected events;GL1 bunch number;events", 120, -0.5, 119.5);
+  h16_evRate = H1("h16_evRate", "selected events;raw rate of the rate bit [kHz];events", 250, 0, 1000);
+  h16_rateBits = H2("h16_rateBits", "events after the trigger selection;GL1 bit;raw rate [kHz]", 64, -0.5, 63.5, 1000, 0, 2000);
+  h16_tTruth = H3("h16_tTruth", "selected jets (sim);truth charged primaries p_{T} > 0.5 in the cone;of them with a matched TPC seed;" + cT, 21, -0.5, 20.5, 21, -0.5, 20.5, 16, -0.5, 15.5);
+  h16_tTruthSi = H3("h16_tTruthSi", "selected jets (sim);truth charged primaries p_{T} > 0.5 in the cone;of them with a matched crossing-0 Si seed;" + cT, 21, -0.5, 20.5, 21, -0.5, 20.5, 16, -0.5, 15.5);
+  h16_lowJet = H3("h16_lowJet", "raw jets p_{T} > 4, |#eta| < max;raw p_{T} [GeV];origin (0 signal, 1 in-time |dz|<25, 2 in-time |dz|#geq25, 3 out-of-time, 4 no truth in cone, 5 no truth);si * 3 + TPC (0 no seed, 1 median |z_{0}-z_{vtx}|<10, 2 #geq 10)",
+                  72, 4, 40, 6, -0.5, 5.5, 6, -0.5, 5.5);
+  h16_preSel = H3("h16_preSel", "raw jets #geq 10 GeV, every triggered event;raw p_{T} [GeV];0 no xing-0 MBD vtx, 1 |z_{MBD}| > cut, 2 no track vtx, 3 vtx-MBD mismatch, 4 |z_{vtx}| > cut, 5 selected;si", 30, 10, 40, 6, -0.5, 5.5, 2, -0.5, 1.5);
+  h16_preMbdZ = H3("h16_preMbdZ", "raw jets #geq 10 GeV, every triggered event;z_{MBD} [cm] (-249: none);raw p_{T} bin;si", 100, -250, 250, 4, -0.5, 3.5, 2, -0.5, 1.5);
+}
+
+void trackCaloQA::readGl1(PHCompositeNode *topNode)
+{
+  m_bunch = -1;
+  for (double &r : m_rate) r = -1;
+  auto *gl1 = findNode::getClass<Gl1Packet>(topNode, m_gl1Node);
+  if (!gl1)
+  {
+    if (!m_gl1Warned && !m_doTruth) std::cout << "trackCaloQA: no Gl1Packet " << m_gl1Node << ", no bunch number / rates" << std::endl;
+    m_gl1Warned = true;
+    return;
+  }
+  m_bunch = gl1->getBunchNumber();
+  std::array<uint64_t, 64> s{};
+  for (int b = 0; b < 64; b++) s[b] = gl1->getScaler(b, 0);
+  const uint64_t bco = gl1->getBCO();
+  if (!m_gl1Hist.empty() && (bco <= m_gl1Hist.back().first || bco - m_gl1Hist.back().first > 94000000ULL)) m_gl1Hist.clear();  // new run / file gap
+  m_gl1Hist.emplace_back(bco, s);
+  while (m_gl1Hist.size() > 32) m_gl1Hist.pop_front();
+  if (m_gl1Hist.size() < 2) return;
+  const auto &o = m_gl1Hist.front();
+  const double dt = (bco - o.first) / 9.3831e6;  // s, BCO = beam crossing clock
+  if (!(dt > 0)) return;
+  for (int b = 0; b < 64; b++)
+  {
+    if (s[b] < o.second[b]) continue;
+    m_rate[b] = (s[b] - o.second[b]) / dt / 1e3;
+    h16_rateBits->Fill(b, std::min(m_rate[b], 1999.9), m_w);
+  }
+}
+
+void trackCaloQA::fillV16Low(PHCompositeNode *topNode, const std::vector<Cand> &si, const std::vector<Cand> &tpc, const std::vector<float> &tpcZ0,
+                             float zv, const std::vector<TrueP16> &tAll)
+{
+  auto *rawJ = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+  if (!rawJ) return;
+  const double R = 1.8;  // m, mid-calo radius for the eta seen from the event vertex
+  auto etaDet = [&](double z0cm, double eta) { return std::asinh((z0cm / 100.0 + R * std::sinh(eta) - zv / 100.0) / R); };
+  // truth vertices (sim): z, t of each vertex id, and the signal one
+  std::map<int, std::pair<float, float>> vzt;
+  int sigVtx = -1;
+  float sigT = 0;
+  if (m_doTruth)
+  {
+    if (auto *ti = findNode::getClass<PHG4TruthInfoContainer>(topNode, "G4TruthInfo"))
+    {
+      sigVtx = ti->GetPrimaryVertexIndex();
+      if (auto *pv = ti->GetPrimaryVtx(sigVtx)) sigT = pv->get_t();
+      for (const auto &p : tAll)
+      {
+        if (vzt.count(p.vtx)) continue;
+        if (auto *v = ti->GetPrimaryVtx(p.vtx)) vzt[p.vtx] = {v->get_z(), v->get_t()};
+      }
+    }
+  }
+  for (auto *j : *rawJ)
+  {
+    if (!j || j->get_pt() < 4 || std::abs(j->get_eta()) > m_jetEtaMax) continue;
+    const double je = j->get_eta(), jp = j->get_phi();
+    auto inC = [&](double e, double p) { return std::hypot(e - je, dphi(p, jp)) < m_coneR; };
+    int s = 0;
+    for (const auto &c : si)
+      if (c.level >= kLvlXing0 && c.pt > 0.5 && inC(c.eta, c.phi))
+      {
+        s = 1;
+        break;
+      }
+    std::vector<float> zs;
+    for (int k = 0; k < (int) tpc.size(); k++)
+    {
+      const auto &c = tpc[k];
+      if (c.pt <= 0.5 || !std::isfinite(tpcZ0[k])) continue;
+      if (inC(etaDet(tpcZ0[k], c.eta), c.phi)) zs.push_back(tpcZ0[k] - zv);
+    }
+    int tc = 0;
+    if (!zs.empty())
+    {
+      std::nth_element(zs.begin(), zs.begin() + zs.size() / 2, zs.end());
+      tc = std::abs(zs[zs.size() / 2]) < 10 ? 1 : 2;
+    }
+    int org = 5;
+    if (m_doTruth)
+    {
+      std::map<int, double> sumV;
+      for (const auto &p : tAll)
+      {
+        const auto it = vzt.find(p.vtx);
+        if (it == vzt.end()) continue;
+        if (inC(etaDet(it->second.first, p.eta), p.phi)) sumV[p.vtx] += p.pt;
+      }
+      int best = -1;
+      double bs = 0;
+      for (const auto &[v, sp] : sumV)
+        if (sp > bs)
+        {
+          bs = sp;
+          best = v;
+        }
+      if (best < 0)
+        org = 4;
+      else if (best == sigVtx)
+        org = 0;
+      else if (std::abs(vzt[best].second - sigT) > 50)
+        org = 3;
+      else
+        org = std::abs(vzt[best].first - zv) < 25 ? 1 : 2;
+    }
+    h16_lowJet->Fill(std::min<double>(j->get_pt(), 39.99), org, s * 3 + tc, m_w);
+  }
+}
+
 void trackCaloQA::bookTruth()
 {
   const std::vector<double> lvlB = lin(kNLvl, -0.5, kNLvl - 0.5);
@@ -1191,6 +1331,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     if (leadTruth >= 0) h_leadTruthJetPt_acc->Fill(leadTruth, m_w);
     h_leadRawRecoJetPt_acc->Fill(leadRaw, m_w);
   }
+  readGl1(topNode);  // v16: bunch number and scaler rates (data)
 
   // optional: seeds (left out of some data passes), MBD charge, truth
   auto *tpcSeeds = findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
@@ -1204,6 +1345,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // =====================================================================================
   // truth: charged primaries and anti-kT R = 0.4 jets from all visible primaries
   std::vector<TruthPart> tCharged;  // |eta| < 1.1, pT > lowest cut
+  std::vector<TrueP16> tAll16;      // v16: visible primaries pT > 0.2, |eta| < 2, every collision, with their vertex
   std::vector<JetAxis> tJets;       // selected (pT, |eta|) truth jets, pT ordered
   std::vector<JetAxis> tJetsAll;    // all truth jets pT > 3 GeV, |eta| < 1.1, for matching
   float tVtxX = NAN;
@@ -1233,6 +1375,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       if (!(ppt > 0)) continue;
       vtxIds.insert(p->get_vtx_id());
       const double peta = std::asinh(pz / ppt);
+      if (ppt > 0.2 && std::abs(peta) < 2) tAll16.push_back({(float) ppt, (float) peta, (float) std::atan2(py, px), p->get_vtx_id()});
       if (std::abs(peta) > m_partEtaMax) continue;
       inputs.emplace_back(px, py, pz, p->get_e());
       const int q = pdgCharge(p->get_pid());
@@ -1323,6 +1466,28 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     if (m_gemOk) h_gem_cutflow->Fill(gx, step, m_w);
   };
   h_gem_avail->Fill(m_gemOk ? 1.0 : 0.0, m_w);
+  // v16: Si class of every raw jet >= 10 GeV in every triggered event, by how far the event gets in the vertex selection
+  std::vector<std::pair<float, float>> si16;  // crossing-0 Si seeds pT > 0.5: eta, phi
+  if (siSeeds)
+  {
+    for (const auto *sd : *siSeeds)
+      if (sd && sd->get_crossing() == 0 && sd->get_pt() > 0.5 && std::isfinite(sd->get_eta())) si16.emplace_back(sd->get_eta(), sd->get_phi());
+  }
+  auto pre16 = [&](int status, double zM)
+  {
+    auto *rj = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+    if (!rj || !siSeeds) return;
+    for (auto *j : *rj)
+    {
+      if (!j || j->get_pt() < m_jetPtMin || std::abs(j->get_eta()) > m_jetEtaMax) continue;
+      int s = 0;
+      for (const auto &[e, p] : si16)
+        if (std::hypot(e - j->get_eta(), dphi(p, j->get_phi())) < m_coneR) s = 1;
+      const double pt = j->get_pt();
+      h16_preSel->Fill(std::min(pt, 39.99), status, s, m_w);
+      h16_preMbdZ->Fill(std::isfinite(zM) ? std::clamp(zM, -247.5, 249.9) : -249.0, pt < 15 ? 0 : (pt < 20 ? 1 : (pt < 30 ? 2 : 3)), s, m_w);
+    }
+  };
   h_evtCutflow->Fill(0.0, m_w);
   gemStep(0);
   const MbdVertex *mbdvtx = nullptr;
@@ -1334,7 +1499,11 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       break;
     }
   }
-  if (!mbdvtx || std::abs(mbdvtx->get_z()) > m_mbdZCut) return Fun4AllReturnCodes::EVENT_OK;
+  if (!mbdvtx || std::abs(mbdvtx->get_z()) > m_mbdZCut)
+  {
+    pre16(mbdvtx ? 1 : 0, mbdvtx ? mbdvtx->get_z() : NAN);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
   h_evtCutflow->Fill(1.0, m_w);
   gemStep(1);
 
@@ -1411,10 +1580,17 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     for (int i = 0; i < (int) groups.size(); i++)
       if (std::abs(groups[i].z - zMbd) <= m_vtxMbdMatchDz && groups[i].ntrk > groups[iSel].ntrk) iSel = i;
   }
-  if (iSel < 0 || groups[iSel].ntrk == 0) return Fun4AllReturnCodes::EVENT_OK;
+  if (iSel < 0 || groups[iSel].ntrk == 0)
+  {
+    pre16(2, zMbd);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
   h_vtxSel_mbdDz->Fill(groups[iSel].z - zMbd, m_w);
-  if ((m_vtxChoice == kVtxMbdMatch || m_vtxChoice == kVtxBusiestNearMbd) && std::abs(groups[iSel].z - zMbd) > m_vtxMbdMatchDz) return Fun4AllReturnCodes::EVENT_OK;
-  if (m_requireSingleVtx && groups.size() != 1) return Fun4AllReturnCodes::EVENT_OK;
+  if (((m_vtxChoice == kVtxMbdMatch || m_vtxChoice == kVtxBusiestNearMbd) && std::abs(groups[iSel].z - zMbd) > m_vtxMbdMatchDz) || (m_requireSingleVtx && groups.size() != 1))
+  {
+    pre16(3, zMbd);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
   int iSub = -1;
   for (int i = 0; i < (int) groups.size(); i++)
   {
@@ -1424,7 +1600,12 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   const VtxGroup *svtx = iSub >= 0 ? &groups[iSub] : nullptr;
   h_evtCutflow->Fill(2.0, m_w);
   gemStep(2);
-  if (!std::isfinite(pvtx->get_z()) || std::abs(pvtx->get_z()) > m_vtxZCut) return Fun4AllReturnCodes::EVENT_OK;
+  if (!std::isfinite(pvtx->get_z()) || std::abs(pvtx->get_z()) > m_vtxZCut)
+  {
+    pre16(4, zMbd);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+  pre16(5, zMbd);
   h_evtCutflow->Fill(3.0, m_w);
   gemStep(3);
 
@@ -1652,6 +1833,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
 
   // ---------------- seeds
   std::vector<int> tpcMatchStat;  // per TPC seed in cands[kTpc] order
+  std::vector<float> tpcZ0;       // v16: z0 of the same TPC seeds (crossing 0 assumed)
   // one record per TPC-Si pair, filled into h_pairXingCat once the calo jets are known
   struct PairRec
   {
@@ -1762,6 +1944,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         if (nCand > 0) h_tpcNCand_rawUnique->Fill(std::min(nCand, 20), std::min<int>(distinctSi.size(), 20), m_w);
       }
       tpcMatchStat.push_back(nCand == 0 ? 0 : (anyXing0 ? 2 : 1));
+      tpcZ0.push_back(zTpc);
 
       // TPC seed: crossing 0 = its own crossing, or a crossing-0 Si candidate; vertex by its own z
       const bool tpcXing0 = tpcX == 0 || anyXing0;
@@ -2066,6 +2249,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     cJets.erase(std::remove_if(cJets.begin(), cJets.end(), noSi), cJets.end());
   }
   fillV15(topNode, cands[kTrk], zv);  // v15: every raw jet > 4 GeV, also in events without a selected jet
+  fillV16Low(topNode, cands[kSi], cands[kTpc], tpcZ0, zv, tAll16);
   if (cJets.empty()) return Fun4AllReturnCodes::EVENT_OK;
   std::sort(cJets.begin(), cJets.end(), [](const JetAxis &a, const JetAxis &b) { return a.pt > b.pt; });
 
@@ -2727,6 +2911,129 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       if (!jTag[ij] && !jPrb[ij]) c.push_back(jS[ij] + 6);
       return c;
     };
+
+    // ---- v16: TPC seeds, MBD hit times, GL1 bunch / rate, sim truth of the selected jets
+    {
+      // MBD per-arm hit-time RMS and largest gap between consecutive hit times (two collisions -> two time groups)
+      double mRms[2] = {-1, -1}, mGap[2] = {-1, -1};
+      if (auto *pmts = findNode::getClass<MbdPmtContainer>(topNode, "MbdPmtContainer"))
+      {
+        std::vector<float> ts[2];
+        for (int i = 0; i < pmts->get_npmt(); i++)
+        {
+          const auto *h = pmts->get_pmt(i);
+          if (!h || !(h->get_q() > 0.4) || !std::isfinite(h->get_time()) || std::abs(h->get_time()) > 30) continue;
+          ts[i < 64 ? 0 : 1].push_back(h->get_time());
+        }
+        for (int a = 0; a < 2; a++)
+        {
+          if (ts[a].size() < 2) continue;
+          std::sort(ts[a].begin(), ts[a].end());
+          double s = 0, s2 = 0, g = 0;
+          for (size_t k = 0; k < ts[a].size(); k++)
+          {
+            s += ts[a][k];
+            s2 += ts[a][k] * ts[a][k];
+            if (k) g = std::max<double>(g, ts[a][k] - ts[a][k - 1]);
+          }
+          const double n = ts[a].size();
+          mRms[a] = std::sqrt(std::max(0.0, s2 / n - (s / n) * (s / n)));
+          mGap[a] = g;
+        }
+      }
+      const double rate = m_rateBit >= 0 && m_rateBit < 64 ? m_rate[m_rateBit] : -1;
+      if (m_bunch >= 0) h16_evBunch->Fill(m_bunch, m_w);
+      if (rate >= 0) h16_evRate->Fill(std::min(rate, 999.9), m_w);
+      const auto &tpc = cands[kTpc];
+      const auto &sis = cands[kSi];
+      for (int ij = 0; ij < nJ; ij++)
+      {
+        const JetAxis &j = cJets[ij];
+        const int pb = j.pt < 15 ? 0 : (j.pt < 20 ? 1 : (j.pt < 30 ? 2 : 3));
+        std::vector<int> c16 = {pb * 2 + jS[ij]};
+        if (jPrb[ij]) c16.push_back((4 + pb) * 2 + jS[ij]);
+        // energy-weighted calo radius of this jet [m], as the v13 axis code
+        const double fe = std::isfinite(j.emFrac) ? j.emFrac : 0.5, fo = std::isfinite(j.ohFrac) ? j.ohFrac : 0.5;
+        const double fi = std::isfinite(j.ihFrac) ? j.ihFrac : std::max(0.0, 1 - fe - fo);
+        const double fs = fe + fi + fo > 0 ? fe + fi + fo : 1;
+        const double kR16[3] = {1.0, 1.27, 2.25};  // as kRad in the v13 block below [m]
+        const double Rj = (fe * kR16[0] + fi * kR16[1] + fo * kR16[2]) / fs;
+        auto etaDet = [&](double z0cm, double eta) { return std::asinh((z0cm / 100.0 + Rj * std::sinh(eta) - zv / 100.0) / Rj); };
+        int nReg[2][4] = {{0}};
+        std::vector<float> zIn;
+        double sPt[2] = {0, 0}, sEta = 0;
+        for (int k = 0; k < (int) tpc.size(); k++)
+        {
+          const Cand &cd = tpc[k];
+          if (cd.pt <= 0.5 || !std::isfinite(tpcZ0[k])) continue;
+          const double ed = etaDet(tpcZ0[k], cd.eta);
+          const int st = tpcMatchStat[k];
+          for (int r = 0; r < 2; r++)
+          {
+            if (std::hypot(ed - j.eta, dphi(cd.phi, j.phi + r * M_PI / 2)) >= m_coneR) continue;
+            nReg[r][st]++;
+            nReg[r][3]++;
+            for (int c : c16) h16_tpcDz->Fill(std::clamp<double>(tpcZ0[k] - zv, -149.9, 149.9), r * 3 + st, c, m_w);
+            if (r == 0)
+            {
+              zIn.push_back(tpcZ0[k]);
+              sPt[0] += cd.pt;
+              if (st == 0) sPt[1] += cd.pt;
+              sEta += cd.pt * cd.eta;
+            }
+          }
+        }
+        for (int c : c16)
+        {
+          for (int r = 0; r < 2; r++)
+            for (int st = 0; st < 4; st++) h16_tpcN->Fill(std::min(nReg[r][st], 40), r * 4 + st, c, m_w);
+          for (int y = 0; y < 2; y++) h16_tpcFrac->Fill(std::min(sPt[y] / j.pt, 1.999), y, c, m_w);
+          if (mRms[0] >= 0 && mRms[1] >= 0)
+          {
+            h16_mbdRms->Fill(std::min(mRms[0], 9.99), std::min(mRms[1], 9.99), c, m_w);
+            h16_mbdGap->Fill(std::min(mGap[0], 9.99), std::min(mGap[1], 9.99), c, m_w);
+          }
+          if (m_bunch >= 0) h16_bunch->Fill(m_bunch, c, m_w);
+          if (rate >= 0) h16_rate->Fill(std::min(rate, 999.9), c, m_w);
+        }
+        if (zIn.size() >= 2)
+        {
+          std::sort(zIn.begin(), zIn.end());
+          const int n = zIn.size();
+          const double med = n % 2 ? zIn[n / 2] : 0.5 * (zIn[n / 2 - 1] + zIn[n / 2]);
+          const double hiqr = 0.5 * (zIn[(3 * n) / 4] - zIn[n / 4]);
+          const double eT = sEta / sPt[0];
+          const double eSeen = std::asinh((Rj * std::sinh(j.eta) + zv / 100.0 - med / 100.0) / Rj);  // calo eta seen from the median z0
+          for (int c : c16)
+          {
+            h16_tpcMed->Fill(std::clamp(med - zv, -149.9, 149.9), std::min(hiqr, 29.9), c, m_w);
+            h16_tpcEta->Fill(std::clamp(eT - j.eta, -0.999, 0.999), std::clamp(eT - eSeen, -0.999, 0.999), c, m_w);
+          }
+        }
+        // sim truth: did the charged primaries in the cone leave a TPC seed / a crossing-0 Si seed?
+        if (truthinfo)
+        {
+          int nT = 0, nTpc = 0, nSi = 0;
+          for (const auto &tp : tCharged)
+          {
+            if (tp.pt <= 0.5 || std::hypot(tp.eta - j.eta, dphi(tp.phi, j.phi)) >= m_coneR) continue;
+            nT++;
+            bool hT = false, hS = false;
+            for (const auto &cd : tpc)
+              if (!hT && std::abs(cd.eta - tp.eta) < 0.1 && std::abs(dphi(cd.phi, tp.phi)) < 0.05 && std::abs(cd.pt / tp.pt - 1) < 0.2) hT = true;
+            for (const auto &cd : sis)
+              if (!hS && cd.level >= kLvlXing0 && std::abs(cd.eta - tp.eta) < 0.01 && std::abs(dphi(cd.phi, tp.phi)) < 0.02) hS = true;
+            nTpc += hT;
+            nSi += hS;
+          }
+          for (int c : c16)
+          {
+            h16_tTruth->Fill(std::min(nT, 20), std::min(nTpc, 20), c, m_w);
+            h16_tTruthSi->Fill(std::min(nT, 20), std::min(nSi, 20), c, m_w);
+          }
+        }
+      }
+    }
 
     // track projection to radius R [m]: azimuthal shift (inside the coil: helix; beyond: straight line) and detector eta
     auto bendShift = [&](double pt, double R)

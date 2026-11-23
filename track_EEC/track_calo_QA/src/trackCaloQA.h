@@ -18,6 +18,9 @@
 
 #include <fun4all/SubsysReco.h>
 
+#include <array>
+#include <cstdint>
+#include <deque>
 #include <map>
 #include <string>
 #include <vector>
@@ -176,6 +179,9 @@ class trackCaloQA : public SubsysReco
   // v15: events dropped by a filter registered before this module (MB pre-filter); called from that filter's End
   // (before this module's End). Added to h_sampleNorm bins 1 and 2 so the per-event normalisation stays right.
   void addPrefilteredEvents(long nRejected, long nSeen);
+  // v16: GL1 scaler bit whose raw rate is used as the instantaneous-luminosity proxy (MBD N&S), node of the GL1 packet
+  void setRateBit(int bit) { m_rateBit = bit; }
+  void setGl1NodeName(const std::string &name) { m_gl1Node = name; }
 
   // charged-particle pT thresholds
   static constexpr int kNPt = 3;
@@ -709,6 +715,50 @@ class trackCaloQA : public SubsysReco
   TH3D *h15_selFrac{nullptr};    // jets passing every other selection cut: x raw pT, y lead class (fracBin), z 0 dropped / 1 kept by the v15 cut
   TH3D *h15_lowJet{nullptr};     // every raw jet pT >= 4, |eta| < jet eta max: x raw pT, y fracBin, z track at the lead (0 none, 1 -, 2 +) * 2 + dead neighbour
   TH3D *h15_resp{nullptr};       // sim, same jets: x matched truth jet pT (-1..0: no truth jet within dR 0.3), y raw pT, z fracBin * 3 + track class
+
+  // ---- v16 (macros/v16_plan.md): what are the jets without a crossing-0 Si seed?
+  // c16 (selected jets) = (role * 4 + raw pT bin) * 2 + si; role 0 all, 1 probe; pT bins 10-15, 15-20, 20-30, >= 30; si 0 none / 1 some
+  // TPC seeds are put in the cone by their eta at the calo radius seen from the event vertex, using their own z0
+  // (eta_det = asinh((z0 + R sinh(eta) - z_vtx) / R)), so seeds of a displaced collision land where its calo energy is.
+  // TPC seed status: 0 no Si candidate, 1 Si candidate(s) at non-zero crossing only, 2 a crossing-0 Si candidate
+  int m_rateBit{10};
+  std::string m_gl1Node{"GL1RAWHIT"};
+  bool m_gl1Warned{false};
+  std::deque<std::pair<uint64_t, std::array<uint64_t, 64>>> m_gl1Hist;  // (BCO, raw scalers) of the last events, for rates
+  double m_rate[64]{};  // raw scaler rates [kHz] over the last <= 32 events, -1 when not available
+  int m_bunch{-1};
+  void bookV16();
+  void readGl1(PHCompositeNode *topNode);
+  struct TrueP16
+  {
+    float pt;
+    float eta;
+    float phi;
+    int vtx;
+  };
+  // every raw jet >= 4 GeV: Si class, TPC-seed class and (sim) the collision that gave most of its truth pT
+  void fillV16Low(PHCompositeNode *topNode, const std::vector<Cand> &si, const std::vector<Cand> &tpc, const std::vector<float> &tpcZ0,
+                  float zv, const std::vector<TrueP16> &tAll);
+  TH3D *h16_tpcN{nullptr};      // x TPC seeds pT > 0.5 per jet (cone or perp cone), y region * 4 + status (3 = all), z c16
+  TH3D *h16_tpcDz{nullptr};     // per TPC seed pT > 0.5: x z0 - z_vtx [cm], y region * 3 + status, z c16
+  TH3D *h16_tpcMed{nullptr};    // jets with >= 2 TPC seeds in the cone: x median z0 - z_vtx, y half inter-quartile range of z0, z c16
+  TH3D *h16_tpcEta{nullptr};    // same jets: x pT-weighted TPC seed eta - calo eta, y same - calo eta re-seen from the median z0, z c16
+  TH3D *h16_tpcFrac{nullptr};   // x sum pT of TPC seeds pT > 0.5 in the cone / jet pT, y 0 all seeds, 1 status-0 seeds, z c16
+  TH3D *h16_mbdRms{nullptr};    // x MBD south hit-time RMS [ns], y north, z c16
+  TH3D *h16_mbdGap{nullptr};    // x largest gap between consecutive sorted hit times, south [ns], y north, z c16
+  TH2D *h16_bunch{nullptr};     // x GL1 bunch number, y c16
+  TH2D *h16_rate{nullptr};      // x raw rate of m_rateBit [kHz], y c16
+  TH1D *h16_evBunch{nullptr};   // selected events: GL1 bunch number
+  TH1D *h16_evRate{nullptr};    // selected events: rate of m_rateBit
+  TH2D *h16_rateBits{nullptr};  // every event after the trigger selection: x GL1 bit, y raw rate [kHz]
+  TH3D *h16_tTruth{nullptr};    // sim: x truth charged primaries pT > 0.5 in the cone, y of them with a kinematically matched TPC seed, z c16
+  TH3D *h16_tTruthSi{nullptr};  // sim: same x, y of them with a matched crossing-0 Si seed, z c16
+  TH3D *h16_lowJet{nullptr};    // raw jets >= 4 GeV: x raw pT, y origin, z si * 3 + TPC class (0 no seed, 1 median |z0 - z_vtx| < 10, 2 >= 10)
+                                // origin (sim): 0 signal collision, 1 other in-time |dz| < 25, 2 other in-time |dz| >= 25, 3 out-of-time,
+                                // 4 no truth pT in the cone; 5 no truth (data)
+  TH3D *h16_preSel{nullptr};    // jets raw >= 10, |eta| < max, every event after the trigger: x raw pT, y event status
+                                // (0 no crossing-0 MBD vertex, 1 |z_MBD| > cut, 2 no track vertex, 3 vertex-MBD mismatch, 4 |z_vtx| > cut, 5 selected), z si
+  TH3D *h16_preMbdZ{nullptr};   // same jets: x z_MBD (-200 = none), y raw pT bin, z si
 };
 
 #endif
