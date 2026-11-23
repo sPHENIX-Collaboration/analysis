@@ -46,6 +46,10 @@
 #include <calobase/RawClusterUtility.h>
 
 #include <ffaobjects/EventHeader.h>
+#include <phhepmc/PHHepMCGenEvent.h>
+#include <phhepmc/PHHepMCGenEventMap.h>
+#include <HepMC/GenEvent.h>
+#include <HepMC/PdfInfo.h>
 
 #include <CLHEP/Vector/ThreeVector.h>
 
@@ -244,6 +248,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookV15();
   bookV16();
   bookV17();
+  bookV18();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -1104,6 +1109,46 @@ void trackCaloQA::bookV17()
   m_t17->Branch("tNh", &v.tNh);
 }
 
+void trackCaloQA::bookV18()
+{
+  const std::string cT = "c17 = raw p_{T} bin (10-15, 15-20, 20-30, #geq 30) * 4 + d1 + 2 d2";
+  h18_lvlSum = H2("h18_lvlSum", "selected jets, tracks p_{T} > 0.5 (weight n);cut level (0 all, 1 xing 0, 2 lead vtx, 3 DCA, 4 n_{INTT}, 5 n_{MVTX}, 6 n_{TPC}, 7 quality) * 2 + region (0 cone, 1 perp);" + cT, 16, -0.5, 15.5, 16, -0.5, 15.5);
+  h18_lvlSum2 = H2("h18_lvlSum2", "as h18_lvlSum, weight n^{2};level * 2 + region;" + cT, 16, -0.5, 15.5, 16, -0.5, 15.5);
+  h18_nm1Sum = H2("h18_nm1Sum", "selected jets, crossing-0 tracks p_{T} > 0.5 passing all cuts but one (weight n);cut left out (0 lead vtx, 1 DCA, 2 n_{INTT}, 3 n_{MVTX}, 4 n_{TPC}, 5 quality) * 2 + region;" + cT, 12, -0.5, 11.5, 16, -0.5, 15.5);
+  h18_nm1Sum2 = H2("h18_nm1Sum2", "as h18_nm1Sum, weight n^{2};cut * 2 + region;" + cT, 12, -0.5, 11.5, 16, -0.5, 15.5);
+  h18_firstFail = H3("h18_firstFail", "in-cone crossing-0 tracks p_{T} > 0.5;first failed cut (1 lead vtx, 2 DCA, 3 n_{INTT}, 4 n_{MVTX}, 5 n_{TPC}, 6 quality, 7 passes all);p_{T} bin (0.5-1, 1-2, 2-4, > 4);" + cT, 7, 0.5, 7.5, 4, -0.5, 3.5, 16, -0.5, 15.5);
+  h18_siA = H3("h18_siA", "in-cone crossing-0 tracks p_{T} > 0.5;Si seed n_{INTT} (0, 1, 2+) * 4 + Si seed own crossing (0, #neq 0, unset, no Si seed);passes all cuts * 4 + p_{T} bin;" + cT, 12, -0.5, 11.5, 8, -0.5, 7.5, 16, -0.5, 15.5);
+  h18_siB = H3("h18_siB", "in-cone crossing-0 tracks p_{T} > 0.5;pair crossing from (0 Si = TPC, 1 Si only, 2 TPC only, 3 unset, 4 other);Si seed n_{MVTX} (0-2, 3, 4+) * 2 + passes all cuts;" + cT, 5, -0.5, 4.5, 6, -0.5, 5.5, 16, -0.5, 15.5);
+  h18_siPt = H3("h18_siPt", "in-cone crossing-0 tracks p_{T} > 0.5 with a Si seed;Si seed p_{T} / track p_{T};passes all cuts;" + cT, 60, 0, 3, 2, -0.5, 1.5, 16, -0.5, 15.5);
+  const double ptB[10] = {0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 10, 20};
+  const std::string cat = "category (0 all, 1 track n_{INTT} = 0, 2 Si crossing #neq 0, 3 Si crossing unset / no Si seed, 4 DCA ok, 5 + n_{INTT} ok, 6 + n_{MVTX} ok, 7 all cuts)";
+  h18_trkCat = H2("h18_trkCat", ("selected events, crossing-0 lead-vertex tracks p_{T} > 0.5;p_{T} [GeV];" + cat).c_str(), 9, ptB, 8, -0.5, 7.5);
+  h18_trkMap = H3("h18_trkMap", ("selected events, crossing-0 lead-vertex tracks p_{T} > 0.5;#eta;#phi;" + cat).c_str(), 22, -1.1, 1.1, 64, -M_PI, M_PI, 8, -0.5, 7.5);
+  h18_trkRun = H2("h18_trkRun", ("selected events, crossing-0 lead-vertex tracks p_{T} > 0.5;run;" + cat).c_str(), 5000, 77999.5, 82999.5, 8, -0.5, 7.5);
+  if (m_t17)
+  {
+    auto &v = m_v17;
+    m_t17->Branch("nLvl", v.nLvl, "nLvl[8]/I");
+    m_t17->Branch("nLvlP", v.nLvlP, "nLvlP[8]/I");
+    m_t17->Branch("nNm1", v.nNm1, "nNm1[6]/I");
+    m_t17->Branch("nNm1P", v.nNm1P, "nNm1P[6]/I");
+    m_t17->Branch("nI0", &v.nI0);
+    m_t17->Branch("nSiX", &v.nSiX);
+    m_t17->Branch("x1", &v.x1);
+    m_t17->Branch("x2", &v.x2);
+    m_t17->Branch("qPdf", &v.qPdf);
+    m_t17->Branch("qEvt", &v.qEvt);
+    m_t17->Branch("proc", &v.proc);
+    m_t17->Branch("pFl", &v.pFl);
+    m_t17->Branch("pPt", &v.pPt);
+    m_t17->Branch("pDR", &v.pDR);
+    m_t17->Branch("tLeadPt", &v.tLeadPt);
+    m_t17->Branch("tLeadPid", &v.tLeadPid);
+    m_t17->Branch("partPt", &v.partPt);
+    m_t17->Branch("partEta", &v.partEta);
+  }
+}
+
 void trackCaloQA::readGl1(PHCompositeNode *topNode)
 {
   m_bunch = -1;
@@ -1486,7 +1531,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       if (ppt > 0.2 && std::abs(peta) < 2) tAll16.push_back({(float) ppt, (float) peta, (float) std::atan2(py, px), p->get_vtx_id()});
       if (std::abs(peta) > m_partEtaMax) continue;
       inputs.emplace_back(px, py, pz, p->get_e());
-      if (ppt > 0.2) tVis17.push_back({(float) ppt, (float) peta, (float) std::atan2(py, px), pdgCharge(p->get_pid()) != 0 ? 0 : (p->get_pid() == 22 ? 1 : 2)});
+      if (ppt > 0.2) tVis17.push_back({(float) ppt, (float) peta, (float) std::atan2(py, px), pdgCharge(p->get_pid()) != 0 ? 0 : (p->get_pid() == 22 ? 1 : 2), p->get_pid()});
       const int q = pdgCharge(p->get_pid());
       if (q == 0 || ppt <= kPtCut[0]) continue;
       tCharged.push_back({p->get_track_id(), (float) ppt, (float) peta, (float) std::atan2(py, px), q, p->get_vtx_id()});
@@ -1819,6 +1864,12 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     float qptTpc{NAN};  // seed charge / seed pT
     float qptSi{NAN};
     float dedx{NAN};
+    // v18
+    int pass18{0};             // crossing-0 tracks: bit 0 crossing 0, bits 1-6 pass lead vtx, DCA, n_INTT, n_MVTX, n_TPC, quality (each on its own)
+    bool hasSi{false};
+    short int siX{SHRT_MAX};   // Si seed own crossing
+    short int tpcX{SHRT_MAX};  // TPC seed crossing
+    int siNIntt{0}, siNMvtx{0};
   };
   std::vector<Cand> cands[kNObj];
   std::vector<TrkExtra> trkX;
@@ -1861,6 +1912,19 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         ex.qptSi = ss->get_charge() / ex.ptSi;
       }
       ex.dedx = calcDedx(ts);
+      // v18: Si seed crossing and clusters, TPC seed crossing
+      if (ss)
+      {
+        ex.hasSi = true;
+        ex.siX = ss->get_crossing();
+        for (auto ck = ss->begin_cluster_keys(); ck != ss->end_cluster_keys(); ++ck)
+        {
+          const auto id = TrkrDefs::getTrkrId(*ck);
+          if (id == TrkrDefs::inttId) ex.siNIntt++;
+          if (id == TrkrDefs::mvtxId) ex.siNMvtx++;
+        }
+      }
+      if (ts) ex.tpcX = ts->get_crossing();
     }
 
     // levels from the vertex requirement on, with vertex v as the reference
@@ -1939,6 +2003,14 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         ex.dcaZ = dca.second.first;
       }
       ex.dcaXY0 = TrackAnalysisUtils::get_dca(track, beamPos).first.first;
+      // v18: each cut on its own (lead vertex, DCA to the lead vertex, n_INTT, n_MVTX, n_TPC, quality)
+      ex.pass18 = 1;
+      if (vtxRef[0] && myGrp == grpRef[0]) ex.pass18 |= 1 << 1;
+      if (std::abs(ex.dcaXY) <= m_dcaXYCut && std::abs(ex.dcaZ) <= m_dcaZCut) ex.pass18 |= 1 << 2;
+      if (ex.nIntt >= m_minInttHits) ex.pass18 |= 1 << 3;
+      if (ex.nMvtx >= m_minMvtxHits) ex.pass18 |= 1 << 4;
+      if (ex.nTpc >= m_minTPCHits) ex.pass18 |= 1 << 5;
+      if (ex.quality < m_qualityCut) ex.pass18 |= 1 << 6;
     }
     cands[kTrk].push_back(cd);
     trkX.push_back(ex);
@@ -3224,6 +3296,89 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       const auto &tpc = cands[kTpc];
       const auto &sis = cands[kSi];
       const double rate = m_rateBit >= 0 && m_rateBit < 64 ? m_rate[m_rateBit] : -1;
+      // v18: hard process of the sim event: PDF info and the outgoing hard partons (Pythia8 status 23; HepMC2 status 3 as fallback)
+      struct Parton18
+      {
+        float pt, eta, phi;
+        int pdg;
+      };
+      std::vector<Parton18> partons18;
+      float x1_18 = NAN, x2_18 = NAN, qPdf18 = NAN, qEvt18 = NAN;
+      int proc18 = -1;
+      if (m_doTruth)
+      {
+        auto *gm = findNode::getClass<PHHepMCGenEventMap>(topNode, "PHHepMCGenEventMap");
+        if (gm && gm->size() > 0)
+        {
+          HepMC::GenEvent *ev = gm->begin()->second ? gm->begin()->second->getEvent() : nullptr;
+          if (ev)
+          {
+            if (const auto *pdf = ev->pdf_info())
+            {
+              x1_18 = pdf->x1();
+              x2_18 = pdf->x2();
+              qPdf18 = pdf->scalePDF();
+            }
+            qEvt18 = ev->event_scale();
+            proc18 = ev->signal_process_id();
+            std::map<int, int> stCount;
+            std::vector<Parton18> st3;
+            for (auto ip = ev->particles_begin(); ip != ev->particles_end(); ++ip)
+            {
+              const HepMC::GenParticle *gp = *ip;
+              const int ap = std::abs(gp->pdg_id());
+              if (!(ap <= 6 || ap == 21)) continue;
+              stCount[gp->status()]++;
+              const auto &m = gp->momentum();
+              const double ppt = m.perp();
+              if (!(ppt > 0)) continue;
+              const Parton18 pr{(float) ppt, (float) m.eta(), (float) m.phi(), gp->pdg_id()};
+              if (gp->status() == 23) partons18.push_back(pr);
+              if (gp->status() == 3) st3.push_back(pr);
+            }
+            if (partons18.empty()) partons18 = st3;
+            if (m_v18Dump < 3)
+            {
+              m_v18Dump++;
+              std::cout << "trackCaloQA v18 HepMC: x1 " << x1_18 << " x2 " << x2_18 << " Q " << qPdf18 << " scale " << qEvt18 << " proc " << proc18 << ", parton status counts:";
+              for (const auto &[st, n] : stCount) std::cout << " " << st << ":" << n;
+              std::cout << ", hard partons:";
+              for (const auto &pr : partons18) std::cout << " (" << pr.pdg << ", pT " << pr.pt << ", eta " << pr.eta << ")";
+              std::cout << std::endl;
+            }
+          }
+        }
+      }
+      // v18 C: crossing-0 lead-vertex tracks of the selected event
+      auto ownX18 = [](const TrkExtra &x) { return !x.hasSi ? 3 : (x.siX == 0 ? 0 : (x.siX == SHRT_MAX ? 2 : 1)); };
+      auto passAll18 = [](const TrkExtra &x) { return (x.pass18 & 0x7f) == 0x7f; };
+      for (int k = 0; k < (int) cands[kTrk].size() && k < (int) trkX.size(); k++)
+      {
+        const auto &c = cands[kTrk][k];
+        const auto &x = trkX[k];
+        if (c.pt <= 0.5 || !(x.pass18 & 1) || !(x.pass18 & 2)) continue;
+        std::vector<int> cs = {0};
+        if (x.nIntt == 0) cs.push_back(1);
+        const int ox = ownX18(x);
+        if (ox == 1) cs.push_back(2);
+        if (ox >= 2) cs.push_back(3);
+        if (x.pass18 & 4)
+        {
+          cs.push_back(4);
+          if (x.pass18 & 8)
+          {
+            cs.push_back(5);
+            if (x.pass18 & 16) cs.push_back(6);
+          }
+        }
+        if (passAll18(x)) cs.push_back(7);
+        for (int q : cs)
+        {
+          h18_trkCat->Fill(std::min<double>(c.pt, 19.99), q, m_w);
+          h18_trkMap->Fill(c.eta, c.phi, q, m_w);
+          h18_trkRun->Fill(run, q, m_w);
+        }
+      }
       for (int ij = 0; ij < nJ; ij++)
       {
         const JetAxis &j = cJets[ij];
@@ -3296,6 +3451,63 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         const int cls4 = d1 + 2 * d2, c17 = pb * 4 + cls4;
         const int pat = d1 | (d2 << 1) | (d3 << 2) | (d4 << 3);
         h17_siDef->Fill(std::min(rawPt, 39.99), pat, m_w);
+        // v18 A, B: tracks pT > 0.5 in the cone / perp cone by cut level, N-1, first failed cut, Si seed
+        int nLvl18[2][8] = {{0}}, nNm18[2][6] = {{0}}, nI0_18 = 0, nSiX18 = 0;
+        for (int k = 0; k < (int) cands[kTrk].size() && k < (int) trkX.size(); k++)
+        {
+          const auto &c = cands[kTrk][k];
+          const auto &x = trkX[k];
+          if (c.pt <= 0.5) continue;
+          for (int r = 0; r < 2; r++)
+          {
+            if (!inR(c.eta, c.phi, j.phi + r * M_PI / 2)) continue;
+            for (int L = 0; L < 8; L++)
+              if (c.level >= L) nLvl18[r][L]++;
+            if (!(x.pass18 & 1)) continue;
+            for (int i = 1; i <= 6; i++)
+              if ((x.pass18 | (1 << i)) == 0x7f) nNm18[r][i - 1]++;
+            if (passAll18(x) != (c.level >= kLvlQuality)) m_v18Mismatch++;
+            if (r != 0) continue;
+            int ff = 7;
+            for (int i = 1; i <= 6; i++)
+              if (!(x.pass18 & (1 << i)))
+              {
+                ff = i;
+                break;
+              }
+            const int pt4 = c.pt < 1 ? 0 : (c.pt < 2 ? 1 : (c.pt < 4 ? 2 : 3));
+            const int pa = passAll18(x) ? 1 : 0;
+            h18_firstFail->Fill(ff, pt4, c17, m_w);
+            const int ox = ownX18(x);
+            h18_siA->Fill(std::min(x.siNIntt, 2) * 4 + ox, pa * 4 + pt4, c17, m_w);
+            int pc = 4;
+            if (x.xing == SHRT_MAX)
+              pc = 3;
+            else if (x.xing == x.siX && x.siX == x.tpcX)
+              pc = 0;
+            else if (x.xing == x.siX)
+              pc = 1;
+            else if (x.xing == x.tpcX)
+              pc = 2;
+            h18_siB->Fill(pc, (x.siNMvtx <= 2 ? 0 : (x.siNMvtx == 3 ? 1 : 2)) * 2 + pa, c17, m_w);
+            if (x.hasSi && std::isfinite(x.ptSi)) h18_siPt->Fill(std::min<double>(x.ptSi / c.pt, 2.999), pa, c17, m_w);
+            if (x.nIntt == 0) nI0_18++;
+            if (ox == 1) nSiX18++;
+          }
+        }
+        for (int r = 0; r < 2; r++)
+        {
+          for (int L = 0; L < 8; L++)
+          {
+            h18_lvlSum->Fill(L * 2 + r, c17, m_w * nLvl18[r][L]);
+            h18_lvlSum2->Fill(L * 2 + r, c17, m_w * nLvl18[r][L] * nLvl18[r][L]);
+          }
+          for (int i = 0; i < 6; i++)
+          {
+            h18_nm1Sum->Fill(i * 2 + r, c17, m_w * nNm18[r][i]);
+            h18_nm1Sum2->Fill(i * 2 + r, c17, m_w * nNm18[r][i] * nNm18[r][i]);
+          }
+        }
         // A: Si partner of the vertex TPC seeds paired at crossing 0
         double spOwn = 0, spLow = 0, spOut = 0;
         for (const auto &v : vs)
@@ -3335,7 +3547,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           h17_chAxis->Fill(std::min(chAx, 0.399), std::min(sumR[0] / rawPt, 1.999), c17, m_w);
         }
         // sim truth content of the cone, matched truth jet
-        double tPt = -1, tCh = NAN, tPh = NAN, tNh = NAN;
+        double tPt = -1, tCh = NAN, tPh = NAN, tNh = NAN, tLead18 = -1;
+        int tLeadPid18 = 0;
         if (truthinfo)
         {
           double sAll = 0, sT[3] = {0, 0, 0}, sCh05 = 0;
@@ -3343,6 +3556,11 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           {
             if (!inR(tp.eta, tp.phi, j.phi)) continue;
             sAll += tp.pt;
+            if (tp.pt > tLead18)
+            {
+              tLead18 = tp.pt;
+              tLeadPid18 = tp.pid;
+            }
             sT[tp.type] += tp.pt;
             if (tp.type == 0 && tp.pt > 0.5) sCh05 += tp.pt;
           }
@@ -3366,7 +3584,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           }
         }
         // B2: dijet partner among raw jets, charged recoil
-        double xj = -0.05;
+        double xj = -0.05, partPt18 = -1, partEta18 = NAN;
         int partSi = 0;
         if (rawJ17)
         {
@@ -3385,6 +3603,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           if (part)
           {
             xj = bestPt / rawPt;
+            partPt18 = bestPt;
+            partEta18 = part->get_eta();
             for (const auto &c : sis)
               if (c.level >= kLvlXing0 && c.pt > 0.5 && std::hypot(c.eta - part->get_eta(), dphi(c.phi, part->get_phi())) < m_coneR) partSi = 1;
           }
@@ -3637,6 +3857,41 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         T.tCh = tCh;
         T.tPh = tPh;
         T.tNh = tNh;
+        for (int L = 0; L < 8; L++)
+        {
+          T.nLvl[L] = nLvl18[0][L];
+          T.nLvlP[L] = nLvl18[1][L];
+        }
+        for (int i = 0; i < 6; i++)
+        {
+          T.nNm1[i] = nNm18[0][i];
+          T.nNm1P[i] = nNm18[1][i];
+        }
+        T.nI0 = nI0_18;
+        T.nSiX = nSiX18;
+        T.x1 = x1_18;
+        T.x2 = x2_18;
+        T.qPdf = qPdf18;
+        T.qEvt = qEvt18;
+        T.proc = proc18;
+        {
+          double best = 1e9;
+          for (const auto &pr : partons18)
+          {
+            const double d = std::hypot(pr.eta - j.eta, dphi(pr.phi, j.phi));
+            if (d < best)
+            {
+              best = d;
+              T.pFl = pr.pdg;
+              T.pPt = pr.pt;
+              T.pDR = d;
+            }
+          }
+        }
+        T.tLeadPt = tLead18;
+        T.tLeadPid = tLeadPid18;
+        T.partPt = partPt18;
+        T.partEta = partEta18;
         if (m_t17) m_t17->Fill();
       }
     }
@@ -4226,6 +4481,7 @@ int trackCaloQA::End(PHCompositeNode * /*topNode*/)
   outfile->cd();
   for (TH1 *h : m_hists) h->Write();
   if (m_t17) m_t17->Write();
+  std::cout << "trackCaloQA v18: tracks whose per-cut bits disagree with the cumulative level: " << m_v18Mismatch << std::endl;
   // job provenance: CDB payloads used (incl. local ones from ReadCalibrationsFromFile) and input files
   outfile->cd();
   if (TTree *prov = MetaDataTree::Make())

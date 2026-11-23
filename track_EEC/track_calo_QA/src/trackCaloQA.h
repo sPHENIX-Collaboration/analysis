@@ -772,6 +772,21 @@ class trackCaloQA : public SubsysReco
   // c17 = raw pT bin (10-15, 15-20, 20-30, >= 30) * 4 + cls4, cls4 = d1 + 2 * d2 (0 neither, 1 d1 only, 2 d2 only, 3 both)
   // "vertex TPC seeds" = TPC seeds pT > 0.5 with |z0 - z_vtx| < 10 cm, in the cone by eta seen from the vertex (as v16)
   void bookV17();
+  void bookV18();
+  // v18 (macros/v18_plan.md): cut tracing by d1 and d2, the Si seed of in-cone tracks, INTT / crossing rates of crossing-0 tracks
+  TH2D *h18_lvlSum{nullptr};   // selected jets: x level (0 all .. 7 all cuts) * 2 + region (0 cone, 1 perp), y c17; weight = n tracks pT > 0.5
+  TH2D *h18_lvlSum2{nullptr};  // same, weight n^2 (per-jet variance)
+  TH2D *h18_nm1Sum{nullptr};   // x cut (0 lead vtx, 1 DCA, 2 n_INTT, 3 n_MVTX, 4 n_TPC, 5 quality) * 2 + region, y c17; crossing-0 tracks passing all other cuts
+  TH2D *h18_nm1Sum2{nullptr};
+  TH3D *h18_firstFail{nullptr};  // in-cone crossing-0 tracks pT > 0.5: x first failed cut (1 lead vtx .. 6 quality, 7 none), y pT bin, z c17
+  TH3D *h18_siA{nullptr};        // in-cone crossing-0 tracks: x Si seed n_INTT (0,1,2+) * 4 + own crossing (0, !=0, unset, no Si seed), y passAll * 4 + pT bin, z c17
+  TH3D *h18_siB{nullptr};        // x pair category (0 Si=TPC=trk, 1 trk=Si, 2 trk=TPC, 3 unset, 4 other), y Si n_MVTX (0-2, 3, 4+) * 2 + passAll, z c17
+  TH3D *h18_siPt{nullptr};       // x Si seed pT / track pT, y passAll, z c17
+  TH2D *h18_trkCat{nullptr};     // selected events, crossing-0 lead-vertex tracks pT > 0.5: x pT, y category (see bookV18)
+  TH3D *h18_trkMap{nullptr};     // x eta, y phi, z category
+  TH2D *h18_trkRun{nullptr};     // x run, y category
+  long m_v18Mismatch{0};         // consistency check: per-cut bits vs cumulative level
+  int m_v18Dump{0};              // first events: status codes of the HepMC partons (check of the hard-parton selection)
   struct SiP17  // the crossing-0 Si partner of a TPC seed (first crossing-0 pair)
   {
     bool has{false};
@@ -788,6 +803,7 @@ class trackCaloQA : public SubsysReco
     float eta;
     float phi;
     int type;
+    int pid{0};  // v18
   };
   // A: per in-cone (z = c17 * 2 + region, region 0 cone / 1 perp) vertex TPC seed with a crossing-0 Si partner
   TH3D *h17_spXing{nullptr};   // x own-crossing class (0 zero, 1 non-zero, 2 unset) * 6 + min(n INTT, 5), y min(n MVTX, 5)
@@ -836,6 +852,15 @@ class trackCaloQA : public SubsysReco
     float fch{NAN}, sumPerp{0}, leadSeed{0}, chAxis{NAN}, sumTrk{0}, xj{-1}, recoil{NAN};
     float spOwnX0{0}, spLowPt{0}, spOut{0};  // vertex status-2 seeds in the cone whose Si partner fails by own crossing / pT / direction
     float tPt{-1}, tCh{NAN}, tPh{NAN}, tNh{NAN};
+    // v18: tracks pT > 0.5 in the cone (perp: P) at each cumulative cut level, N-1 counts, in-cone crossing-0 tracks with n_INTT = 0 / Si crossing != 0
+    int nLvl[8]{}, nLvlP[8]{}, nNm1[6]{}, nNm1P[6]{}, nI0{0}, nSiX{0};
+    // v18: sim hard process (x1, x2, PDF scale Q, event scale, process id) and the outgoing hard parton nearest the jet
+    // (PDG id, pT, dR); leading visible truth particle in the cone (pT, PDG id); dijet partner raw pT and eta (data and sim)
+    float x1{NAN}, x2{NAN}, qPdf{NAN}, qEvt{NAN};
+    int proc{-1}, pFl{0};
+    float pPt{-1}, pDR{NAN}, tLeadPt{-1};
+    int tLeadPid{0};
+    float partPt{-1}, partEta{NAN};
   } m_v17;
 };
 

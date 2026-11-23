@@ -66,6 +66,8 @@
 #include <jetbase/JetCalib.h>
 #include <jetbase/JetReco.h>
 #include <jetbase/TowerJetInput.h>
+#include <jetbase/Jet.h>
+#include <jetbase/JetContainer.h>
 
 #include <trackcaloqa/trackCaloQA.h>
 
@@ -136,6 +138,44 @@ class CaloZeroGuard : public SubsysReco
 // z = 0) has E_T >= etMin. That sum bounds any R = 0.4 raw jet centred in the window from above, so raw
 // jets well above etMin are kept. Registered before the tracking; the rejected events are added to the
 // normalisation of every trackCaloQA instance in End (this End runs before theirs).
+// v18: MB pre-filter on the raw calo jets (run before the tracking): keep events with a raw AntiKt_Tower_r04 jet
+// pT >= ptMin in |eta| < 1.1. With ptMin below the raw jet selection (10 GeV) it loses no selected jet.
+class JetPtFilter : public SubsysReco
+{
+ public:
+  explicit JetPtFilter(float ptMin)
+    : SubsysReco("JetPtFilter")
+    , m_ptMin(ptMin)
+  {
+  }
+  void addTarget(trackCaloQA *qa) { m_qa.push_back(qa); }
+  int process_event(PHCompositeNode *topNode) override
+  {
+    ++m_nSeen;
+    double best = 0;
+    if (auto *jets = findNode::getClass<JetContainer>(topNode, "AntiKt_Tower_r04"))
+    {
+      for (auto *j : *jets)
+        if (j && std::abs(j->get_eta()) < 1.1) best = std::max(best, (double) j->get_pt());
+    }
+    if (best >= m_ptMin) return Fun4AllReturnCodes::EVENT_OK;
+    ++m_nRej;
+    return Fun4AllReturnCodes::ABORTEVENT;
+  }
+  int End(PHCompositeNode * /*topNode*/) override
+  {
+    std::cout << "JetPtFilter: raw jet pT >= " << m_ptMin << " GeV, rejected " << m_nRej << " of " << m_nSeen << " events" << std::endl;
+    for (auto *qa : m_qa) qa->addPrefilteredEvents(m_nRej, m_nSeen);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
+ private:
+  float m_ptMin;
+  long m_nSeen{0};
+  long m_nRej{0};
+  std::vector<trackCaloQA *> m_qa;
+};
+
 class CaloPatchFilter : public SubsysReco
 {
  public:
@@ -286,7 +326,8 @@ void Fun4All_trackCaloQA_simPoly(
     const bool towerFracCuts = false,     // true (v8): fractions from constituent towers / raw jet E (as TimingCut), 0.1<oh<0.9, ih<0.5, 0.1<em<0.9
     const float leadOhCut = -1,           // v15: > 0 -> OHCal single-tower cut E_lead / E_OH(3x3) >= leadOhCut fails; outfile gets the passing jets
     const std::string &failOutfile = "",  // v15: with leadOhCut > 0, a second trackCaloQA instance with only the failing jets
-    const float prefilterEt = -1)         // v15: > 0 -> CaloPatchFilter before the tracking (MB sample)
+    const float prefilterEt = -1,         // v15: > 0 -> CaloPatchFilter before the tracking (MB sample)
+    const float jetPrefilterPt = -1)      // v18: > 0 -> calo jets before the tracking + JetPtFilter (raw jet >= this; MB sample)
 {
   auto *se = Fun4AllServer::instance();
   se->Verbosity(1);
@@ -358,12 +399,9 @@ void Fun4All_trackCaloQA_simPoly(
     se->registerSubsystem(preFilter);
   }
 
-  // ---- tracking
-  MagnetFieldInit();
-  TrackingInit();
-  PolySeeding_MC();
-
-  // ---- calo jets, as in Fun4All_trackCaloQA_sim.C
+  // ---- calo jets (v18: a lambda, run before the tracking when the jet pre-filter is on)
+  auto caloJets = [&]()
+  {
   auto *gvertex = new GlobalVertexReco();
   gvertex->setVertexType(GlobalVertex::MBD);
   se->registerSubsystem(gvertex);
@@ -410,6 +448,22 @@ void Fun4All_trackCaloQA_simPoly(
   jetCalibData->set_CalibFile("/sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v13/JES_Calibration_EMfrac_v2_data.root");
   se->registerSubsystem(jetCalibData);
 
+  };
+  JetPtFilter *jetFilter = nullptr;
+  if (jetPrefilterPt > 0)
+  {
+    caloJets();
+    jetFilter = new JetPtFilter(jetPrefilterPt);
+    se->registerSubsystem(jetFilter);
+  }
+
+  // ---- tracking
+  MagnetFieldInit();
+  TrackingInit();
+  PolySeeding_MC();
+
+  if (jetPrefilterPt <= 0) caloJets();
+
   // ---- trackCaloQA, configuration identical to Fun4All_trackCaloQA_sim.C; v15: one instance per jet set
   auto makeQA = [&](const std::string &name, const std::string &file, int cutMode)
   {
@@ -454,6 +508,7 @@ void Fun4All_trackCaloQA_simPoly(
     qa->setLeadOh3x3Cut(leadOhCut, cutMode);
     se->registerSubsystem(qa);
     if (preFilter) preFilter->addTarget(qa);
+    if (jetFilter) jetFilter->addTarget(qa);
     return qa;
   };
   makeQA("trackCaloQA", outfile, leadOhCut > 0 ? 1 : 0);
