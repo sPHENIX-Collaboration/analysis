@@ -19,6 +19,8 @@
 #include <fun4all/SubsysReco.h>
 
 #include <array>
+#include <climits>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -31,6 +33,7 @@ class TH1;
 class TH1D;
 class TH2D;
 class TH3D;
+class TTree;
 class Jet;
 class TowerInfoContainer;
 
@@ -759,6 +762,81 @@ class trackCaloQA : public SubsysReco
   TH3D *h16_preSel{nullptr};    // jets raw >= 10, |eta| < max, every event after the trigger: x raw pT, y event status
                                 // (0 no crossing-0 MBD vertex, 1 |z_MBD| > cut, 2 no track vertex, 3 vertex-MBD mismatch, 4 |z_vtx| > cut, 5 selected), z si
   TH3D *h16_preMbdZ{nullptr};   // same jets: x z_MBD (-200 = none), y raw pT bin, z si
+
+  // ---- v17 (macros/v17_plan.md): are the no-Si jets bad, can the calorimeter tell, Si partner of the paired TPC seeds.
+  // Jet Si definitions (bit set = the jet HAS one in the cone, R < m_coneR of the calo axis):
+  //   d1 (bit 0): Si seed with its own crossing 0 and pT > 0.5 (the v6-v16 class)
+  //   d2 (bit 1): TPC seed pT > 0.5, |z0 - z_vtx| < 10, paired with a crossing-0 Si candidate (TPC direction, eta seen from the vertex)
+  //   d3 (bit 2): SvtxTrack with crossing 0, >= 1 MVTX cluster, pT > 0.5
+  //   d4 (bit 3): Si seed with its own crossing 0, any pT
+  // c17 = raw pT bin (10-15, 15-20, 20-30, >= 30) * 4 + cls4, cls4 = d1 + 2 * d2 (0 neither, 1 d1 only, 2 d2 only, 3 both)
+  // "vertex TPC seeds" = TPC seeds pT > 0.5 with |z0 - z_vtx| < 10 cm, in the cone by eta seen from the vertex (as v16)
+  void bookV17();
+  struct SiP17  // the crossing-0 Si partner of a TPC seed (first crossing-0 pair)
+  {
+    bool has{false};
+    short int ownX{SHRT_MAX};
+    int nIntt{0};
+    int nMvtx{0};
+    float pt{NAN};
+    float eta{NAN};
+    float phi{NAN};
+  };
+  struct TrueV17  // visible primary for the truth cone content: type 0 charged, 1 photon, 2 neutral hadron
+  {
+    float pt;
+    float eta;
+    float phi;
+    int type;
+  };
+  // A: per in-cone (z = c17 * 2 + region, region 0 cone / 1 perp) vertex TPC seed with a crossing-0 Si partner
+  TH3D *h17_spXing{nullptr};   // x own-crossing class (0 zero, 1 non-zero, 2 unset) * 6 + min(n INTT, 5), y min(n MVTX, 5)
+  TH3D *h17_spPt{nullptr};     // x Si pT / TPC pT, y Si pT
+  TH3D *h17_spDir{nullptr};    // x Si eta - TPC eta, y Si phi - TPC phi
+  TH2D *h17_spFail{nullptr};   // x failed jet-test conditions (bit 0 own crossing != 0, bit 1 Si pT <= 0.5, bit 2 Si direction outside the cone), y z
+  TH2D *h17_spDR{nullptr};     // x dR(Si partner direction, jet axis) (cone: jet; perp: perp axis), y z
+  TH2D *h17_siDef{nullptr};    // selected jets: x raw pT, y definition pattern (bits d1..d4)
+  // B1: charged content from vertex TPC seeds, z = c17
+  TH3D *h17_fch{nullptr};      // x (sum pT cone - sum pT perp) / raw pT, y sum pT perp / raw pT
+  TH3D *h17_leadSeed{nullptr}; // x leading vertex TPC seed pT in the cone, y n vertex TPC seeds cone - perp (offset 10)
+  TH3D *h17_chAxis{nullptr};   // x dR(calo axis, pT-weighted axis of the vertex TPC seeds in the cone), y their sum pT / raw pT
+  TH3D *h17_fchTruth{nullptr}; // sim: x truth charged pT (> 0.5) in the cone / raw pT, y reco f_ch (as h17_fch x)
+  TH3D *h17_tCont{nullptr};    // sim: x truth photon pT fraction, y truth neutral-hadron pT fraction (of visible truth pT > 0.2 in the cone)
+  // B2: balance, z = c17
+  TH3D *h17_xj{nullptr};       // x raw pT_partner / raw pT (back-to-back raw jet > 5 GeV, |dphi| > 2.7, highest pT one; -0.05 none), y partner has d1
+  TH3D *h17_recoil{nullptr};   // x -(sum over vertex TPC seeds outside the cone of pT cos dphi) / raw pT, y n those seeds (0-100)
+  // B3: trigger emulation, z = c17
+  TH3D *h17_trg{nullptr};      // x own patch E_T (scaled), y own patch / event max patch
+  // B4: calo quantities, z = c17
+  TH3D *h17_clN{nullptr};      // EMCal clusters E > 0.5 in the cone (eta from the vertex): x count, y leading-cluster E / raw jet E
+  TH3D *h17_clLead{nullptr};   // leading cluster: x prob, y log10 chi2
+  TH3D *h17_deep{nullptr};     // x E of OHCal towers > 0.3 GeV with < 0.2 GeV EM + IH in front (3x3) / raw E, y IH / OH energy in the 3x3 around the hottest OHCal tower
+  TH3D *h17_tRms{nullptr};     // x E-weighted tower time RMS (towers > 0.3 GeV, >= 2) [samples], y calo
+  TH3D *h17_tLead{nullptr};    // x lead tower time - E-weighted mean time of the other towers > 0.3 GeV, y lead calo
+  TH3D *h17_flag{nullptr};     // x share of the jet's constituent E in towers with a status bit, y bit (0 any, 1 hot, 2 bad chi2, 3 not instr, 4 no calib, 5 ZS, 6 recovered, 7 saturated)
+  TH3D *h17_nTwr{nullptr};     // x constituent towers above threshold, y calo * 3 + threshold (0.1, 0.5, 1 GeV)
+  TH3D *h17_top{nullptr};      // x E1 / raw E, y (E1 + E2) / raw E
+  // B6: spectra (pT axes 0-80 GeV, 0.5 GeV bins)
+  TH2D *h17_truthSpec{nullptr}; // sim: truth jets |eta| < jet eta max: x truth pT, y 0 every event passing the sample cuts, 1 selected events
+  TH3D *h17_recoSpec{nullptr};  // selected jets: x pT, y 0 raw, 1 calibrated (sim: data JES node), z 0 all, 1-4 jets having d1..d4
+  TH3D *h17_matchSpec{nullptr}; // sim, selected jets matched to a truth jet (dR < 0.3): x truth pT, y 0 all, 1-4 having d1..d4, z 0 raw-selected, 1 also cal
+  // B5: one entry per selected jet
+  TTree *m_t17{nullptr};
+  struct Tree17
+  {
+    int run{0}, evt{0}, bunch{-1}, siDef{0}, nJ{0}, lead{0};
+    float w{1}, rate{-1}, zMbd{NAN}, zVtx{NAN}, mbdQS{NAN}, mbdQN{NAN}, vtxNtrk{0};
+    float rawPt{0}, calPt{0}, eta{0}, phi{0}, emF{NAN}, ihF{NAN}, ohF{NAN}, jetT{NAN};
+    int leadCal{-1}, leadIe{-1}, leadIp{-1}, nTwr03[3]{0, 0, 0}, nCl{0};
+    float leadFrac{NAN}, leadT{NAN}, leadChi2{NAN}, lead3x3{NAN}, front{NAN}, top2{NAN}, etaRms{NAN}, phiRms{NAN}, width{NAN};
+    float tRms[3]{NAN, NAN, NAN}, tLead{NAN}, deep{NAN}, ihoh{NAN}, flagShare{0};
+    float clLead{0}, clProb{NAN}, clChi2{NAN}, clSum{0};
+    float trgOwn{-1}, trgOther{-1}, trgMax{-1};
+    int nSt[3]{0, 0, 0}, nStP[3]{0, 0, 0}, nTrk{0};
+    float fch{NAN}, sumPerp{0}, leadSeed{0}, chAxis{NAN}, sumTrk{0}, xj{-1}, recoil{NAN};
+    float spOwnX0{0}, spLowPt{0}, spOut{0};  // vertex status-2 seeds in the cone whose Si partner fails by own crossing / pT / direction
+    float tPt{-1}, tCh{NAN}, tPh{NAN}, tNh{NAN};
+  } m_v17;
 };
 
 #endif

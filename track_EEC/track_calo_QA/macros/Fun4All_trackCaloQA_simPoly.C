@@ -131,6 +131,73 @@ class CaloZeroGuard : public SubsysReco
   long m_nZero{0};
 };
 
+// v15: calo pre-filter for the MB (Detroit) sample. Keeps an event only if some 9 x 9 window of the
+// 24 x 64 calo grid (EMCal summed 4 x 4 into HCal towers, + IHCal + OHCal, positive towers only, E_T at
+// z = 0) has E_T >= etMin. That sum bounds any R = 0.4 raw jet centred in the window from above, so raw
+// jets well above etMin are kept. Registered before the tracking; the rejected events are added to the
+// normalisation of every trackCaloQA instance in End (this End runs before theirs).
+class CaloPatchFilter : public SubsysReco
+{
+ public:
+  explicit CaloPatchFilter(float etMin)
+    : SubsysReco("CaloPatchFilter")
+    , m_etMin(etMin)
+  {
+  }
+  void addTarget(trackCaloQA *qa) { m_qa.push_back(qa); }
+  int process_event(PHCompositeNode *topNode) override
+  {
+    ++m_nSeen;
+    static double g[24][64];
+    for (auto &r : g)
+      for (double &x : r) x = 0;
+    const char *nodes[3] = {"TOWERINFO_CALIB_CEMC", "TOWERINFO_CALIB_HCALIN", "TOWERINFO_CALIB_HCALOUT"};
+    for (int k = 0; k < 3; k++)
+    {
+      auto *tc = findNode::getClass<TowerInfoContainer>(topNode, nodes[k]);
+      if (!tc) continue;
+      const int div = k == 0 ? 4 : 1;
+      for (unsigned int ch = 0; ch < tc->size(); ++ch)
+      {
+        const double e = tc->get_tower_at_channel(ch)->get_energy();
+        if (e <= 0) continue;
+        const unsigned int key = tc->encode_key(ch);
+        const int ie = tc->getTowerEtaBin(key) / div, ip = tc->getTowerPhiBin(key) / div;
+        if (ie < 0 || ie >= 24 || ip < 0 || ip >= 64) continue;
+        g[ie][ip] += e / std::cosh(-1.1 + (ie + 0.5) * 2.2 / 24);
+      }
+    }
+    double best = 0;
+    for (int a0 = 0; a0 < 24; a0++)
+      for (int b0 = 0; b0 < 64; b0++)
+      {
+        double s = 0;
+        for (int a = std::max(0, a0 - 4); a <= std::min(23, a0 + 4); a++)
+          for (int db = -4; db <= 4; db++) s += g[a][(b0 + db + 64) % 64];
+        best = std::max(best, s);
+      }
+    m_hBest[std::min(39, (int) best)]++;
+    if (best >= m_etMin) return Fun4AllReturnCodes::EVENT_OK;
+    ++m_nRej;
+    return Fun4AllReturnCodes::ABORTEVENT;
+  }
+  int End(PHCompositeNode * /*topNode*/) override
+  {
+    std::cout << "CaloPatchFilter: E_T(9x9) >= " << m_etMin << " GeV, rejected " << m_nRej << " of " << m_nSeen << " events. Max-window E_T [1 GeV bins]:";
+    for (long n : m_hBest) std::cout << " " << n;
+    std::cout << std::endl;
+    for (auto *qa : m_qa) qa->addPrefilteredEvents(m_nRej, m_nSeen);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
+
+ private:
+  float m_etMin;
+  long m_nSeen{0};
+  long m_nRej{0};
+  long m_hBest[40]{};
+  std::vector<trackCaloQA *> m_qa;
+};
+
 // ---- the run3pp data poly-seeding chain, MC switches on
 void PolySeeding_MC()
 {
@@ -216,7 +283,10 @@ void Fun4All_trackCaloQA_simPoly(
     const double xsec = 0,
     const std::string &trackDst = "",
     const bool requireJetSiSeed = false,  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
-    const bool towerFracCuts = false)     // true (v8): fractions from constituent towers / raw jet E (as TimingCut), 0.1<oh<0.9, ih<0.5, 0.1<em<0.9
+    const bool towerFracCuts = false,     // true (v8): fractions from constituent towers / raw jet E (as TimingCut), 0.1<oh<0.9, ih<0.5, 0.1<em<0.9
+    const float leadOhCut = -1,           // v15: > 0 -> OHCal single-tower cut E_lead / E_OH(3x3) >= leadOhCut fails; outfile gets the passing jets
+    const std::string &failOutfile = "",  // v15: with leadOhCut > 0, a second trackCaloQA instance with only the failing jets
+    const float prefilterEt = -1)         // v15: > 0 -> CaloPatchFilter before the tracking (MB sample)
 {
   auto *se = Fun4AllServer::instance();
   se->Verbosity(1);
@@ -262,7 +332,7 @@ void Fun4All_trackCaloQA_simPoly(
 
   auto *inCalo = new Fun4AllDstInputManager("CaloIn");
   for (const char *b : {"DST#CEMC#WAVEFORM_CEMC", "DST#HCALIN#WAVEFORM_HCALIN", "DST#HCALOUT#WAVEFORM_HCALOUT",
-                        "DST#CEMC#TOWERS_CEMC", "DST#HCALIN#TOWERS_HCALIN", "DST#HCALOUT#TOWERS_HCALOUT", "DST#CEMC#CLUSTERINFO_CEMC"})
+                        "DST#CEMC#TOWERS_CEMC", "DST#HCALIN#TOWERS_HCALIN", "DST#HCALOUT#TOWERS_HCALOUT"})  // v17: CLUSTERINFO_CEMC read (EMCal clusters in jets)
   {
     inCalo->BranchSelect(b, 0);
   }
@@ -279,6 +349,14 @@ void Fun4All_trackCaloQA_simPoly(
 
   // ---- drop events with all calo towers at 0 before spending time on tracking
   se->registerSubsystem(new CaloZeroGuard());
+
+  // ---- v15: MB pre-filter on the calo towers, before spending time on tracking
+  CaloPatchFilter *preFilter = nullptr;
+  if (prefilterEt > 0)
+  {
+    preFilter = new CaloPatchFilter(prefilterEt);
+    se->registerSubsystem(preFilter);
+  }
 
   // ---- tracking
   MagnetFieldInit();
@@ -323,43 +401,63 @@ void Fun4All_trackCaloQA_simPoly(
   jetCalib04->set_ApplyResidualCalib(true);
   se->registerSubsystem(jetCalib04);
 
-  // ---- trackCaloQA, configuration identical to Fun4All_trackCaloQA_sim.C
-  auto *qa = new trackCaloQA("trackCaloQA");
-  qa->SetOutfileName(outfile);
-  qa->setJetNodeName("AntiKt_Tower_r04_calib");
-  qa->setJetPtMin(15.0);
-  if (towerFracCuts)
+  // v13 cross-check: the data JES payload (newcdbtag JES_Calibration_EMfrac_v2, frozen copy) applied to sim
+  auto *jetCalibData = new JetCalib("JetCalib04Data");
+  jetCalibData->set_InputNode("AntiKt_Tower_r04");
+  jetCalibData->set_OutputNode("AntiKt_Tower_r04_calibData");
+  jetCalibData->set_JetRadius(0.4);
+  jetCalibData->set_ApplyResidualCalib(true);
+  jetCalibData->set_CalibFile("/sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v13/JES_Calibration_EMfrac_v2_data.root");
+  se->registerSubsystem(jetCalibData);
+
+  // ---- trackCaloQA, configuration identical to Fun4All_trackCaloQA_sim.C; v15: one instance per jet set
+  auto makeQA = [&](const std::string &name, const std::string &file, int cutMode)
   {
-    qa->setJetFracFromTowers(true);
-    qa->setJetOhFracRange(0.1, 0.9);
-    qa->setJetIhFracMax(0.5);
-    qa->setJetEmFracRange(0.1, 0.9);
-  }
-  else
-  {
-    qa->setJetOhFracMax(0.8);
-    qa->setJetEmFracRange(0.1, 0.9);
-  }
-  qa->setRequireJetSiSeed(requireJetSiSeed);
-  qa->setVertexCut(10.0);
-  qa->setMbdVertexCut(10.0);
-  qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
-  qa->setVertexMergeDz(0);  // v12: no vertex merging
-  qa->setVertexMbdMatchDz(6.0);
-  qa->setRequireSingleVertex(false);
-  qa->setVertexAssoc(trackCaloQA::kAssocList);  // v12: SvtxVertex track lists
-  qa->setDCACuts(0.5, 0.2);                       // v12: |DCA_xy| < 0.5, |DCA_z| < 0.2 cm
-  qa->setVertexAssocDz(2.0);
-  qa->setDoTruth(true);
-  qa->setTagProbe(15, 15, 0.73);  // v12: sim patches x 0.73 (data / sim patch response, trigTurnOn.C)
-  qa->setClusterNodeName("TRKR_CLUSTER");
-  qa->setTruthJetNodeName("AntiKt_Truth_r04");
-  qa->setRawRecoJetNodeName("AntiKt_Tower_r04");
-  qa->setLeadTruthJetWindow(truthLo, truthHi);
-  qa->setLeadRecoJetMax(recoMax);
-  qa->setCrossSection(xsec);
-  qa->Verbosity(0);
-  se->registerSubsystem(qa);
+    auto *qa = new trackCaloQA(name);
+    qa->SetOutfileName(file);
+    qa->setJetNodeName("AntiKt_Tower_r04_calib");
+    // v13: raw jet pT >= 10 GeV selection as in data; calibrated pT from the data-JES cross-check node; no phi offsets
+    qa->setJetSelectRaw(true);
+    qa->setJetPtMin(10.0);
+    qa->setCalJetNodeName("AntiKt_Tower_r04_calibData");
+    if (towerFracCuts)
+    {
+      qa->setJetFracFromTowers(true);
+      qa->setJetOhFracRange(0.1, 0.9);
+      qa->setJetIhFracMax(0.5);
+      qa->setJetEmFracRange(0.1, 0.9);
+    }
+    else
+    {
+      qa->setJetOhFracMax(0.8);
+      qa->setJetEmFracRange(0.1, 0.9);
+    }
+    qa->setRequireJetSiSeed(requireJetSiSeed);
+    qa->setVertexCut(10.0);
+    qa->setMbdVertexCut(10.0);
+    qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
+    qa->setVertexMergeDz(0);  // v12: no vertex merging
+    qa->setVertexMbdMatchDz(6.0);
+    qa->setRequireSingleVertex(false);
+    qa->setVertexAssoc(trackCaloQA::kAssocList);  // v12: SvtxVertex track lists
+    qa->setDCACuts(0.5, 0.2);                       // v12: |DCA_xy| < 0.5, |DCA_z| < 0.2 cm
+    qa->setVertexAssocDz(2.0);
+    qa->setDoTruth(true);
+    qa->setTagProbe(15, 15, 0.73);  // v12: sim patches x 0.73 (data / sim patch response, trigTurnOn.C)
+    qa->setClusterNodeName("TRKR_CLUSTER");
+    qa->setTruthJetNodeName("AntiKt_Truth_r04");
+    qa->setRawRecoJetNodeName("AntiKt_Tower_r04");
+    qa->setLeadTruthJetWindow(truthLo, truthHi);
+    qa->setLeadRecoJetMax(recoMax);
+    qa->setCrossSection(xsec);
+    qa->Verbosity(0);
+    qa->setLeadOh3x3Cut(leadOhCut, cutMode);
+    se->registerSubsystem(qa);
+    if (preFilter) preFilter->addTarget(qa);
+    return qa;
+  };
+  makeQA("trackCaloQA", outfile, leadOhCut > 0 ? 1 : 0);
+  if (leadOhCut > 0 && !failOutfile.empty()) makeQA("trackCaloQA_fail", failOutfile, 2);
 
   // ---- optional DST with the new tracks and seeds, to rerun trackCaloQA without the tracking
   if (!trackDst.empty())

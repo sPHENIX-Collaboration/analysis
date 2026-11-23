@@ -41,6 +41,13 @@
 #include <calobase/TowerInfo.h>
 #include <calobase/TowerInfoContainer.h>
 #include <calobase/RawTowerGeomContainer.h>
+#include <calobase/RawCluster.h>
+#include <calobase/RawClusterContainer.h>
+#include <calobase/RawClusterUtility.h>
+
+#include <ffaobjects/EventHeader.h>
+
+#include <CLHEP/Vector/ThreeVector.h>
 
 #include <g4detectors/PHG4TpcGeom.h>
 #include <g4detectors/PHG4TpcGeomContainer.h>
@@ -236,6 +243,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookV14();
   bookV15();
   bookV16();
+  bookV17();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -997,6 +1005,105 @@ void trackCaloQA::bookV16()
   h16_preMbdZ = H3("h16_preMbdZ", "raw jets #geq 10 GeV, every triggered event;z_{MBD} [cm] (-249: none);raw p_{T} bin;si", 100, -250, 250, 4, -0.5, 3.5, 2, -0.5, 1.5);
 }
 
+void trackCaloQA::bookV17()
+{
+  const std::string cT = "c17 = raw p_{T} bin (10-15, 15-20, 20-30, #geq 30) * 4 + d1 + 2 d2";
+  const std::string cR = "c17 * 2 + region (0 cone, 1 perp)";
+  h17_spXing = H3("h17_spXing", "vertex TPC seeds with a xing-0 Si partner;own crossing (0 zero, 1 non-zero, 2 unset) * 6 + n INTT;n MVTX;" + cR, 18, -0.5, 17.5, 6, -0.5, 5.5, 32, -0.5, 31.5);
+  h17_spPt = H3("h17_spPt", "vertex TPC seeds with a xing-0 Si partner;Si p_{T} / TPC p_{T};Si p_{T} [GeV];" + cR, 60, 0, 3, 50, 0, 5, 32, -0.5, 31.5);
+  h17_spDir = H3("h17_spDir", "vertex TPC seeds with a xing-0 Si partner;#eta_{Si} - #eta_{TPC};#phi_{Si} - #phi_{TPC};" + cR, 80, -0.2, 0.2, 80, -0.2, 0.2, 32, -0.5, 31.5);
+  h17_spFail = H2("h17_spFail", "vertex TPC seeds with a xing-0 Si partner;failed: bit 0 own crossing #neq 0, bit 1 Si p_{T} #leq 0.5, bit 2 Si direction outside R;" + cR, 8, -0.5, 7.5, 32, -0.5, 31.5);
+  h17_spDR = H2("h17_spDR", "vertex TPC seeds with a xing-0 Si partner;#DeltaR(Si direction, region axis);" + cR, 60, 0, 1.2, 32, -0.5, 31.5);
+  h17_siDef = H2("h17_siDef", "selected jets;raw p_{T} [GeV];pattern d1 + 2 d2 + 4 d3 + 8 d4 (bit = has one)", 30, 10, 40, 16, -0.5, 15.5);
+  h17_fch = H3("h17_fch", "selected jets, vertex TPC seeds;(#Sigma p_{T} cone - perp) / raw p_{T};#Sigma p_{T} perp / raw p_{T};" + cT, 125, -0.5, 2, 40, 0, 1, 16, -0.5, 15.5);
+  h17_leadSeed = H3("h17_leadSeed", "selected jets;leading vertex TPC seed p_{T} in the cone [GeV];n cone - n perp (+10);" + cT, 60, 0, 15, 41, -0.5, 40.5, 16, -0.5, 15.5);
+  h17_chAxis = H3("h17_chAxis", "selected jets with vertex TPC seeds in the cone;#DeltaR(calo axis, charged axis);#Sigma p_{T} cone / raw p_{T};" + cT, 40, 0, 0.4, 50, 0, 2, 16, -0.5, 15.5);
+  h17_fchTruth = H3("h17_fchTruth", "selected jets (sim);truth charged #Sigma p_{T} (> 0.5) in the cone / raw p_{T};reco (#Sigma p_{T} cone - perp) / raw p_{T};" + cT, 50, 0, 2, 125, -0.5, 2, 16, -0.5, 15.5);
+  h17_tCont = H3("h17_tCont", "selected jets (sim), truth visible p_{T} > 0.2 in the cone;photon p_{T} fraction;neutral-hadron p_{T} fraction;" + cT, 20, 0, 1.0001, 20, 0, 1.0001, 16, -0.5, 15.5);
+  h17_xj = H3("h17_xj", "selected jets;raw p_{T}^{partner} / raw p_{T} (-0.05: none);partner has d1;" + cT, 42, -0.1, 2, 2, -0.5, 1.5, 16, -0.5, 15.5);
+  h17_recoil = H3("h17_recoil", "selected jets;-#Sigma p_{T} cos#Delta#phi (vertex TPC seeds outside the cone) / raw p_{T};n those seeds;" + cT, 60, -1, 2, 50, 0, 100, 16, -0.5, 15.5);
+  h17_trg = H3("h17_trg", "selected jets;own patch E_{T} (scaled) [GeV];own / event max patch;" + cT, 80, 0, 40, 22, 0, 1.1, 16, -0.5, 15.5);
+  h17_clN = H3("h17_clN", "selected jets;EMCal clusters E > 0.5 in the cone;leading cluster E / raw E;" + cT, 21, -0.5, 20.5, 50, 0, 1.25, 16, -0.5, 15.5);
+  h17_clLead = H3("h17_clLead", "selected jets with a cluster;leading cluster prob;log_{10} #chi^{2};" + cT, 50, 0, 1, 40, -2, 6, 16, -0.5, 15.5);
+  h17_deep = H3("h17_deep", "selected jets;E(OHCal towers > 0.3 with < 0.2 GeV EM+IH in front) / raw E;IH / OH E in the 3#times3 of the hottest OHCal tower;" + cT, 50, 0, 1.25, 50, 0, 2.5, 16, -0.5, 15.5);
+  h17_tRms = H3("h17_tRms", "selected jets;E-weighted tower time RMS [samples];calo (0 EM, 1 IH, 2 OH);" + cT, 60, 0, 3, 3, -0.5, 2.5, 16, -0.5, 15.5);
+  h17_tLead = H3("h17_tLead", "selected jets;t_{lead} - <t>_{other towers} [samples];lead calo;" + cT, 80, -4, 4, 3, -0.5, 2.5, 16, -0.5, 15.5);
+  h17_flag = H3("h17_flag", "selected jets;E share of towers with the status bit;bit (0 any, 1 hot, 2 bad #chi^{2}, 3 not instr, 4 no calib, 5 ZS, 6 recovered, 7 saturated);" + cT, 41, -0.0125, 1.0125, 8, -0.5, 7.5, 16, -0.5, 15.5);
+  h17_nTwr = H3("h17_nTwr", "selected jets;constituent towers above threshold;calo * 3 + threshold (0.1, 0.5, 1 GeV);" + cT, 61, -0.5, 60.5, 9, -0.5, 8.5, 16, -0.5, 15.5);
+  h17_top = H3("h17_top", "selected jets;E_{1} / raw E;(E_{1} + E_{2}) / raw E;" + cT, 50, 0, 1.25, 50, 0, 1.25, 16, -0.5, 15.5);
+  h17_truthSpec = H2("h17_truthSpec", "truth jets (sim, |#eta| < jet #eta max);truth p_{T} [GeV];0 every event after the sample cuts, 1 selected events", 160, 0, 80, 2, -0.5, 1.5);
+  h17_recoSpec = H3("h17_recoSpec", "selected jets;p_{T} [GeV];0 raw, 1 calibrated;0 all, 1-4 having d1..d4", 160, 0, 80, 2, -0.5, 1.5, 5, -0.5, 4.5);
+  h17_matchSpec = H3("h17_matchSpec", "selected jets matched to a truth jet (sim);truth p_{T} [GeV];0 all, 1-4 having d1..d4;spare (0)", 160, 0, 80, 5, -0.5, 4.5, 1, -0.5, 0.5);
+  // per-jet tree (written to the output file as it fills)
+  outfile->cd();
+  m_t17 = new TTree("jet17", "v17 selected jets (macros/v17_plan.md); w = fill weight (cross section in sim)");
+  auto &v = m_v17;
+  m_t17->Branch("run", &v.run);
+  m_t17->Branch("evt", &v.evt);
+  m_t17->Branch("bunch", &v.bunch);
+  m_t17->Branch("siDef", &v.siDef);
+  m_t17->Branch("nJ", &v.nJ);
+  m_t17->Branch("lead", &v.lead);
+  m_t17->Branch("w", &v.w);
+  m_t17->Branch("rate", &v.rate);
+  m_t17->Branch("zMbd", &v.zMbd);
+  m_t17->Branch("zVtx", &v.zVtx);
+  m_t17->Branch("mbdQS", &v.mbdQS);
+  m_t17->Branch("mbdQN", &v.mbdQN);
+  m_t17->Branch("vtxNtrk", &v.vtxNtrk);
+  m_t17->Branch("rawPt", &v.rawPt);
+  m_t17->Branch("calPt", &v.calPt);
+  m_t17->Branch("eta", &v.eta);
+  m_t17->Branch("phi", &v.phi);
+  m_t17->Branch("emF", &v.emF);
+  m_t17->Branch("ihF", &v.ihF);
+  m_t17->Branch("ohF", &v.ohF);
+  m_t17->Branch("jetT", &v.jetT);
+  m_t17->Branch("leadCal", &v.leadCal);
+  m_t17->Branch("leadIe", &v.leadIe);
+  m_t17->Branch("leadIp", &v.leadIp);
+  m_t17->Branch("nTwr03", v.nTwr03, "nTwr03[3]/I");
+  m_t17->Branch("nCl", &v.nCl);
+  m_t17->Branch("leadFrac", &v.leadFrac);
+  m_t17->Branch("leadT", &v.leadT);
+  m_t17->Branch("leadChi2", &v.leadChi2);
+  m_t17->Branch("lead3x3", &v.lead3x3);
+  m_t17->Branch("front", &v.front);
+  m_t17->Branch("top2", &v.top2);
+  m_t17->Branch("etaRms", &v.etaRms);
+  m_t17->Branch("phiRms", &v.phiRms);
+  m_t17->Branch("width", &v.width);
+  m_t17->Branch("tRms", v.tRms, "tRms[3]/F");
+  m_t17->Branch("tLead", &v.tLead);
+  m_t17->Branch("deep", &v.deep);
+  m_t17->Branch("ihoh", &v.ihoh);
+  m_t17->Branch("flagShare", &v.flagShare);
+  m_t17->Branch("clLead", &v.clLead);
+  m_t17->Branch("clProb", &v.clProb);
+  m_t17->Branch("clChi2", &v.clChi2);
+  m_t17->Branch("clSum", &v.clSum);
+  m_t17->Branch("trgOwn", &v.trgOwn);
+  m_t17->Branch("trgOther", &v.trgOther);
+  m_t17->Branch("trgMax", &v.trgMax);
+  m_t17->Branch("nSt", v.nSt, "nSt[3]/I");
+  m_t17->Branch("nStP", v.nStP, "nStP[3]/I");
+  m_t17->Branch("nTrk", &v.nTrk);
+  m_t17->Branch("fch", &v.fch);
+  m_t17->Branch("sumPerp", &v.sumPerp);
+  m_t17->Branch("leadSeed", &v.leadSeed);
+  m_t17->Branch("chAxis", &v.chAxis);
+  m_t17->Branch("sumTrk", &v.sumTrk);
+  m_t17->Branch("xj", &v.xj);
+  m_t17->Branch("recoil", &v.recoil);
+  m_t17->Branch("spOwnX0", &v.spOwnX0);
+  m_t17->Branch("spLowPt", &v.spLowPt);
+  m_t17->Branch("spOut", &v.spOut);
+  m_t17->Branch("tPt", &v.tPt);
+  m_t17->Branch("tCh", &v.tCh);
+  m_t17->Branch("tPh", &v.tPh);
+  m_t17->Branch("tNh", &v.tNh);
+}
+
 void trackCaloQA::readGl1(PHCompositeNode *topNode)
 {
   m_bunch = -1;
@@ -1346,6 +1453,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // truth: charged primaries and anti-kT R = 0.4 jets from all visible primaries
   std::vector<TruthPart> tCharged;  // |eta| < 1.1, pT > lowest cut
   std::vector<TrueP16> tAll16;      // v16: visible primaries pT > 0.2, |eta| < 2, every collision, with their vertex
+  std::vector<TrueV17> tVis17;      // v17: visible primaries pT > 0.2, |eta| < m_partEtaMax, with their type
   std::vector<JetAxis> tJets;       // selected (pT, |eta|) truth jets, pT ordered
   std::vector<JetAxis> tJetsAll;    // all truth jets pT > 3 GeV, |eta| < 1.1, for matching
   float tVtxX = NAN;
@@ -1378,6 +1486,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       if (ppt > 0.2 && std::abs(peta) < 2) tAll16.push_back({(float) ppt, (float) peta, (float) std::atan2(py, px), p->get_vtx_id()});
       if (std::abs(peta) > m_partEtaMax) continue;
       inputs.emplace_back(px, py, pz, p->get_e());
+      if (ppt > 0.2) tVis17.push_back({(float) ppt, (float) peta, (float) std::atan2(py, px), pdgCharge(p->get_pid()) != 0 ? 0 : (p->get_pid() == 22 ? 1 : 2)});
       const int q = pdgCharge(p->get_pid());
       if (q == 0 || ppt <= kPtCut[0]) continue;
       tCharged.push_back({p->get_track_id(), (float) ppt, (float) peta, (float) std::atan2(py, px), q, p->get_vtx_id()});
@@ -1449,6 +1558,10 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
     }
   }
+
+  // v17: truth jet spectrum in every event passing the sample cuts
+  for (const auto &tj : tJetsAll)
+    if (std::abs(tj.eta) <= m_jetEtaMax) h17_truthSpec->Fill(std::min(tj.pt, 79.99f), 0.0, m_w);
 
   // =====================================================================================
   // reco event selection, same as trackEEC / seedJetQA
@@ -1834,6 +1947,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // ---------------- seeds
   std::vector<int> tpcMatchStat;  // per TPC seed in cands[kTpc] order
   std::vector<float> tpcZ0;       // v16: z0 of the same TPC seeds (crossing 0 assumed)
+  std::vector<SiP17> tpcSiP;      // v17: first crossing-0 Si partner of the same TPC seeds
   // one record per TPC-Si pair, filled into h_pairXingCat once the calo jets are known
   struct PairRec
   {
@@ -1877,6 +1991,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       const short int tpcX = seed->get_crossing();
 
       bool anyXing0 = false;
+      SiP17 sp17;
       bool matchInVtx[2] = {false, false};
       short int matchX = SHRT_MAX;  // matched seed: a crossing-0 pair if any, else the first pair
       // closest-in-z candidate
@@ -1928,6 +2043,20 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
 
           if (pc.xing != 0) continue;
           anyXing0 = true;
+          if (!sp17.has)
+          {
+            sp17.has = true;
+            sp17.ownX = si->get_crossing();
+            for (auto ck = si->begin_cluster_keys(); ck != si->end_cluster_keys(); ++ck)
+            {
+              const auto id = TrkrDefs::getTrkrId(*ck);
+              if (id == TrkrDefs::inttId) sp17.nIntt++;
+              if (id == TrkrDefs::mvtxId) sp17.nMvtx++;
+            }
+            sp17.pt = si->get_pt();
+            sp17.eta = si->get_eta();
+            sp17.phi = si->get_phi();
+          }
           matchX = 0;
           if (zOk) h_candDZ_pt->Fill(cd.pt, zTpc - zSi, m_w);
           for (int v = 0; v < 2; v++) matchInVtx[v] = matchInVtx[v] || inVtxZ(zSi, v);
@@ -1945,6 +2074,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
       tpcMatchStat.push_back(nCand == 0 ? 0 : (anyXing0 ? 2 : 1));
       tpcZ0.push_back(zTpc);
+      tpcSiP.push_back(sp17);
 
       // TPC seed: crossing 0 = its own crossing, or a crossing-0 Si candidate; vertex by its own z
       const bool tpcXing0 = tpcX == 0 || anyXing0;
@@ -2507,6 +2637,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   std::vector<int> jetSi(nJ, -1);
   std::vector<LeadTwr> jLead(nJ);
   std::vector<double> jRawPt(nJ, NAN), jOwn(nJ, -1), jOther(nJ, -1);
+  double evMax17 = -1;  // v17: event max trigger patch E_T (unscaled)
   static double gEv12[3][24][64];  // good-tower grid for the track projections (v12)
   bool gridOk = false;
 
@@ -2782,6 +2913,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
       double evMax = 0;
       for (const auto &p : patches) evMax = std::max(evMax, p.et);
+      evMax17 = evMax;
       h_trg_evtPatch->Fill(cJets.front().pt, evMax, m_w);
       const int nLt = nLevels(kTrk), nLs = nLevels(kSi);
       for (int ij = 0; ij < nJ; ij++)
@@ -3032,6 +3164,480 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
             h16_tTruthSi->Fill(std::min(nT, 20), std::min(nSi, 20), c, m_w);
           }
         }
+      }
+    }
+
+    // ---- v17 (macros/v17_plan.md): Si definitions, Si partner, charged content, balance, trigger, calo quantities, spectra, tree
+    {
+      auto *rawJ17 = findNode::getClass<JetContainer>(topNode, m_rawRecoJetNode);
+      TowerInfoContainer *tc17[3] = {findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_CEMC_RETOWER"),
+                                     findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_HCALIN"),
+                                     findNode::getClass<TowerInfoContainer>(topNode, m_towerPrefix + "_HCALOUT")};
+      const bool tow17 = rawJ17 && tc17[0] && tc17[1] && tc17[2];
+      auto *geo17 = findNode::getClass<RawTowerGeomContainer>(topNode, "TOWERGEOM_HCALIN");
+      static double g17[3][24][64];  // good-tower energies
+      if (tow17)
+      {
+        for (int k = 0; k < 3; k++)
+        {
+          for (int a = 0; a < 24; a++)
+            for (int b = 0; b < 64; b++) g17[k][a][b] = 0;
+          for (unsigned int ch = 0; ch < tc17[k]->size(); ch++)
+          {
+            auto *tw = tc17[k]->get_tower_at_channel(ch);
+            if (!tw || !tw->get_isGood()) continue;
+            const unsigned int key = tc17[k]->encode_key(ch);
+            const int ie = tc17[k]->getTowerEtaBin(key), ip = tc17[k]->getTowerPhiBin(key);
+            if (ie >= 0 && ie < 24 && ip >= 0 && ip < 64) g17[k][ie][ip] = tw->get_energy();
+          }
+        }
+      }
+      auto g3x3 = [&](int k, int ie, int ip)
+      {
+        double s = 0;
+        for (int a = ie - 1; a <= ie + 1; a++)
+        {
+          if (a < 0 || a >= 24) continue;
+          for (int b = ip - 1; b <= ip + 1; b++) s += g17[k][a][(b + 64) % 64];
+        }
+        return s;
+      };
+      auto *clus = findNode::getClass<RawClusterContainer>(topNode, "CLUSTERINFO_CEMC");
+      auto *evtHdr = findNode::getClass<EventHeader>(topNode, "EventHeader");
+      const CLHEP::Hep3Vector vtx17(0, 0, zv);
+      struct Cl17
+      {
+        float e, eta, phi, prob, chi2;
+      };
+      std::vector<Cl17> cl17;
+      if (clus)
+      {
+        for (const auto &[ck, cl] : clus->getClustersMap())
+        {
+          if (!cl || !(cl->get_energy() > 0.5)) continue;
+          cl17.push_back({(float) cl->get_energy(), (float) RawClusterUtility::GetPseudorapidity(*cl, vtx17), (float) cl->get_phi(), cl->get_prob(), cl->get_chi2()});
+        }
+      }
+      // selected events: truth jet spectrum
+      for (const auto &tj : tJetsAll)
+        if (std::abs(tj.eta) <= m_jetEtaMax) h17_truthSpec->Fill(std::min(tj.pt, 79.99f), 1.0, m_w);
+      const auto &tpc = cands[kTpc];
+      const auto &sis = cands[kSi];
+      const double rate = m_rateBit >= 0 && m_rateBit < 64 ? m_rate[m_rateBit] : -1;
+      for (int ij = 0; ij < nJ; ij++)
+      {
+        const JetAxis &j = cJets[ij];
+        Jet *raw = (rawJ17 && j.rawId >= 0 && j.rawId < (int) rawJ17->size()) ? rawJ17->get_jet(j.rawId) : nullptr;
+        const double rawPt = m_selectRaw ? j.pt : (raw ? raw->get_pt() : j.pt);
+        const int pb = rawPt < 15 ? 0 : (rawPt < 20 ? 1 : (rawPt < 30 ? 2 : 3));
+        const double fe = std::isfinite(j.emFrac) ? j.emFrac : 0.5, fo = std::isfinite(j.ohFrac) ? j.ohFrac : 0.5;
+        const double fi = std::isfinite(j.ihFrac) ? j.ihFrac : std::max(0.0, 1 - fe - fo);
+        const double fs = fe + fi + fo > 0 ? fe + fi + fo : 1;
+        const double Rj = (fe * 1.0 + fi * 1.27 + fo * 2.25) / fs;
+        auto etaDet = [&](double z0cm, double eta) { return std::asinh((z0cm / 100.0 + Rj * std::sinh(eta) - zv / 100.0) / Rj); };
+        auto inR = [&](double e, double p, double ax) { return std::hypot(e - j.eta, dphi(p, ax)) < m_coneR; };
+        // d1, d3, d4
+        const int d1 = jS[ij];
+        int d3 = 0, d4 = 0;
+        for (const auto &c : sis)
+          if (c.level >= kLvlXing0 && inR(c.eta, c.phi, j.phi)) d4 = 1;
+        int nTrk = 0;
+        double sumTrk = 0;
+        for (int k = 0; k < (int) cands[kTrk].size(); k++)
+        {
+          const auto &c = cands[kTrk][k];
+          if (c.pt <= 0.5 || !inR(c.eta, c.phi, j.phi)) continue;
+          if (c.level >= kLvlXing0 && trkX[k].nMvtx >= 1) d3 = 1;
+          if (c.level >= kLvlQuality)
+          {
+            nTrk++;
+            sumTrk += c.pt;
+          }
+        }
+        // vertex TPC seeds in the cone (r = 0) and the perp cone (r = 1)
+        struct VS
+        {
+          int k, r;
+          double ed;
+        };
+        std::vector<VS> vs;
+        int nSt[2][3] = {{0}}, d2 = 0;
+        double sumR[2] = {0, 0}, lead = 0, ax = 0, ay = 0, aeta = 0, sumOut = 0;
+        int nOut = 0;
+        for (int k = 0; k < (int) tpc.size() && k < (int) tpcZ0.size(); k++)
+        {
+          const Cand &cd = tpc[k];
+          if (cd.pt <= 0.5 || !std::isfinite(tpcZ0[k]) || std::abs(tpcZ0[k] - zv) >= 10) continue;
+          const double ed = etaDet(tpcZ0[k], cd.eta);
+          const int st = tpcMatchStat[k];
+          bool inAny = false;
+          for (int r = 0; r < 2; r++)
+          {
+            if (!inR(ed, cd.phi, j.phi + r * M_PI / 2)) continue;
+            inAny = inAny || r == 0;
+            vs.push_back({k, r, ed});
+            nSt[r][st]++;
+            sumR[r] += cd.pt;
+            if (r == 0)
+            {
+              if (st == 2) d2 = 1;
+              lead = std::max<double>(lead, cd.pt);
+              ax += cd.pt * std::cos(cd.phi);
+              ay += cd.pt * std::sin(cd.phi);
+              aeta += cd.pt * ed;
+            }
+          }
+          if (!inAny)
+          {
+            sumOut += cd.pt * std::cos(dphi(cd.phi, j.phi));
+            nOut++;
+          }
+        }
+        const int cls4 = d1 + 2 * d2, c17 = pb * 4 + cls4;
+        const int pat = d1 | (d2 << 1) | (d3 << 2) | (d4 << 3);
+        h17_siDef->Fill(std::min(rawPt, 39.99), pat, m_w);
+        // A: Si partner of the vertex TPC seeds paired at crossing 0
+        double spOwn = 0, spLow = 0, spOut = 0;
+        for (const auto &v : vs)
+        {
+          const int st = tpcMatchStat[v.k];
+          if (st != 2 || v.k >= (int) tpcSiP.size() || !tpcSiP[v.k].has) continue;
+          const SiP17 &sp = tpcSiP[v.k];
+          const Cand &cd = tpc[v.k];
+          const int z = c17 * 2 + v.r;
+          const int xc = sp.ownX == 0 ? 0 : (sp.ownX == SHRT_MAX ? 2 : 1);
+          h17_spXing->Fill(xc * 6 + std::min(sp.nIntt, 5), std::min(sp.nMvtx, 5), z, m_w);
+          if (std::isfinite(sp.pt)) h17_spPt->Fill(std::min<double>(sp.pt / cd.pt, 2.999), std::min<double>(sp.pt, 4.999), z, m_w);
+          const bool dirOk = std::isfinite(sp.eta) && std::isfinite(sp.phi);
+          if (dirOk) h17_spDir->Fill(std::clamp<double>(sp.eta - cd.eta, -0.1999, 0.1999), std::clamp<double>(dphi(sp.phi, cd.phi), -0.1999, 0.1999), z, m_w);
+          const double axPhi = j.phi + v.r * M_PI / 2;
+          const double dRs = dirOk ? std::hypot(sp.eta - j.eta, dphi(sp.phi, axPhi)) : 1.199;
+          h17_spDR->Fill(std::min(dRs, 1.199), z, m_w);
+          const int fail = (sp.ownX != 0 ? 1 : 0) | (!(sp.pt > 0.5) ? 2 : 0) | (!(dRs < m_coneR) ? 4 : 0);
+          h17_spFail->Fill(fail, z, m_w);
+          if (v.r == 0)
+          {
+            if (fail & 1) spOwn++;
+            if (fail & 2) spLow++;
+            if (fail & 4) spOut++;
+          }
+        }
+        // B1: charged content
+        const double fch = (sumR[0] - sumR[1]) / rawPt;
+        h17_fch->Fill(std::clamp(fch, -0.499, 1.999), std::min(sumR[1] / rawPt, 0.999), c17, m_w);
+        const int nCo17 = nSt[0][0] + nSt[0][1] + nSt[0][2], nPe17 = nSt[1][0] + nSt[1][1] + nSt[1][2];
+        h17_leadSeed->Fill(std::min(lead, 14.99), std::clamp(nCo17 - nPe17 + 10, 0, 40), c17, m_w);
+        double chAx = NAN;
+        if (sumR[0] > 0)
+        {
+          const double ceta = aeta / sumR[0], cphi = std::atan2(ay, ax);
+          chAx = std::hypot(ceta - j.eta, dphi(cphi, j.phi));
+          h17_chAxis->Fill(std::min(chAx, 0.399), std::min(sumR[0] / rawPt, 1.999), c17, m_w);
+        }
+        // sim truth content of the cone, matched truth jet
+        double tPt = -1, tCh = NAN, tPh = NAN, tNh = NAN;
+        if (truthinfo)
+        {
+          double sAll = 0, sT[3] = {0, 0, 0}, sCh05 = 0;
+          for (const auto &tp : tVis17)
+          {
+            if (!inR(tp.eta, tp.phi, j.phi)) continue;
+            sAll += tp.pt;
+            sT[tp.type] += tp.pt;
+            if (tp.type == 0 && tp.pt > 0.5) sCh05 += tp.pt;
+          }
+          if (sAll > 0)
+          {
+            tCh = sT[0] / sAll;
+            tPh = sT[1] / sAll;
+            tNh = sT[2] / sAll;
+            h17_tCont->Fill(tPh, tNh, c17, m_w);
+          }
+          h17_fchTruth->Fill(std::min(sCh05 / rawPt, 1.999), std::clamp(fch, -0.499, 1.999), c17, m_w);
+          double best = 0.3;
+          for (const auto &tj : tJetsAll)
+          {
+            const double d = std::hypot(tj.eta - j.eta, dphi(tj.phi, j.phi));
+            if (d < best)
+            {
+              best = d;
+              tPt = tj.pt;
+            }
+          }
+        }
+        // B2: dijet partner among raw jets, charged recoil
+        double xj = -0.05;
+        int partSi = 0;
+        if (rawJ17)
+        {
+          double bestPt = 0;
+          const Jet *part = nullptr;
+          for (auto *o : *rawJ17)
+          {
+            if (!o || o == raw || o->get_pt() < 5 || std::abs(o->get_eta()) > 1.1) continue;
+            if (std::abs(dphi(o->get_phi(), j.phi)) < 2.7) continue;
+            if (o->get_pt() > bestPt)
+            {
+              bestPt = o->get_pt();
+              part = o;
+            }
+          }
+          if (part)
+          {
+            xj = bestPt / rawPt;
+            for (const auto &c : sis)
+              if (c.level >= kLvlXing0 && c.pt > 0.5 && std::hypot(c.eta - part->get_eta(), dphi(c.phi, part->get_phi())) < m_coneR) partSi = 1;
+          }
+        }
+        h17_xj->Fill(std::min(xj, 1.999), partSi, c17, m_w);
+        const double recoil = -sumOut / rawPt;
+        h17_recoil->Fill(std::clamp(recoil, -0.999, 1.999), std::min(nOut, 99), c17, m_w);
+        // B3: trigger patches
+        const double trgMax = evMax17 >= 0 ? evMax17 * m_patchScale : -1;
+        if (jOwn[ij] >= 0 && trgMax > 0) h17_trg->Fill(std::min(jOwn[ij], 39.99), std::min(jOwn[ij] / trgMax, 1.099), c17, m_w);
+        // B4: calo quantities from the raw jet's constituent towers
+        Tree17 &T = m_v17;
+        T = Tree17();
+        int cl = 0;
+        double clLead = 0, clProb = NAN, clChi2 = NAN, clSum = 0;
+        for (const auto &c : cl17)
+        {
+          if (!inR(c.eta, c.phi, j.phi)) continue;
+          cl++;
+          clSum += c.e;
+          if (c.e > clLead)
+          {
+            clLead = c.e;
+            clProb = c.prob;
+            clChi2 = c.chi2;
+          }
+        }
+        if (tow17 && raw)
+        {
+          const double eRaw = raw->get_e();
+          double eSum = 0, e1 = 0, e2 = 0, deep = 0, flagE[8] = {0}, wdr = 0;
+          int cal1 = -1, ie1 = -1, ip1 = -1, nT[3][3] = {{0}};
+          float t1 = NAN, c21 = NAN;
+          double tw[3] = {0, 0, 0}, tw1[3] = {0, 0, 0}, tw2[3] = {0, 0, 0};
+          int tn[3] = {0, 0, 0};
+          double hotOH = 0;
+          int hie = -1, hip = -1;
+          struct TT
+          {
+            int k, ie, ip;
+            double e;
+            float t;
+          };
+          std::vector<TT> tt;
+          for (const auto &comp : raw->get_comp_vec())
+          {
+            int k = -1;
+            if (comp.first == Jet::CEMC_TOWERINFO_RETOWER) k = 0;
+            else if (comp.first == Jet::HCALIN_TOWERINFO) k = 1;
+            else if (comp.first == Jet::HCALOUT_TOWERINFO || comp.first == Jet::HCALOUT_TOWER) k = 2;
+            if (k < 0) continue;
+            auto *tow = tc17[k]->get_tower_at_channel(comp.second);
+            if (!tow) continue;
+            const double e = tow->get_energy();
+            const unsigned int key = tc17[k]->encode_key(comp.second);
+            const int ie = tc17[k]->getTowerEtaBin(key), ip = tc17[k]->getTowerPhiBin(key);
+            const float t = tow->get_time();
+            eSum += e;
+            const double thr[3] = {0.1, 0.5, 1.0};
+            for (int h = 0; h < 3; h++)
+              if (e > thr[h]) nT[k][h]++;
+            const bool fl[7] = {tow->get_isHot(), tow->get_isBadChi2(), tow->get_isNotInstr(), tow->get_isNoCalib(), tow->get_isZS(), tow->get_isRecovered(), tow->get_isSaturated()};
+            bool any = false;
+            for (int b = 0; b < 7; b++)
+              if (fl[b])
+              {
+                flagE[b + 1] += std::max(0.0, e);
+                any = true;
+              }
+            if (any) flagE[0] += std::max(0.0, e);
+            if (e > e1)
+            {
+              e2 = e1;
+              e1 = e;
+              cal1 = k;
+              ie1 = ie;
+              ip1 = ip;
+              t1 = t;
+              c21 = tow->get_chi2();
+            }
+            else if (e > e2)
+              e2 = e;
+            if (e > 0.3 && std::isfinite(t))
+            {
+              tw[k] += e;
+              tw1[k] += e * t;
+              tw2[k] += e * t * t;
+              tn[k]++;
+            }
+            if (ie >= 0 && ie < 24 && ip >= 0 && ip < 64)
+            {
+              tt.push_back({k, ie, ip, e, t});
+              if (geo17) wdr += e * std::hypot(geo17->get_etacenter(ie) - j.eta, dphi(geo17->get_phicenter(ip), j.phi));
+              if (k == 2 && e > 0.3 && g3x3(0, ie, ip) + g3x3(1, ie, ip) < 0.2) deep += e;
+              if (k == 2 && e > hotOH)
+              {
+                hotOH = e;
+                hie = ie;
+                hip = ip;
+              }
+            }
+          }
+          if (eRaw > 0)
+          {
+            for (int k = 0; k < 3; k++)
+              for (int h = 0; h < 3; h++) h17_nTwr->Fill(std::min(nT[k][h], 60), k * 3 + h, c17, m_w);
+            h17_top->Fill(std::min(e1 / eRaw, 1.249), std::min((e1 + e2) / eRaw, 1.249), c17, m_w);
+            for (int b = 0; b < 8; b++) h17_flag->Fill(std::min(flagE[b] / std::max(eSum, 1e-9), 1.0), b, c17, m_w);
+            double ihoh = NAN;
+            if (hie >= 0)
+            {
+              const double oh = g3x3(2, hie, hip);
+              if (oh > 0) ihoh = g3x3(1, hie, hip) / oh;
+            }
+            h17_deep->Fill(std::min(deep / eRaw, 1.249), std::isfinite(ihoh) ? std::min(ihoh, 2.499) : 0.0, c17, m_w);
+            T.deep = deep / eRaw;
+            T.ihoh = ihoh;
+            T.top2 = (e1 + e2) / eRaw;
+            T.leadFrac = e1 / eRaw;
+            T.flagShare = flagE[0] / std::max(eSum, 1e-9);
+            if (eSum > 0 && geo17) T.width = wdr / eSum;
+          }
+          for (int k = 0; k < 3; k++)
+          {
+            T.nTwr03[k] = 0;
+            if (tn[k] >= 2 && tw[k] > 0)
+            {
+              const double m = tw1[k] / tw[k];
+              T.tRms[k] = std::sqrt(std::max(0.0, tw2[k] / tw[k] - m * m));
+              h17_tRms->Fill(std::min<double>(T.tRms[k], 2.999), k, c17, m_w);
+            }
+          }
+          for (const auto &x : tt)
+            if (x.e > 0.3) T.nTwr03[x.k]++;
+          // lead tower time vs the other towers of the same calo
+          if (cal1 >= 0 && std::isfinite(t1))
+          {
+            double so = 0, sto = 0;
+            for (const auto &x : tt)
+              if (x.k == cal1 && x.e > 0.3 && std::isfinite(x.t) && !(x.ie == ie1 && x.ip == ip1))
+              {
+                so += x.e;
+                sto += x.e * x.t;
+              }
+            if (so > 0)
+            {
+              T.tLead = t1 - sto / so;
+              h17_tLead->Fill(std::clamp<double>(T.tLead, -3.999, 3.999), cal1, c17, m_w);
+            }
+          }
+          // shape around the lead tower and width
+          if (ie1 >= 0 && ip1 >= 0)
+          {
+            double sw = 0, se = 0, se2 = 0, sp = 0, sp2 = 0;
+            for (const auto &x : tt)
+            {
+              if (x.e <= 0) continue;
+              int d = x.ip - ip1;
+              if (d > 32) d -= 64;
+              if (d < -32) d += 64;
+              sw += x.e;
+              se += x.e * x.ie;
+              se2 += x.e * x.ie * x.ie;
+              sp += x.e * d;
+              sp2 += x.e * d * d;
+            }
+            if (sw > 0)
+            {
+              T.etaRms = std::sqrt(std::max(0.0, se2 / sw - (se / sw) * (se / sw)));
+              T.phiRms = std::sqrt(std::max(0.0, sp2 / sw - (sp / sw) * (sp / sw)));
+            }
+          }
+          if (cal1 == 2 && m_v15Ok)
+          {
+            const LeadOH L = leadOH(raw);
+            T.lead3x3 = L.frac;
+            if (e1 > 0 && ie1 >= 0) T.front = (g3x3(0, ie1, ip1) + g3x3(1, ie1, ip1)) / e1;
+          }
+          T.leadCal = cal1;
+          T.leadIe = ie1;
+          T.leadIp = ip1;
+          T.leadT = t1;
+          T.leadChi2 = c21;
+        }
+        h17_clN->Fill(std::min(cl, 20), raw && raw->get_e() > 0 ? std::min(clLead / raw->get_e(), 1.249) : 0.0, c17, m_w);
+        if (cl > 0) h17_clLead->Fill(std::clamp<double>(clProb, 0, 0.9999), clChi2 > 0 ? std::clamp(std::log10(clChi2), -1.999, 5.999) : -1.999, c17, m_w);
+        // B6: spectra
+        const int has[4] = {d1, d2, d3, d4};
+        for (int y = 0; y < 2; y++)
+        {
+          const double pt = y == 0 ? rawPt : j.ptCal;
+          if (!std::isfinite(pt)) continue;
+          h17_recoSpec->Fill(std::min(pt, 79.99), y, 0.0, m_w);
+          for (int d = 0; d < 4; d++)
+            if (has[d]) h17_recoSpec->Fill(std::min(pt, 79.99), y, d + 1, m_w);
+        }
+        if (tPt > 0)
+        {
+          h17_matchSpec->Fill(std::min(tPt, 79.99), 0.0, 0.0, m_w);
+          for (int d = 0; d < 4; d++)
+            if (has[d]) h17_matchSpec->Fill(std::min(tPt, 79.99), d + 1, 0.0, m_w);
+        }
+        // B5: tree
+        T.run = run;
+        T.evt = evtHdr ? evtHdr->get_EvtSequence() : -1;
+        T.bunch = m_bunch;
+        T.siDef = pat;
+        T.nJ = nJ;
+        T.lead = ij == 0 ? 1 : 0;
+        T.w = m_w;
+        T.rate = rate;
+        T.zMbd = mbdvtx->get_z();
+        T.zVtx = zv;
+        T.mbdQS = mbdOut ? mbdOut->get_q(0) : NAN;
+        T.mbdQN = mbdOut ? mbdOut->get_q(1) : NAN;
+        T.vtxNtrk = pvtx->size_tracks();
+        T.rawPt = rawPt;
+        T.calPt = j.ptCal;
+        T.eta = j.eta;
+        T.phi = j.phi;
+        T.emF = j.emFrac;
+        T.ihF = j.ihFrac;
+        T.ohF = j.ohFrac;
+        T.jetT = j.t;
+        T.nCl = cl;
+        T.clLead = raw && raw->get_e() > 0 ? clLead / raw->get_e() : 0;
+        T.clProb = clProb;
+        T.clChi2 = clChi2;
+        T.clSum = raw && raw->get_e() > 0 ? clSum / raw->get_e() : 0;
+        T.trgOwn = jOwn[ij];
+        T.trgOther = jOther[ij];
+        T.trgMax = trgMax;
+        for (int s3 = 0; s3 < 3; s3++)
+        {
+          T.nSt[s3] = nSt[0][s3];
+          T.nStP[s3] = nSt[1][s3];
+        }
+        T.nTrk = nTrk;
+        T.fch = fch;
+        T.sumPerp = sumR[1];
+        T.leadSeed = lead;
+        T.chAxis = chAx;
+        T.sumTrk = sumTrk;
+        T.xj = xj;
+        T.recoil = recoil;
+        T.spOwnX0 = spOwn;
+        T.spLowPt = spLow;
+        T.spOut = spOut;
+        T.tPt = tPt;
+        T.tCh = tCh;
+        T.tPh = tPh;
+        T.tNh = tNh;
+        if (m_t17) m_t17->Fill();
       }
     }
 
@@ -3619,6 +4225,7 @@ int trackCaloQA::End(PHCompositeNode * /*topNode*/)
 {
   outfile->cd();
   for (TH1 *h : m_hists) h->Write();
+  if (m_t17) m_t17->Write();
   // job provenance: CDB payloads used (incl. local ones from ReadCalibrationsFromFile) and input files
   outfile->cd();
   if (TTree *prov = MetaDataTree::Make())
