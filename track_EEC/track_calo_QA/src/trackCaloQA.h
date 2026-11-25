@@ -34,6 +34,7 @@ class TH1D;
 class TH2D;
 class TH3D;
 class TTree;
+class PHG4TruthInfoContainer;
 class Jet;
 class TowerInfoContainer;
 
@@ -811,6 +812,7 @@ class trackCaloQA : public SubsysReco
     float eta{0}, phi{0}, rawPt{0}, Rj{1.5};
     int pb{0};
     bool good{false};
+    int cls{0};  // v20: d1 + 2 d2
   };
   void bookV19();
   void fillV19(const std::vector<Probe19> &pr, const std::vector<Jet19> &jets, float zv, const std::map<unsigned int, int> &siUse,
@@ -832,6 +834,53 @@ class trackCaloQA : public SubsysReco
   TH3D *h19_truthRL{nullptr};       // sim truth charged pairs pT > 0.5 in truth jets: x R_L, y status (0 all, 1 one-to-one matched at all cuts, 2 kinematic) * 2 + weighted, z side * 5 + bin
   TH1D *h19_nJet{nullptr};          // good jets per jb (strip normalisation); bins 4-8: truth jets per truth bin
   long m_v19Probe{0}, m_v19Pair{0};  // counters printed at End
+
+  // v20 (macros/v20_plan.md): what are the extra close all-cut track pairs in data (split TPC seeds, wrong Si seed,
+  // conversions, out-of-time Si seeds, or real pairs that sim loses)
+  // cleanup variants: 0 C0 nominal all cuts, 1 C1 one track per Si seed (lowest chi2/ndf), 2 C1b same keeping the
+  //   smallest TPC-Si mismatch, 3 C2 = C1 + no shared TPC clusters (keep more TPC clusters), 4 C3 = C1 + conversion veto
+  //   (unlike-sign, m_ee < 0.05 GeV, 3D opening angle < 0.05), 5 sim truth (charged primaries pT > 0.5 around the
+  //   matched truth jet, reco-jet raw pT in the weight)
+  static constexpr int kNVar20 = 6;
+  struct Trk20
+  {
+    float pt{0}, eta{0}, phi{0}, px{0}, py{0}, pz{0}, z0{0};
+    int q{0}, level{-1};
+    float quality{999};
+    int ndf{0}, nMv{0}, nIn{0}, nTp{0};
+    int layLo{-1}, layHi{-1}, side{-1}, sector{-1};
+    float dedx{NAN}, dcaXY{NAN}, dcaZ{NAN};
+    short int xTrk{SHRT_MAX}, xSi{SHRT_MAX}, xTpc{SHRT_MAX};
+    unsigned int tpcId{UINT_MAX}, siId{UINT_MAX};
+    float ptT{NAN}, etaT{NAN}, phiT{NAN}, ptS{NAN}, etaS{NAN}, phiS{NAN};
+    int qT{0}, qS{0};
+    std::vector<uint64_t> kTpc, kSi;  // sorted cluster keys of the TPC and Si seeds
+    int siUsers{0};                   // tracks with this Si seed (all tracks of the event)
+    int siRank{0};                    // 0 Si seed not shared, 1 shared and lowest chi2/ndf, 2 shared and not the lowest
+    int nCand{-1}, stage{-1};         // its TPC seed as a v19 probe: distinct Si candidates, stage (-1 not a probe)
+    int tKin{-1}, nKin{0}, tOO{-1};   // sim: tCharged index of the closest kinematic match, matches in the box, one-to-one
+  };
+  void bookV20();
+  void fillV20(const std::vector<Trk20> &tr, const std::vector<Probe19> &pr, const std::vector<Jet19> &jets, float zv, int run, int evt,
+               PHG4TruthInfoContainer *truthinfo, const std::vector<TruthPart> &tc, const std::vector<JetAxis> &tj);
+  TH3D *h20_eecRL{nullptr};    // jet cones: x R_L, y variant * 2 + EEC-weighted, z jb
+  TH3D *h20_pairCat{nullptr};  // C0 pairs in jet cones: x R_L, y category (0 same TPC seed, 1 same Si seed, 2 shared Si clusters, 3 >= 3 shared TPC clusters, 4 disjoint), z (jb * 2 + like) * 2 + weighted
+  TH3D *h20_siMatch{nullptr};  // tracks pT > 0.5 crossing 0 with both seeds: x q (phi_TPC - phi_Si), y eta_TPC - eta_Si, z ((region * 3 + siRank) * 2 + all cuts) * 3 + ptc
+  TH3D *h20_siMatchQ{nullptr}; // same: x (q/pT_Si - q/pT_TPC) / |q/pT_TPC|, y ptc, z (region * 3 + siRank) * 2 + all cuts
+  TH3D *h20_siSeed{nullptr};   // Si seeds: x n_MVTX, y n_INTT, z own crossing (0, non-zero, unset)
+  TH3D *h20_siSeedPtZ{nullptr};  // Si seeds: x pT, y z0, z own crossing
+  TH1D *h20_nJet{nullptr};     // good jets per jb with the v20 cone loop (normalisation)
+  TTree *m_t20{nullptr};
+  struct T20
+  {
+    int run{0}, evt{0}, type{0}, jb{0}, jcls{0}, cat{0}, nShSi{0}, nShTpc{0}, layOv{0}, like{0}, keep{0}, sameT{0};
+    float w{0}, jetPt{0}, jetEta{0}, jetPhi{0}, RL{0}, dphi{0}, deta{0}, dz0{0}, mee{0}, ang{0}, eecW{0};
+    float pt[2], eta[2], phi[2], z0[2], ptT[2], etaT[2], phiT[2], ptS[2], etaS[2], phiS[2], chi2[2], dedx[2], dcaXY[2], dcaZ[2];
+    float tPt[2], tDist[2];
+    int q[2], ndf[2], nMv[2], nIn[2], nTp[2], layLo[2], layHi[2], side[2], sector[2], xTrk[2], xSi[2], xTpc[2];
+    int siUsers[2], siRank[2], nCand[2], stage[2], level[2], hasTrk[2], tId[2], nKin[2], tOO[2], tPid[2], tPrim[2], tParPid[2];
+  } m_v20;
+  long m_v20Pair{0}, m_v20Tree{0};
   struct SiP17  // the crossing-0 Si partner of a TPC seed (first crossing-0 pair)
   {
     bool has{false};
