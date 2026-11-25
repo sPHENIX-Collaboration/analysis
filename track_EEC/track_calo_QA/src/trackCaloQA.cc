@@ -80,6 +80,8 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <iostream>
@@ -252,6 +254,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookV18();
   bookV19();
   bookV20();
+  bookV21();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -4133,6 +4136,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           t.stage = probes19[f->second].stage;
         }
         auto *eh20 = findNode::getClass<EventHeader>(topNode, "EventHeader");
+        fillV21(tr20, jets19, recoConsts::instance()->get_IntFlag("RUNNUMBER"), truthinfo != nullptr, tCharged, tJetsAll, zv);
         fillV20(tr20, probes19, jets19, zv, recoConsts::instance()->get_IntFlag("RUNNUMBER"), eh20 ? eh20->get_EvtSequence() : -1,
                 truthinfo, tCharged, tJetsAll);
       }
@@ -4727,6 +4731,9 @@ int trackCaloQA::End(PHCompositeNode * /*topNode*/)
   std::cout << "trackCaloQA v18: tracks whose per-cut bits disagree with the cumulative level: " << m_v18Mismatch << std::endl;
   std::cout << "trackCaloQA v19: probe seeds " << m_v19Probe << ", jet-strip probe pairs " << m_v19Pair << std::endl;
   std::cout << "trackCaloQA v20: C0 cone pairs " << m_v20Pair << ", t20 entries " << m_v20Tree << std::endl;
+  std::cout << "trackCaloQA v21: C0 tracks removed by T1-T5:";
+  for (int v = 1; v < kNVar21; v++) std::cout << " " << m_v21Rm[v];
+  std::cout << std::endl;
   // job provenance: CDB payloads used (incl. local ones from ReadCalibrationsFromFile) and input files
   outfile->cd();
   if (TTree *prov = MetaDataTree::Make())
@@ -4969,7 +4976,7 @@ void trackCaloQA::bookV20()
     m_t20->Branch(n, p);
   for (auto [n, p] : std::vector<std::pair<const char *, float *>>{{"pt", v.pt}, {"eta", v.eta}, {"phi", v.phi}, {"z0", v.z0}, {"ptT", v.ptT}, {"etaT", v.etaT}, {"phiT", v.phiT}, {"ptS", v.ptS}, {"etaS", v.etaS}, {"phiS", v.phiS}, {"chi2", v.chi2}, {"dedx", v.dedx}, {"dcaXY", v.dcaXY}, {"dcaZ", v.dcaZ}, {"tPt", v.tPt}, {"tDist", v.tDist}})
     m_t20->Branch(n, p, Form("%s[2]/F", n));
-  for (auto [n, p] : std::vector<std::pair<const char *, int *>>{{"q", v.q}, {"ndf", v.ndf}, {"nMv", v.nMv}, {"nIn", v.nIn}, {"nTp", v.nTp}, {"layLo", v.layLo}, {"layHi", v.layHi}, {"side", v.side}, {"sector", v.sector}, {"xTrk", v.xTrk}, {"xSi", v.xSi}, {"xTpc", v.xTpc}, {"siUsers", v.siUsers}, {"siRank", v.siRank}, {"nCand", v.nCand}, {"stage", v.stage}, {"level", v.level}, {"hasTrk", v.hasTrk}, {"tId", v.tId}, {"nKin", v.nKin}, {"tOO", v.tOO}, {"tPid", v.tPid}, {"tPrim", v.tPrim}, {"tParPid", v.tParPid}})
+  for (auto [n, p] : std::vector<std::pair<const char *, int *>>{{"q", v.q}, {"ndf", v.ndf}, {"nMv", v.nMv}, {"nIn", v.nIn}, {"nTp", v.nTp}, {"layLo", v.layLo}, {"layHi", v.layHi}, {"side", v.side}, {"sector", v.sector}, {"xTrk", v.xTrk}, {"xSi", v.xSi}, {"xTpc", v.xTpc}, {"siUsers", v.siUsers}, {"siRank", v.siRank}, {"nCand", v.nCand}, {"stage", v.stage}, {"level", v.level}, {"hasTrk", v.hasTrk}, {"tId", v.tId}, {"nKin", v.nKin}, {"tOO", v.tOO}, {"tPid", v.tPid}, {"tPrim", v.tPrim}, {"tParPid", v.tParPid}, {"keep21", v.keep21}, {"grp21", v.grp21}})
     m_t20->Branch(n, p, Form("%s[2]/I", n));
 }
 
@@ -5146,6 +5153,8 @@ void trackCaloQA::fillV20(const std::vector<Trk20> &tr, const std::vector<Probe1
     V.siUsers[m] = t ? t->siUsers : -1;
     V.siRank[m] = t ? t->siRank : -1;
     V.level[m] = t ? t->level : -1;
+    V.keep21[m] = t ? t->keep21 : 0;
+    V.grp21[m] = t ? t->grp21 : -1;
     V.tId[m] = -1;
     V.tPt[m] = -1;
     V.tDist[m] = -1;
@@ -5304,6 +5313,317 @@ void trackCaloQA::fillV20(const std::vector<Trk20> &tr, const std::vector<Probe1
         const Trk20 *ta = a.trk >= 0 && a.trk < n ? &tr[a.trk] : nullptr;
         const Trk20 *tb = b.trk >= 0 && b.trk < n ? &tr[b.trk] : nullptr;
         fillPair(j, 2, m_w, ta, tb, &a, &b, -1);
+      }
+  }
+}
+
+//____________________________________________________________________________.. v21 (macros/v21_plan.md)
+void trackCaloQA::bookV21()
+{
+  std::vector<double> rlB(31);
+  for (int i = 0; i <= 30; i++) rlB[i] = 0.01 * std::pow(80.0, i / 30.0);
+  std::vector<double> ptB(25);
+  for (int i = 0; i <= 24; i++) ptB[i] = 0.5 * std::pow(60.0, i / 24.0);  // 0.5 - 30 GeV
+  std::vector<double> nnB(25);
+  for (int i = 0; i <= 24; i++) nnB[i] = 0.002 * std::pow(250.0, i / 24.0);  // 0.002 - 0.5
+  const std::vector<double> v14 = lin(14, -0.5, 13.5), v6 = lin(6, -0.5, 5.5), j4 = lin(4, -0.5, 3.5), z7 = lin(7, -0.5, 6.5), z2 = lin(2, -0.5, 1.5);
+  const std::vector<double> rB = lin(16, 0, 0.4);
+  const std::string vt = "variant (0 T0 all, 1 T1 #geq2 #chi^{2}, 2 T2 #geq2 mismatch, 3 T3 #geq2 n_{TPC}, 4 T4 #geq1 #chi^{2}, 5 T5 #geq2 drop group)";
+  h21_eecRL = H3("h21_eecRL", ("C0-based tracks in good-jet cones;R_{L};" + vt + ", 6 sim truth; * 2 + EEC-weighted;jet raw p_{T} bin").c_str(), 30, rlB.data(), 14, v14.data(), 4, j4.data());
+  h21_trkPt = H3("h21_trkPt", ("tracks in good-jet cones;p_{T} [GeV];" + vt + ";jet raw p_{T} bin").c_str(), 24, ptB.data(), 6, v6.data(), 4, j4.data());
+  h21_trkR = H3("h21_trkR", ("tracks in good-jet cones;distance to the jet axis;" + vt + ";jet raw p_{T} bin").c_str(), 16, rB.data(), 6, v6.data(), 4, j4.data());
+  h21_grp = H3("h21_grp", "C0 tracks in good-jet cones;p_{T} [GeV];Si sharing (0 none, 1 max 1 cluster, 2 in a #geq2 group);jet raw p_{T} bin", 24, 0.5, 12.5, 3, -0.5, 2.5, 4, -0.5, 3.5);
+  h21_grpN = H2("h21_grpN", "C0 tracks in good-jet cones;C0 tracks in the cone;Si sharing (0, 1, 2)", 40, -0.5, 39.5, 3, -0.5, 2.5);
+  h21_rmClass = H3("h21_rmClass", "sim: removed C0 tracks in good-jet cones;variant (1-5);class (0 same truth as a kept / other member, 1 other primary, 2 no primary match);p_{T} bin (0.5-1, 1-2, 2-4, > 4)", 5, 0.5, 5.5, 3, -0.5, 2.5, 4, -0.5, 3.5);
+  h21_eff = H3("h21_eff", "sim: truth charged primaries p_{T} > 0.5 in R < 0.4 of the matched truth jet;truth p_{T} [GeV];distance to the nearest truth charged primary p_{T} > 0.5;0 all, 1 + v one-to-one matched and kept by Tv", 24, ptB.data(), 24, nnB.data(), 7, z7.data());
+  h21_truthRL = H3("h21_truthRL", "sim: truth pairs as h21_eff;truth R_{L};0 all, 1 + v both matched and kept by Tv;EEC-weighted (truth p_{T} / reco jet raw p_{T})", 30, rlB.data(), 7, z7.data(), 2, z2.data());
+  h21_resp = H3("h21_resp", ("sim: kept C0 tracks in good-jet cones with a primary match;reco p_{T} / truth p_{T};" + vt + ";Si sharing (0, 1, 2)").c_str(), 80, 0, 2, 6, -0.5, 5.5, 3, -0.5, 2.5);
+  h21_resSec = H3("h21_resSec", "crossing-0 all-cut tracks p_{T} > 0.5, both seeds;residual (TPC seed - Si seed);TPC side * 12 + sector;quantity (0 q#Delta#phi, 1 #Delta#eta) * 2 + in good-jet cone", 80, -0.1, 0.1, 24, -0.5, 23.5, 4, -0.5, 3.5);
+  h21_resZ = H3("h21_resZ", "same;residual;z_{0} [cm];quantity * 2 + cone", 80, -0.1, 0.1, 24, -30, 30, 4, -0.5, 3.5);
+  h21_resPt = H3("h21_resPt", "same;residual;p_{T} bin (0.5-1, 1-2, 2-4, > 4);quantity * 2 + cone", 80, -0.1, 0.1, 4, -0.5, 3.5, 4, -0.5, 3.5);
+  h21_resEta = H3("h21_resEta", "same;residual;#eta;quantity * 2 + cone", 80, -0.1, 0.1, 22, -1.1, 1.1, 4, -0.5, 3.5);
+  h21_run = H2("h21_run", "per run sums;run;0 n, 1 #Sigma q#Delta#phi, 2 #Sigma (q#Delta#phi)^{2}, 3 #Sigma #Delta#eta, 4 #Sigma #Delta#eta^{2}, 5 n |q#Delta#phi| > 0.02, 6 n |#Delta#eta| > 0.02, 7 n TPC-seeded, 8 n layLo #geq 20", 5000, 77999.5, 82999.5, 9, -0.5, 8.5);
+  h21_layLo = H3("h21_layLo", "all-cut tracks p_{T} > 0.5 with a TPC seed;first TPC layer;TPC side * 12 + sector;in good-jet cone", 56, -0.5, 55.5, 24, -0.5, 23.5, 2, -0.5, 1.5);
+  h21_layZ = H2("h21_layZ", "same;z_{0} [cm];first TPC layer", 30, -30, 30, 56, -0.5, 55.5);
+  h21_layRes = H3("h21_layRes", "same with both seeds;residual;layLo #geq 20;quantity * 3 + Si sharing", 80, -0.1, 0.1, 2, -0.5, 1.5, 6, -0.5, 5.5);
+}
+
+void trackCaloQA::fillV21(std::vector<Trk20> &tr, const std::vector<Jet19> &jets, int run, bool sim, const std::vector<TruthPart> &tc,
+                          const std::vector<JetAxis> &tj, float zv)
+{
+  const int n = tr.size();
+  auto nShared = [](const std::vector<uint64_t> &a, const std::vector<uint64_t> &b)
+  {
+    int c = 0;
+    size_t i = 0, k = 0;
+    while (i < a.size() && k < b.size())
+    {
+      if (a[i] < b[k])
+        i++;
+      else if (b[k] < a[i])
+        k++;
+      else
+      {
+        c++;
+        i++;
+        k++;
+      }
+    }
+    return c;
+  };
+  auto mism = [&](const Trk20 &t) { return std::isfinite(t.phiT) && std::isfinite(t.phiS) ? std::hypot(dphi(t.phiT, t.phiS), t.etaT - t.etaS) : 1e9; };
+  auto etaDetZ = [&](float z0, float eta, const Jet19 &j) { return std::asinh((z0 / 100.0 + j.Rj * std::sinh(eta) - zv / 100.0) / j.Rj); };
+  auto ptc4 = [](float pt) { return pt < 1 ? 0 : (pt < 2 ? 1 : (pt < 4 ? 2 : 3)); };
+  auto secIdx = [](const Trk20 &t) { return t.side >= 0 && t.sector >= 0 ? std::clamp(t.side * 12 + t.sector, 0, 23) : -1; };
+
+  // C0 set and Si-sharing links
+  std::vector<int> c0;
+  for (int k = 0; k < n; k++)
+  {
+    tr[k].keep21 = 0;
+    tr[k].grp21 = 0;
+    if (tr[k].level >= kLvlQuality && tr[k].pt > 0.5) c0.push_back(k);
+  }
+  std::vector<int> par1(n), par2(n);
+  for (int k = 0; k < n; k++) par1[k] = par2[k] = k;
+  std::function<int(std::vector<int> &, int)> root = [&](std::vector<int> &p, int x) { return p[x] == x ? x : (p[x] = root(p, p[x])); };
+  auto unite = [&](std::vector<int> &p, int a, int b) { p[root(p, a)] = root(p, b); };
+  for (size_t i = 0; i < c0.size(); i++)
+    for (size_t k = i + 1; k < c0.size(); k++)
+    {
+      const Trk20 &A = tr[c0[i]], &B = tr[c0[k]];
+      int ns;
+      if (A.siId != UINT_MAX && A.siId == B.siId)
+        ns = 99;
+      else
+      {
+        if (A.kSi.empty() || B.kSi.empty()) continue;
+        ns = nShared(A.kSi, B.kSi);
+      }
+      if (ns >= 1) unite(par1, c0[i], c0[k]);
+      if (ns >= 2) unite(par2, c0[i], c0[k]);
+      if (ns == 1)
+      {
+        tr[c0[i]].grp21 = std::max(tr[c0[i]].grp21, 1);
+        tr[c0[k]].grp21 = std::max(tr[c0[k]].grp21, 1);
+      }
+    }
+  std::map<int, std::vector<int>> g1, g2;
+  for (int k : c0)
+  {
+    g1[root(par1, k)].push_back(k);
+    g2[root(par2, k)].push_back(k);
+  }
+  for (int k : c0) tr[k].keep21 = (1 << kNVar21) - 1;
+  // keeper of a track's group per variant (-1: none kept), for the sim classification
+  std::vector<std::array<int, kNVar21>> keeper(n);
+  for (int k : c0) keeper[k].fill(k);
+  auto pick = [&](const std::vector<int> &v, int mode)
+  {
+    int b = v[0];
+    for (int k : v)
+    {
+      const Trk20 &x = tr[k], &y = tr[b];
+      bool better = false;
+      if (mode == 0) better = x.quality < y.quality;
+      if (mode == 1) better = mism(x) < mism(y);
+      if (mode == 2) better = x.kTpc.size() > y.kTpc.size() || (x.kTpc.size() == y.kTpc.size() && x.quality < y.quality);
+      if (better) b = k;
+    }
+    return b;
+  };
+  for (const auto &[r, v] : g2)
+  {
+    if (v.size() < 2) continue;
+    const int b1 = pick(v, 0), b2 = pick(v, 1), b3 = pick(v, 2);
+    for (int k : v)
+    {
+      tr[k].grp21 = 2;
+      if (k != b1) tr[k].keep21 &= ~(1 << 1);
+      if (k != b2) tr[k].keep21 &= ~(1 << 2);
+      if (k != b3) tr[k].keep21 &= ~(1 << 3);
+      tr[k].keep21 &= ~(1 << 5);
+      keeper[k][1] = b1;
+      keeper[k][2] = b2;
+      keeper[k][3] = b3;
+      keeper[k][5] = -1;
+    }
+  }
+  for (const auto &[r, v] : g1)
+  {
+    if (v.size() < 2) continue;
+    const int b = pick(v, 0);
+    for (int k : v)
+    {
+      if (k != b) tr[k].keep21 &= ~(1 << 4);
+      keeper[k][4] = b;
+    }
+  }
+  for (int k : c0)
+    for (int v = 1; v < kNVar21; v++)
+      if (!(tr[k].keep21 & (1 << v))) m_v21Rm[v]++;
+
+  // D, E: residuals and first TPC layer (all-cut tracks, everywhere; cone flag from good jets)
+  auto inGoodCone = [&](const Trk20 &t)
+  {
+    for (const auto &j : jets)
+      if (j.good && std::hypot(etaDetZ(t.z0, t.eta, j) - j.eta, dphi(t.phi, j.phi)) < m_coneR) return true;
+    return false;
+  };
+  for (int k : c0)
+  {
+    const Trk20 &t = tr[k];
+    const int cone = inGoodCone(t) ? 1 : 0;
+    const int sec = secIdx(t);
+    const bool hasT = !t.kTpc.empty() && t.layLo >= 0;
+    if (hasT)
+    {
+      h21_layLo->Fill(t.layLo, sec, cone, m_w);
+      h21_layZ->Fill(std::clamp<double>(t.z0, -29.99, 29.99), t.layLo, m_w);
+      h21_run->Fill(run, 7, m_w);
+      if (t.layLo >= 20) h21_run->Fill(run, 8, m_w);
+    }
+    if (t.xTrk != 0 || !std::isfinite(t.phiT) || !std::isfinite(t.phiS)) continue;
+    const double r[2] = {t.q * dphi(t.phiT, t.phiS), t.etaT - t.etaS};
+    for (int qn = 0; qn < 2; qn++)
+    {
+      const double x = std::clamp(r[qn], -0.0999, 0.0999);
+      const int z = qn * 2 + cone;
+      if (sec >= 0) h21_resSec->Fill(x, sec, z, m_w);
+      h21_resZ->Fill(x, std::clamp<double>(t.z0, -29.99, 29.99), z, m_w);
+      h21_resPt->Fill(x, ptc4(t.pt), z, m_w);
+      h21_resEta->Fill(x, std::clamp<double>(t.eta, -1.099, 1.099), z, m_w);
+      if (hasT) h21_layRes->Fill(x, t.layLo >= 20 ? 1 : 0, qn * 3 + t.grp21, m_w);
+    }
+    if (std::abs(r[0]) < 0.1 && std::abs(r[1]) < 0.1)
+    {
+      h21_run->Fill(run, 0., m_w);
+      h21_run->Fill(run, 1, m_w * r[0]);
+      h21_run->Fill(run, 2, m_w * r[0] * r[0]);
+      h21_run->Fill(run, 3, m_w * r[1]);
+      h21_run->Fill(run, 4, m_w * r[1] * r[1]);
+      if (std::abs(r[0]) > 0.02) h21_run->Fill(run, 5, m_w);
+      if (std::abs(r[1]) > 0.02) h21_run->Fill(run, 6, m_w);
+    }
+  }
+
+  // A-C per good jet
+  for (const auto &j : jets)
+  {
+    if (!j.good) continue;
+    const int jb = j.pb;
+    const double pt2 = j.rawPt * j.rawPt;
+    std::vector<int> cone;
+    std::vector<double> dax;
+    for (int k : c0)
+    {
+      const double d = std::hypot(etaDetZ(tr[k].z0, tr[k].eta, j) - j.eta, dphi(tr[k].phi, j.phi));
+      if (d < m_coneR)
+      {
+        cone.push_back(k);
+        dax.push_back(d);
+      }
+    }
+    for (size_t i = 0; i < cone.size(); i++)
+    {
+      const Trk20 &t = tr[cone[i]];
+      h21_grp->Fill(std::min<double>(t.pt, 12.49), t.grp21, jb, m_w);
+      h21_grpN->Fill(std::min<int>(cone.size(), 39), t.grp21, m_w);
+      for (int v = 0; v < kNVar21; v++)
+        if (t.keep21 & (1 << v))
+        {
+          h21_trkPt->Fill(std::min<double>(t.pt, 29.9), v, jb, m_w);
+          h21_trkR->Fill(std::min(dax[i], 0.3999), v, jb, m_w);
+        }
+      if (sim)
+      {
+        const int ti = t.tKin;
+        for (int v = 1; v < kNVar21; v++)
+        {
+          if (t.keep21 & (1 << v)) continue;
+          int cls = 2;
+          if (ti >= 0)
+          {
+            cls = 1;
+            const int kp = keeper[cone[i]][v];
+            if (kp >= 0 && kp != cone[i] && tr[kp].tKin == ti) cls = 0;
+            if (v == 5)  // no keeper: any other member of its >= 2 group with the same truth particle
+              for (int o : c0)
+                if (o != cone[i] && tr[o].grp21 == 2 && root(par2, o) == root(par2, cone[i]) && tr[o].tKin == ti) cls = 0;
+          }
+          h21_rmClass->Fill(v, cls, ptc4(t.pt), m_w);
+        }
+        if (ti >= 0 && ti < (int) tc.size() && tc[ti].pt > 0)
+          for (int v = 0; v < kNVar21; v++)
+            if (t.keep21 & (1 << v)) h21_resp->Fill(std::min<double>(t.pt / tc[ti].pt, 1.999), v, t.grp21, m_w);
+      }
+    }
+    for (size_t i = 0; i < cone.size(); i++)
+      for (size_t k = i + 1; k < cone.size(); k++)
+      {
+        const Trk20 &A = tr[cone[i]], &B = tr[cone[k]];
+        const double rl = std::clamp(std::hypot(dphi(A.phi, B.phi), A.eta - B.eta), 0.01001, 0.7999);
+        const double we = A.pt * B.pt / pt2;
+        for (int v = 0; v < kNVar21; v++)
+          if ((A.keep21 & B.keep21) & (1 << v))
+          {
+            h21_eecRL->Fill(rl, v * 2, jb, m_w);
+            h21_eecRL->Fill(rl, v * 2 + 1, jb, m_w * we);
+          }
+      }
+
+    if (!sim) continue;
+    // truth side: charged primaries pT > 0.5 around the matched truth jet
+    const JetAxis *tm = nullptr;
+    double best = 0.3;
+    for (const auto &t : tj)
+    {
+      const double d = std::hypot(t.eta - j.eta, dphi(t.phi, j.phi));
+      if (d < best)
+      {
+        best = d;
+        tm = &t;
+      }
+    }
+    if (!tm) continue;
+    // which truth particles have a one-to-one matched C0 track, and its keep bits
+    std::map<int, int> keepOf;  // tc index -> keep21 bits of its one-to-one track
+    for (int k : c0)
+      if (tr[k].tOO >= 0) keepOf[tr[k].tOO] |= tr[k].keep21;
+    std::vector<int> in;
+    for (int i = 0; i < (int) tc.size(); i++)
+      if (tc[i].pt > 0.5 && std::hypot(tc[i].eta - tm->eta, dphi(tc[i].phi, tm->phi)) < m_coneR) in.push_back(i);
+    for (int i : in)
+    {
+      double nn = 0.4999;
+      for (int o = 0; o < (int) tc.size(); o++)
+        if (o != i && tc[o].pt > 0.5) nn = std::min(nn, std::hypot(tc[o].eta - tc[i].eta, dphi(tc[o].phi, tc[i].phi)));
+      nn = std::max(nn, 0.002001);
+      const double pt = std::min<double>(tc[i].pt, 29.9);
+      h21_eff->Fill(pt, nn, 0., m_w);
+      const auto f = keepOf.find(i);
+      if (f != keepOf.end())
+        for (int v = 0; v < kNVar21; v++)
+          if (f->second & (1 << v)) h21_eff->Fill(pt, nn, 1 + v, m_w);
+    }
+    for (size_t a = 0; a < in.size(); a++)
+      for (size_t b = a + 1; b < in.size(); b++)
+      {
+        const auto &A = tc[in[a]], &B = tc[in[b]];
+        const double rl = std::clamp(std::hypot(dphi(A.phi, B.phi), A.eta - B.eta), 0.01001, 0.7999);
+        const double we = A.pt * B.pt / pt2;
+        h21_eecRL->Fill(rl, 12, jb, m_w);
+        h21_eecRL->Fill(rl, 13, jb, m_w * we);
+        h21_truthRL->Fill(rl, 0., 0., m_w);
+        h21_truthRL->Fill(rl, 0., 1., m_w * we);
+        const auto fa = keepOf.find(in[a]), fb = keepOf.find(in[b]);
+        if (fa == keepOf.end() || fb == keepOf.end()) continue;
+        for (int v = 0; v < kNVar21; v++)
+          if ((fa->second & fb->second) & (1 << v))
+          {
+            h21_truthRL->Fill(rl, 1 + v, 0., m_w);
+            h21_truthRL->Fill(rl, 1 + v, 1, m_w * we);
+          }
       }
   }
 }

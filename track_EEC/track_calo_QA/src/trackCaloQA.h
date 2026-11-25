@@ -859,6 +859,8 @@ class trackCaloQA : public SubsysReco
     int siRank{0};                    // 0 Si seed not shared, 1 shared and lowest chi2/ndf, 2 shared and not the lowest
     int nCand{-1}, stage{-1};         // its TPC seed as a v19 probe: distinct Si candidates, stage (-1 not a probe)
     int tKin{-1}, nKin{0}, tOO{-1};   // sim: tCharged index of the closest kinematic match, matches in the box, one-to-one
+    int keep21{0};                    // v21: bit v set = kept by cleanup variant Tv (v = 0-5); 0 for tracks outside the C0 set
+    int grp21{0};                     // v21: 0 shares < 1 Si cluster with any C0 track, 1 shares exactly 1 (max), 2 in a >= 2 group
   };
   void bookV20();
   void fillV20(const std::vector<Trk20> &tr, const std::vector<Probe19> &pr, const std::vector<Jet19> &jets, float zv, int run, int evt,
@@ -879,8 +881,36 @@ class trackCaloQA : public SubsysReco
     float tPt[2], tDist[2];
     int q[2], ndf[2], nMv[2], nIn[2], nTp[2], layLo[2], layHi[2], side[2], sector[2], xTrk[2], xSi[2], xTpc[2];
     int siUsers[2], siRank[2], nCand[2], stage[2], level[2], hasTrk[2], tId[2], nKin[2], tOO[2], tPid[2], tPrim[2], tParPid[2];
+    int keep21[2], grp21[2];  // v21 decisions of each member (see Trk20)
   } m_v20;
   long m_v20Pair{0}, m_v20Tree{0};
+
+  // v21 (macros/v21_plan.md): track-level silicon-sharing cleanup. C0 tracks (all cuts, pT > 0.5, event-wide) are linked when
+  // their Si seeds share >= N Si clusters (same Si seed = linked); groups = connected components. Variants:
+  //   T0 all; T1 N=2 keep lowest chi2/ndf; T2 N=2 keep smallest TPC-Si seed mismatch; T3 N=2 keep most TPC clusters;
+  //   T4 N=1 keep lowest chi2/ndf; T5 N=2 drop every member of a group. Variant 6 in h21_eecRL = sim truth.
+  static constexpr int kNVar21 = 6;
+  void bookV21();
+  void fillV21(std::vector<Trk20> &tr, const std::vector<Jet19> &jets, int run, bool sim, const std::vector<TruthPart> &tc,
+               const std::vector<JetAxis> &tj, float zv);
+  TH3D *h21_eecRL{nullptr};   // good-jet cones: x R_L, y variant (0-5 T0-T5, 6 sim truth) * 2 + EEC-weighted, z jb
+  TH3D *h21_trkPt{nullptr};   // tracks in good-jet cones: x pT, y variant, z jb
+  TH3D *h21_trkR{nullptr};    // tracks in good-jet cones: x distance to the jet axis, y variant, z jb
+  TH3D *h21_grp{nullptr};     // C0 tracks in good-jet cones: x pT, y grp21 (0, 1, 2), z jb
+  TH2D *h21_grpN{nullptr};    // C0 tracks in good-jet cones: x C0 tracks in the cone, y grp21
+  TH3D *h21_rmClass{nullptr}; // sim, removed in-cone tracks: x variant (1-5), y class (0 duplicate of a kept/other member, 1 other primary, 2 no primary match), z pT bin (0.5-1, 1-2, 2-4, > 4)
+  TH3D *h21_eff{nullptr};     // sim, truth charged primaries pT > 0.5 in R < 0.4 of the matched truth jet: x truth pT, y distance to nearest truth charged neighbour, z 0 all, 1+v one-to-one matched track kept by Tv
+  TH3D *h21_truthRL{nullptr}; // sim, truth pairs as h21_eff: x truth R_L, y 0 all, 1+v both matched and kept by Tv, z weighted
+  TH3D *h21_resp{nullptr};    // sim, kept in-cone tracks with a primary match: x reco pT / truth pT, y variant, z grp21 (0, 1, 2)
+  TH3D *h21_resSec{nullptr};  // crossing-0 all-cut tracks pT > 0.5 with both seeds: x residual, y TPC side * 12 + sector, z quantity (0 q dphi, 1 deta) * 2 + in good-jet cone
+  TH3D *h21_resZ{nullptr};    // same: x residual, y z0, z quantity * 2 + cone
+  TH3D *h21_resPt{nullptr};   // same: x residual, y pT bin (0.5-1, 1-2, 2-4, > 4), z quantity * 2 + cone
+  TH3D *h21_resEta{nullptr};  // same: x residual, y eta, z quantity * 2 + cone
+  TH2D *h21_run{nullptr};     // per run sums (all-cut crossing-0 tracks pT > 0.5 with both seeds): y 0 n, 1 sum q dphi, 2 sum (q dphi)^2, 3 sum deta, 4 sum deta^2, 5 n |q dphi| > 0.02, 6 n |deta| > 0.02 (|residual| < 0.1 only); 7 n all-cut tracks with a TPC seed, 8 of those with layLo >= 20
+  TH3D *h21_layLo{nullptr};   // all-cut tracks pT > 0.5 with a TPC seed: x first TPC layer, y TPC side * 12 + sector, z in good-jet cone
+  TH2D *h21_layZ{nullptr};    // same: x z0, y first TPC layer
+  TH3D *h21_layRes{nullptr};  // same with both seeds: x residual, y layLo >= 20, z quantity * 3 + grp21
+  long m_v21Rm[kNVar21] = {0, 0, 0, 0, 0, 0};
   struct SiP17  // the crossing-0 Si partner of a TPC seed (first crossing-0 pair)
   {
     bool has{false};
