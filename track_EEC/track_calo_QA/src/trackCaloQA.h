@@ -787,6 +787,51 @@ class trackCaloQA : public SubsysReco
   TH2D *h18_trkRun{nullptr};     // x run, y category
   long m_v18Mismatch{0};         // consistency check: per-cut bits vs cumulative level
   int m_v18Dump{0};              // first events: status codes of the HepMC partons (check of the hard-parton selection)
+
+  // v19 (macros/v19_plan.md): close-pair losses in jet cores (the O+O "notch": neighbouring TPC seeds offered the same Si seed)
+  // probe seeds: TPC seeds pT > 0.5, |eta| < 1.1, >= 20 TPC clusters, |z0 - z_lead| < 2 cm, DCA_xy to the lead vertex < 1 cm
+  // stage (cumulative): 0 probe, 1 >= 1 Si candidate, 2 fitted SvtxTrack, 3 + crossing 0, lead vertex, DCA,
+  //   4 + n_INTT, n_MVTX, n_TPC, 5 + quality (= all analysis cuts)
+  // jet bin jb = raw pT 10-15, 15-20, 20-30, >= 30 (good jets: d1 or d2); pair pT class ptc = min pT 0.5-1, 1-2, > 2
+  static constexpr int kNStage19 = 6;
+  struct Probe19
+  {
+    unsigned int tpcIdx{0};
+    float pt{0}, eta{0}, phi{0}, z0{0};
+    int q{0};
+    std::vector<unsigned int> si;  // distinct Si seed candidates
+    int nCandX[3]{0, 0, 0};       // candidate pairs with pair crossing 0 / non-zero / unset
+    bool anyX0{false};
+    int trk{-1};                   // index of the fitted track (cands[kTrk] / trkX order)
+    unsigned int trkSi{UINT_MAX};  // Si seed of that track
+    int stage{0};
+  };
+  struct Jet19
+  {
+    float eta{0}, phi{0}, rawPt{0}, Rj{1.5};
+    int pb{0};
+    bool good{false};
+  };
+  void bookV19();
+  void fillV19(const std::vector<Probe19> &pr, const std::vector<Jet19> &jets, float zv, const std::map<unsigned int, int> &siUse,
+               const int nSiX[3]);
+  void fillV19Truth(const std::vector<TruthPart> &tc, const std::vector<JetAxis> &tj, const std::vector<Jet19> &jets,
+                    const std::vector<int> &lvlOO, const std::vector<int> &lvlKin);
+  TH3D *h19_pair{nullptr};          // jet-strip probe pairs: x |dphi|, y |deta|, z (stage * 3 + ptc) * 4 + jb; both seeds at >= stage
+  TH3D *h19_pairPerp{nullptr};      // same in the perpendicular strip (|dphi to phi_jet + pi/2| < 0.5)
+  TH3D *h19_pairQ{nullptr};         // x |dphi|, y |deta|, z ((like-sign * 2 + (stage 5)) * 4 + jb), filled at stages 0 and 5
+  TH3D *h19_pairShare{nullptr};     // stage-0 pairs: x |dphi|, y |deta|, z ((share * 3 + outcome at stage 5) * 3 + ptc) * 4 + jb
+  TH3D *h19_pairShareFit{nullptr};  // same with the outcome at stage 2 (fitted track)
+  TH3D *h19_siUse{nullptr};         // fitted probes in strips: x ptc, y flags (bit 0 its Si seed is a candidate of another strip probe, bit 1 used by >= 2 tracks), z jb * 2 + stage 5
+  TH3D *h19_lost{nullptr};          // strip probes: x stage reached, y (cands include the kept neighbour's Si seed) + 2 (fitted with it), 4 = no kept neighbour in |dphi| < 0.3, |deta| < 0.9; z ptc * 4 + jb
+  TH2D *h19_siOcc{nullptr};         // per event: x Si seeds, y own crossing (0, non-zero, unset)
+  TH2D *h19_candX{nullptr};         // probe seeds: x candidates, y (0 crossing-0 pairs, 1 non-zero, 2 unset, 3 distinct Si seeds)
+  TH3D *h19_seedNN{nullptr};        // probe seeds: x dR to the nearest other probe, y stage, z ptc * 5 + region (jb, 4 = away from jets)
+  TH3D *h19_seedNNphi{nullptr};     // same, x |dphi| to the nearest other probe with |deta| < 0.9
+  TH3D *h19_pairRL{nullptr};        // probe pairs within R 0.4 of the axis: x R_L, y stage, z weight (0 none, 1 pT1 pT2 / pT_jet^2) * 4 + jb
+  TH3D *h19_truthRL{nullptr};       // sim truth charged pairs pT > 0.5 in truth jets: x R_L, y status (0 all, 1 one-to-one matched at all cuts, 2 kinematic) * 2 + weighted, z side * 5 + bin
+  TH1D *h19_nJet{nullptr};          // good jets per jb (strip normalisation); bins 4-8: truth jets per truth bin
+  long m_v19Probe{0}, m_v19Pair{0};  // counters printed at End
   struct SiP17  // the crossing-0 Si partner of a TPC seed (first crossing-0 pair)
   {
     bool has{false};

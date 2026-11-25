@@ -249,6 +249,7 @@ int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
   bookV16();
   bookV17();
   bookV18();
+  bookV19();
   if (m_doTruth) bookTruth();
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -1870,6 +1871,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     short int siX{SHRT_MAX};   // Si seed own crossing
     short int tpcX{SHRT_MAX};  // TPC seed crossing
     int siNIntt{0}, siNMvtx{0};
+    // v19
+    unsigned int tpcId{UINT_MAX}, siId{UINT_MAX};
   };
   std::vector<Cand> cands[kNObj];
   std::vector<TrkExtra> trkX;
@@ -1896,6 +1899,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     {
       // v12: seeds of the track by their stored indices (the seed pointers are not restored from the DST)
       const unsigned int tid = track->get_tpc_seed_id(), sid = track->get_silicon_seed_id();
+      ex.tpcId = tid;
+      ex.siId = sid;
       const TrackSeed *ts = tpcSeeds && tid < tpcSeeds->size() ? tpcSeeds->get(tid) : nullptr;
       const TrackSeed *ss = siSeeds && sid < siSeeds->size() ? siSeeds->get(sid) : nullptr;
       if (!ts) ts = track->get_tpc_seed();
@@ -2029,6 +2034,8 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
     int cat{4};
   };
   std::vector<PairRec> pairRecs;
+  std::vector<Probe19> probes19;  // v19 probe seeds
+  int nSiX19[3] = {0, 0, 0};       // v19: Si seeds per event by own crossing (0, non-zero, unset)
   if (haveSeeds)
   {
     // silicon candidates of each TPC seed: one entry per TPC-Si pair in SvtxTrackSeedContainer,
@@ -2145,6 +2152,34 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         if (nCand > 0) h_tpcNCand_rawUnique->Fill(std::min(nCand, 20), std::min<int>(distinctSi.size(), 20), m_w);
       }
       tpcMatchStat.push_back(nCand == 0 ? 0 : (anyXing0 ? 2 : 1));
+      // v19 probe seed: pT > 0.5, |eta| < 1.1, >= 20 TPC clusters, |z0 - z_lead| < 2 cm, DCA_xy to the lead vertex < 1 cm
+      if (vtxRef[0] && cd.pt > 0.5 && std::abs(cd.eta) < 1.1 && seed->size_cluster_keys() >= 20 && std::isfinite(zTpc) &&
+          std::abs(zTpc - vpos[0].z()) < 2)
+      {
+        const float xs = TrackSeedHelper::get_x(seed), ys = TrackSeedHelper::get_y(seed);
+        if (std::isfinite(xs) && std::isfinite(ys) && std::hypot(xs - vpos[0].x(), ys - vpos[0].y()) < 1)
+        {
+          Probe19 pr;
+          pr.tpcIdx = tpcIdx;
+          pr.pt = cd.pt;
+          pr.eta = cd.eta;
+          pr.phi = cd.phi;
+          pr.z0 = zTpc;
+          pr.q = cd.charge;
+          pr.anyX0 = anyXing0;
+          if (nCand > 0)
+          {
+            std::set<unsigned int> ds;
+            for (const auto &pc : it->second)
+            {
+              ds.insert(pc.siIdx);
+              pr.nCandX[pc.xing == 0 ? 0 : (pc.xing == SHRT_MAX ? 2 : 1)]++;
+            }
+            pr.si.assign(ds.begin(), ds.end());
+          }
+          probes19.push_back(pr);
+        }
+      }
       tpcZ0.push_back(zTpc);
       tpcSiP.push_back(sp17);
 
@@ -2176,6 +2211,46 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       }
     }
 
+    // v19: fitted track of each probe seed (by the track's TPC seed index; the highest cut level if several), stage reached
+    {
+      std::map<unsigned int, int> trkOfTpc;
+      for (int k = 0; k < (int) trkX.size() && k < (int) cands[kTrk].size(); k++)
+      {
+        const unsigned int t = trkX[k].tpcId;
+        if (t == UINT_MAX) continue;
+        auto f = trkOfTpc.find(t);
+        if (f == trkOfTpc.end() || cands[kTrk][k].level > cands[kTrk][f->second].level) trkOfTpc[t] = k;
+      }
+      for (auto &pr : probes19)
+      {
+        const auto f = trkOfTpc.find(pr.tpcIdx);
+        if (f != trkOfTpc.end())
+        {
+          pr.trk = f->second;
+          pr.trkSi = trkX[pr.trk].siId;
+        }
+        int st = 0;
+        if (!pr.si.empty())
+        {
+          st = 1;
+          if (pr.trk >= 0)
+          {
+            st = 2;
+            const int L = cands[kTrk][pr.trk].level;
+            if (L >= kLvlDCA) st = 3;
+            if (L >= kLvlNTPC) st = 4;
+            if (L >= kLvlQuality) st = 5;
+          }
+        }
+        pr.stage = st;
+      }
+      for (const auto *seed : *siSeeds)
+      {
+        if (!seed) continue;
+        const short int x = seed->get_crossing();
+        nSiX19[x == 0 ? 0 : (x == SHRT_MAX ? 2 : 1)]++;
+      }
+    }
     for (unsigned int siIdx = 0; siIdx < siSeeds->size(); siIdx++)
     {
       const auto *seed = siSeeds->get(siIdx);
@@ -2209,6 +2284,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   // =====================================================================================
   // efficiency and track origin: vertex-selected events with truth
   std::vector<int> trkOrigin(cands[kTrk].size(), -1);
+  std::vector<int> kin19, oo19;  // v19: per truth charged particle, cut level of the matched track (many-to-one kinematic / one-to-one)
   if (truthinfo)
   {
     std::map<int, int> tIndex;
@@ -2274,6 +2350,37 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       kinMatch(kSi);
       kinMatch(kMatch);
       kinMatch(kMatchBest);
+    }
+    // v19: one-to-one kinematic matching (same box as kinMatch for tracks; smallest normalised distance first),
+    // so two close truth particles cannot both be credited with one track
+    kin19 = found[kTrk];
+    oo19.assign(nT, -1);
+    {
+      struct M19
+      {
+        float d;
+        int t, k;
+      };
+      std::vector<M19> ms;
+      for (int ti = 0; ti < nT; ti++)
+      {
+        const auto &tp = tCharged[ti];
+        for (int k = 0; k < (int) cands[kTrk].size(); k++)
+        {
+          const auto &cd = cands[kTrk][k];
+          const double de = cd.eta - tp.eta, dp = dphi(cd.phi, tp.phi), dr = cd.pt / tp.pt - 1;
+          if (std::abs(de) > 0.01 || std::abs(dp) > 0.02 || std::abs(dr) > 0.2) continue;
+          ms.push_back({(float) (de * de / 1e-4 + dp * dp / 4e-4 + dr * dr / 0.04), ti, k});
+        }
+      }
+      std::sort(ms.begin(), ms.end(), [](const M19 &a, const M19 &b) { return a.d < b.d; });
+      std::vector<char> usedK(cands[kTrk].size(), 0);
+      for (const auto &m : ms)
+      {
+        if (oo19[m.t] >= 0 || usedK[m.k]) continue;
+        usedK[m.k] = 1;
+        oo19[m.t] = cands[kTrk][m.k].level;
+      }
     }
 
     for (int ti = 0; ti < nT; ti++)
@@ -2452,7 +2559,16 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
   }
   fillV15(topNode, cands[kTrk], zv);  // v15: every raw jet > 4 GeV, also in events without a selected jet
   fillV16Low(topNode, cands[kSi], cands[kTpc], tpcZ0, zv, tAll16);
-  if (cJets.empty()) return Fun4AllReturnCodes::EVENT_OK;
+  if (cJets.empty())
+  {
+    // v19: events without a selected jet still give the event-wide probe-seed quantities (Si occupancy, candidates,
+    // nearest-neighbour efficiency away from jets); MB and pile-up sim rely on these
+    std::map<unsigned int, int> siUse;
+    for (const auto &x : trkX)
+      if (x.siId != UINT_MAX) siUse[x.siId]++;
+    fillV19(probes19, std::vector<Jet19>(), zv, siUse, nSiX19);
+    return Fun4AllReturnCodes::EVENT_OK;
+  }
   std::sort(cJets.begin(), cJets.end(), [](const JetAxis &a, const JetAxis &b) { return a.pt > b.pt; });
 
   // TimingCut decision for this event, if the module ran
@@ -3379,6 +3495,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           h18_trkRun->Fill(run, q, m_w);
         }
       }
+      std::vector<Jet19> jets19;  // v19: selected jets with their class, filled below
       for (int ij = 0; ij < nJ; ij++)
       {
         const JetAxis &j = cJets[ij];
@@ -3449,6 +3566,7 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
           }
         }
         const int cls4 = d1 + 2 * d2, c17 = pb * 4 + cls4;
+        jets19.push_back({j.eta, j.phi, (float) rawPt, (float) Rj, pb, cls4 != 0});
         const int pat = d1 | (d2 << 1) | (d3 << 2) | (d4 << 3);
         h17_siDef->Fill(std::min(rawPt, 39.99), pat, m_w);
         // v18 A, B: tracks pT > 0.5 in the cone / perp cone by cut level, N-1, first failed cut, Si seed
@@ -3893,6 +4011,14 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
         T.partPt = partPt18;
         T.partEta = partEta18;
         if (m_t17) m_t17->Fill();
+      }
+      // v19: close-pair stage scan, nearest-neighbour seed efficiency, EEC-level bias; sim: truth pair efficiency
+      {
+        std::map<unsigned int, int> siUse;
+        for (const auto &x : trkX)
+          if (x.siId != UINT_MAX) siUse[x.siId]++;
+        fillV19(probes19, jets19, zv, siUse, nSiX19);
+        if (truthinfo && !oo19.empty()) fillV19Truth(tCharged, tJetsAll, jets19, oo19, kin19);
       }
     }
 
@@ -4482,6 +4608,7 @@ int trackCaloQA::End(PHCompositeNode * /*topNode*/)
   for (TH1 *h : m_hists) h->Write();
   if (m_t17) m_t17->Write();
   std::cout << "trackCaloQA v18: tracks whose per-cut bits disagree with the cumulative level: " << m_v18Mismatch << std::endl;
+  std::cout << "trackCaloQA v19: probe seeds " << m_v19Probe << ", jet-strip probe pairs " << m_v19Pair << std::endl;
   // job provenance: CDB payloads used (incl. local ones from ReadCalibrationsFromFile) and input files
   outfile->cd();
   if (TTree *prov = MetaDataTree::Make())
@@ -4496,4 +4623,203 @@ int trackCaloQA::End(PHCompositeNode * /*topNode*/)
   delete outfile;
   outfile = nullptr;
   return Fun4AllReturnCodes::EVENT_OK;
+}
+
+// =====================================================================================
+// v19 (macros/v19_plan.md): close-pair losses in jet cores
+void trackCaloQA::bookV19()
+{
+  const std::string zP = "(stage (0 probe, 1 Si cand, 2 fitted, 3 xing0+vtx+DCA, 4 +hits, 5 +quality) * 3 + pair p_{T} class (min 0.5-1, 1-2, >2)) * 4 + jet raw p_{T} bin (10-15, 15-20, 20-30, #geq 30)";
+  h19_pair = H3("h19_pair", "probe-seed pairs in good-jet strips (|#Delta#eta_{jet}| < 0.4, |#Delta#phi_{jet}| < 1), both at #geq stage;|#Delta#phi|;|#Delta#eta|;" + zP, 40, 0, 2, 8, 0, 0.8, 72, -0.5, 71.5);
+  h19_pairPerp = H3("h19_pairPerp", "probe-seed pairs in the perpendicular strip (|#Delta#phi to #phi_{jet}+#pi/2| < 0.5);|#Delta#phi|;|#Delta#eta|;" + zP, 40, 0, 2, 8, 0, 0.8, 72, -0.5, 71.5);
+  h19_pairQ = H3("h19_pairQ", "probe-seed pairs in jet strips;|#Delta#phi|;|#Delta#eta|;(like-sign * 2 + at stage 5) * 4 + jet bin", 40, 0, 2, 8, 0, 0.8, 16, -0.5, 15.5);
+  const std::string zS = "((share a Si candidate) * 3 + outcome (0 both kept, 1 one lost, 2 both lost)) * 3 + p_{T} class) * 4 + jet bin";
+  h19_pairShare = H3("h19_pairShare", "probe-seed pairs in jet strips, outcome at stage 5 (all cuts);|#Delta#phi|;|#Delta#eta|;" + zS, 40, 0, 2, 8, 0, 0.8, 72, -0.5, 71.5);
+  h19_pairShareFit = H3("h19_pairShareFit", "probe-seed pairs in jet strips, outcome at stage 2 (fitted track);|#Delta#phi|;|#Delta#eta|;" + zS, 40, 0, 2, 8, 0, 0.8, 72, -0.5, 71.5);
+  h19_siUse = H3("h19_siUse", "fitted probe seeds in jet strips;p_{T} class;flags (bit 0: its Si seed is a candidate of another strip probe, bit 1: Si seed used by #geq 2 tracks);jet bin * 2 + all cuts", 3, -0.5, 2.5, 4, -0.5, 3.5, 8, -0.5, 7.5);
+  h19_lost = H3("h19_lost", "probe seeds in jet strips;stage reached;0-3: kept neighbour in |#Delta#phi|<0.3,|#Delta#eta|<0.9: (its Si seed among my candidates) + 2 (I am fitted with it); 4: no kept neighbour;p_{T} class * 4 + jet bin", 6, -0.5, 5.5, 5, -0.5, 4.5, 12, -0.5, 11.5);
+  h19_siOcc = H2("h19_siOcc", "events (v17 selection);Si seeds;own crossing (0 zero, 1 non-zero, 2 unset)", 100, 0, 1000, 3, -0.5, 2.5);
+  h19_candX = H2("h19_candX", "probe seeds;Si candidates;0 crossing-0 pairs, 1 non-zero, 2 unset, 3 distinct Si seeds", 21, -0.5, 20.5, 4, -0.5, 3.5);
+  const std::string zN = "p_{T} class * 5 + region (jet bin of the strip, 4 = #DeltaR > 1 from every selected jet)";
+  h19_seedNN = H3("h19_seedNN", "probe seeds;#DeltaR to the nearest other probe seed;stage reached;" + zN, 50, 0, 0.5, 6, -0.5, 5.5, 15, -0.5, 14.5);
+  h19_seedNNphi = H3("h19_seedNNphi", "probe seeds;|#Delta#phi| to the nearest other probe seed with |#Delta#eta| < 0.9;stage reached;" + zN, 50, 0, 1.0, 6, -0.5, 5.5, 15, -0.5, 14.5);
+  std::vector<double> rlB(31);
+  for (int i = 0; i <= 30; i++) rlB[i] = 0.01 * std::pow(80.0, i / 30.0);
+  const std::vector<double> stB = lin(6, -0.5, 5.5), wJB = lin(8, -0.5, 7.5), stTB = lin(6, -0.5, 5.5), tzB = lin(10, -0.5, 9.5);
+  h19_pairRL = H3("h19_pairRL", "probe-seed pairs within R 0.4 of a good jet axis, both at #geq stage;R_{L};stage;weight (0 none, 1 p_{T,1}p_{T,2}/p_{T,jet}^{2}) * 4 + jet bin", 30, rlB.data(), 6, stB.data(), 8, wJB.data());
+  h19_truthRL = H3("h19_truthRL", "sim: truth charged pairs p_{T} > 0.5 within R 0.4 of a truth jet (|#eta| < 0.7);truth R_{L};status (0 all, 1 both one-to-one matched at all cuts, 2 both kinematic many-to-one) * 2 + weighted;side (0 truth jet p_{T} 10-15, 15-20, 20-30, 30-40, #geq 40; 1 matched reco jet raw bin 0-3, 4 none) * 5 + bin", 30, rlB.data(), 6, stTB.data(), 10, tzB.data());
+  h19_nJet = H1("h19_nJet", "bins 0-3: good jets per raw p_{T} bin; 4-8: truth jets (|#eta| < 0.7) per truth bin;bin;jets", 9, -0.5, 8.5);
+}
+
+void trackCaloQA::fillV19(const std::vector<Probe19> &pr, const std::vector<Jet19> &jets, float zv, const std::map<unsigned int, int> &siUse,
+                          const int nSiX[3])
+{
+  m_v19Probe += pr.size();
+  for (int c = 0; c < 3; c++) h19_siOcc->Fill(std::min(nSiX[c], 999), c, m_w);
+  auto ptc = [](float pt) { return pt < 1 ? 0 : (pt < 2 ? 1 : 2); };
+  const int nP = pr.size();
+  for (const auto &p : pr)
+  {
+    const int ns = p.si.size();
+    for (int c = 0; c < 3; c++) h19_candX->Fill(std::min(p.nCandX[c], 20), c, m_w);
+    h19_candX->Fill(std::min(ns, 20), 3, m_w);
+  }
+  // detector eta of a probe seen from the jet's calorimeter radius (as the v16/v17 cone selection)
+  auto etaDet = [&](const Probe19 &p, const Jet19 &j)
+  { return std::asinh((p.z0 / 100.0 + j.Rj * std::sinh(p.eta) - zv / 100.0) / j.Rj); };
+  auto shares = [](const Probe19 &a, const Probe19 &b)
+  {
+    for (unsigned int x : a.si)
+      if (std::binary_search(b.si.begin(), b.si.end(), x)) return true;
+    return false;
+  };
+  // C. nearest-neighbour efficiency, event-wide
+  for (int a = 0; a < nP; a++)
+  {
+    double nn = 0.4999, nnPhi = 0.9999;
+    for (int b = 0; b < nP; b++)
+    {
+      if (b == a) continue;
+      const double dp = std::abs(dphi(pr[a].phi, pr[b].phi)), de = std::abs(pr[a].eta - pr[b].eta);
+      nn = std::min(nn, std::hypot(dp, de));
+      if (de < 0.9) nnPhi = std::min(nnPhi, dp);
+    }
+    int reg = -1;
+    bool far = true;
+    for (const auto &j : jets)
+    {
+      const double ed = etaDet(pr[a], j), dp = std::abs(dphi(pr[a].phi, j.phi));
+      if (std::hypot(ed - j.eta, dp) < 1.0) far = false;
+      if (reg < 0 && j.good && std::abs(ed - j.eta) < 0.4 && dp < 1.0) reg = j.pb;
+    }
+    if (reg < 0 && far) reg = 4;
+    if (reg < 0) continue;
+    const int z = ptc(pr[a].pt) * 5 + reg;
+    h19_seedNN->Fill(nn, pr[a].stage, z, m_w);
+    h19_seedNNphi->Fill(nnPhi, pr[a].stage, z, m_w);
+  }
+  // A, B, D per good jet
+  for (const auto &j : jets)
+  {
+    if (!j.good) continue;
+    const int jb = j.pb;
+    h19_nJet->Fill(jb, m_w);
+    std::vector<int> strip, perp, cone;
+    for (int a = 0; a < nP; a++)
+    {
+      const double ed = etaDet(pr[a], j);
+      if (std::abs(ed - j.eta) >= 0.4) continue;
+      const double dp = dphi(pr[a].phi, j.phi);
+      if (std::abs(dp) < 1.0) strip.push_back(a);
+      if (std::abs(dphi(pr[a].phi, j.phi + M_PI / 2)) < 0.5) perp.push_back(a);
+      if (std::hypot(ed - j.eta, dp) < m_coneR) cone.push_back(a);
+    }
+    auto pairs = [&](const std::vector<int> &v, TH3D *h, bool full)
+    {
+      for (size_t i = 0; i < v.size(); i++)
+        for (size_t k = i + 1; k < v.size(); k++)
+        {
+          const Probe19 &a = pr[v[i]], &b = pr[v[k]];
+          const double dp = std::min(1.999, std::abs(dphi(a.phi, b.phi))), de = std::min(0.799, (double) std::abs(a.eta - b.eta));
+          const int pc = ptc(std::min(a.pt, b.pt)), sMin = std::min(a.stage, b.stage);
+          for (int s = 0; s <= sMin; s++) h->Fill(dp, de, (s * 3 + pc) * 4 + jb, m_w);
+          if (!full) continue;
+          m_v19Pair++;
+          const int like = a.q * b.q > 0 ? 1 : 0;
+          h19_pairQ->Fill(dp, de, (like * 2 + 0) * 4 + jb, m_w);
+          if (sMin >= 5) h19_pairQ->Fill(dp, de, (like * 2 + 1) * 4 + jb, m_w);
+          const int sh = shares(a, b) ? 1 : 0;
+          const int out5 = (a.stage >= 5) + (b.stage >= 5) == 2 ? 0 : ((a.stage >= 5) + (b.stage >= 5) == 1 ? 1 : 2);
+          const int out2 = (a.stage >= 2) + (b.stage >= 2) == 2 ? 0 : ((a.stage >= 2) + (b.stage >= 2) == 1 ? 1 : 2);
+          h19_pairShare->Fill(dp, de, ((sh * 3 + out5) * 3 + pc) * 4 + jb, m_w);
+          h19_pairShareFit->Fill(dp, de, ((sh * 3 + out2) * 3 + pc) * 4 + jb, m_w);
+        }
+    };
+    pairs(strip, h19_pair, true);
+    pairs(perp, h19_pairPerp, false);
+    // B: Si-seed use of fitted strip probes; lost seeds next to a kept neighbour
+    for (int ia : strip)
+    {
+      const Probe19 &a = pr[ia];
+      if (a.trk >= 0 && a.trkSi != UINT_MAX)
+      {
+        int fl = 0;
+        for (int ib : strip)
+          if (ib != ia && std::binary_search(pr[ib].si.begin(), pr[ib].si.end(), a.trkSi)) fl |= 1;
+        const auto f = siUse.find(a.trkSi);
+        if (f != siUse.end() && f->second >= 2) fl |= 2;
+        h19_siUse->Fill(ptc(a.pt), fl, jb * 2 + (a.stage >= 5 ? 1 : 0), m_w);
+      }
+      int code = 4;
+      for (int ib : strip)
+      {
+        if (ib == ia) continue;
+        const Probe19 &b = pr[ib];
+        if (b.stage < 5 || b.trkSi == UINT_MAX) continue;
+        if (std::abs(dphi(a.phi, b.phi)) >= 0.3 || std::abs(a.eta - b.eta) >= 0.9) continue;
+        const int inC = std::binary_search(a.si.begin(), a.si.end(), b.trkSi) ? 1 : 0;
+        const int fit = (a.trkSi == b.trkSi) ? 2 : 0;
+        code = code == 4 ? inC + fit : std::max(code, inC + fit);
+      }
+      h19_lost->Fill(a.stage, code, ptc(a.pt) * 4 + jb, m_w);
+    }
+    // D: pairs within the cone vs R_L, unweighted and with the EEC weight
+    for (size_t i = 0; i < cone.size(); i++)
+      for (size_t k = i + 1; k < cone.size(); k++)
+      {
+        const Probe19 &a = pr[cone[i]], &b = pr[cone[k]];
+        const double rl = std::clamp(std::hypot(dphi(a.phi, b.phi), a.eta - b.eta), 0.01001, 0.7999);
+        const double we = a.pt * b.pt / (j.rawPt * j.rawPt);
+        for (int s = 0; s <= std::min(a.stage, b.stage); s++)
+        {
+          h19_pairRL->Fill(rl, s, jb, m_w);
+          h19_pairRL->Fill(rl, s, 4 + jb, m_w * we);
+        }
+      }
+  }
+}
+
+void trackCaloQA::fillV19Truth(const std::vector<TruthPart> &tc, const std::vector<JetAxis> &tj, const std::vector<Jet19> &jets,
+                               const std::vector<int> &lvlOO, const std::vector<int> &lvlKin)
+{
+  for (const auto &t : tj)
+  {
+    if (t.pt < 10 || std::abs(t.eta) > 0.7) continue;
+    const int tb = t.pt < 15 ? 0 : (t.pt < 20 ? 1 : (t.pt < 30 ? 2 : (t.pt < 40 ? 3 : 4)));
+    int rb = 4;
+    double best = 0.3;
+    for (const auto &j : jets)
+    {
+      const double d = std::hypot(j.eta - t.eta, dphi(j.phi, t.phi));
+      if (d < best)
+      {
+        best = d;
+        rb = j.pb;
+      }
+    }
+    h19_nJet->Fill(4 + tb, m_w);
+    std::vector<int> in;
+    for (int i = 0; i < (int) tc.size() && i < (int) lvlOO.size(); i++)
+      if (tc[i].pt > 0.5 && std::hypot(tc[i].eta - t.eta, dphi(tc[i].phi, t.phi)) < m_coneR) in.push_back(i);
+    for (size_t i = 0; i < in.size(); i++)
+      for (size_t k = i + 1; k < in.size(); k++)
+      {
+        const auto &a = tc[in[i]], &b = tc[in[k]];
+        const double rl = std::clamp(std::hypot(dphi(a.phi, b.phi), a.eta - b.eta), 0.01001, 0.7999);
+        const double we = a.pt * b.pt / (t.pt * t.pt);
+        int st[3] = {1, 0, 0};
+        st[1] = lvlOO[in[i]] >= kLvlQuality && lvlOO[in[k]] >= kLvlQuality;
+        st[2] = lvlKin[in[i]] >= kLvlQuality && lvlKin[in[k]] >= kLvlQuality;
+        for (int s = 0; s < 3; s++)
+        {
+          if (!st[s]) continue;
+          for (int side = 0; side < 2; side++)
+          {
+            const int z = side * 5 + (side ? rb : tb);
+            h19_truthRL->Fill(rl, s * 2, z, m_w);
+            h19_truthRL->Fill(rl, s * 2 + 1, z, m_w * we);
+          }
+        }
+      }
+  }
 }
