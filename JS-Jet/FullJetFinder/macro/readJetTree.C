@@ -63,7 +63,7 @@ void printProgress(int cur, int total){
 // Analyze TTree "AntiKt_r04/Data" in the file passed into the function.
 // Returns false in case of errors.
 //takes list of datafiles as entry
-bool readJetTree(const std::string &dataFiles = "/sphenix/tg/tg01/hf/jkvapil/JET10_r22_npile_full/condorJob/myTestJets/outputData_000*.root"){
+bool readJetTree(const std::string &dataFiles = "/sphenix/tg/tg01/hf/xuanli/Jet30GeV_output_run29/condorJob/myTestJets/outputData_000*.root"){
    TChain *tc = new TChain("AntiKt_r04/Data"); //TTRee name
    tc->Add(dataFiles.data());
    int n_events = tc->GetEntries(); //gen total number of events
@@ -87,26 +87,27 @@ bool readJetTree(const std::string &dataFiles = "/sphenix/tg/tg01/hf/jkvapil/JET
       h_jet_n->Fill(1.0,jet_container->truth_jet_n);
 
       //reco jet loop
-      for (auto reco_jet : jet_container->recojets){
-         h_reco_jet_pt->Fill(reco_jet.pt);
+      for (auto reco_jet : jet_container->truthjets){
+         //h_reco_jet_pt->Fill(reco_jet.pt);
          //track inside jet loop
-         for (auto chConstituent : reco_jet.chConstituents){
-            h_reco_track_pt->Fill(chConstituent.pt);
-	   h_dca3d->Fill(chConstituent.sDCA3d);
+         for (auto pdgid : reco_jet.constituents_PDG_ID){
+		 std::cout<<pdgid<<std::endl;
+		 //h_reco_track_pt->Fill(chConstituent.pt);
+	   //h_dca3d->Fill(chConstituent.sDCA3d);
          }  // for (auto chConstituent : reco_jet.chConstituents)     
       }//f or (auto reco_jet : jet_container->recojets)
    } //while (reader.Next())
 
    //plotting
-   TCanvas *c = new TCanvas("c","c",2400,800);
-   c->Divide(4,1);
-   c->cd(1);
-   h_jet_n->Draw();
-   c->cd(2);
-   h_reco_jet_pt->Draw();
-   c->cd(3);
-   h_reco_track_pt->Draw();
-c->cd(4);
-h_dca3d->Draw();
+   //TCanvas *c = new TCanvas("c","c",2400,800);
+   //c->Divide(4,1);
+   //c->cd(1);
+   //h_jet_n->Draw();
+   //c->cd(2);
+   //h_reco_jet_pt->Draw();
+   //c->cd(3);
+   //h_reco_track_pt->Draw();
+//c->cd(4);
+//h_dca3d->Draw();
    return true;
 }
