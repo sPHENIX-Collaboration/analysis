@@ -101,6 +101,8 @@ class trackJetEEC : public SubsysReco
   void setQualityCut(float q) { m_qualityCut = q; }
   void setTrackPtMin(float pt) { m_trkPtMin = pt; }
   void setSiShareMin(int n) { m_siShareMin = n; }  // T1 link threshold (shared Si clusters)
+  // T1-order test: v = 2, 3 filled and trkKeepAlt written only when on (when off, v2 and v3 stay empty)
+  void setT1OrderTest(bool b) { m_t1OrderTest = b; }
 
   // sim
   void setDoTruth(bool b) { m_doTruth = b; }
@@ -122,7 +124,7 @@ class trackJetEEC : public SubsysReco
   }
 
   static constexpr int kNReq = 3;
-  static constexpr int kNVar = 2;
+  static constexpr int kNVar = 4;  // v: 0 T0, 1 T1 (nominal), 2 T1 before C0, 3 T1 before C0 with C0-passing ranked first
 
  private:
   struct Part
@@ -158,6 +160,7 @@ class trackJetEEC : public SubsysReco
   int m_minIntt{1}, m_minMvtx{2}, m_minTpc{25};
   float m_qualityCut{10}, m_trkPtMin{0.5};
   int m_siShareMin{2};
+  bool m_t1OrderTest{false};
   float m_coneR{0.4}, m_partEtaMax{1.1};
   bool m_doTruth{true};
   float m_leadTruthLo{-1}, m_leadTruthHi{-1}, m_leadRecoMax{-1};
@@ -184,6 +187,8 @@ class trackJetEEC : public SubsysReco
   TH3D *h22_eecCal{nullptr};         // same, z calibrated bin
   TH3D *h22_nTrkRaw{nullptr};        // x tracks in the cone, y v * kNReq + r, z raw bin
   TH3D *h22_nTrkCal{nullptr};        // same, z calibrated bin
+  TH1D *h22_t1Order{nullptr};
+  TH1D *h22_t1WinFail{nullptr};
   TH3D *h22_trkPtCal{nullptr};       // x track pT, y v * kNReq + r, z calibrated bin
   // sim
   TH1D *h22_truthJetPt{nullptr};     // truth jets |eta| < 0.7, |z_truth| < 10
@@ -201,7 +206,7 @@ class trackJetEEC : public SubsysReco
     float w{0}, zv{0}, rawPt{0}, calPt{0}, eta{0}, phi{0}, oh{0}, em{0}, ih{0};
     float tPt{-1}, tEta{0}, tPhi{0}, tDR{-1};
     std::vector<float> trkPt, trkEta, trkPhi, trkDR;
-    std::vector<int> trkQ, trkKeep;
+    std::vector<int> trkQ, trkKeep, trkKeepAlt;
     std::vector<float> tchPt, tchEta, tchPhi;
   } m_j;
 };

@@ -179,7 +179,7 @@ int trackJetEEC::Init(PHCompositeNode * /*topNode*/)
   const auto yB = lin(nY, -0.5, nY - 0.5), yV = lin(kNVar * kNReq, -0.5, kNVar * kNReq - 0.5), y2 = lin(2, -0.5, 1.5);
   const auto yR2 = lin(kNReq * 2, -0.5, kNReq * 2 - 0.5), rB = lin(kNReq, -0.5, kNReq - 0.5);
   const auto nTB = lin(41, -0.5, 40.5), ptB = lin(60, 0, 30), jB = lin(100, 0, 100), fB = lin(22, -0.05, 1.05), pB = lin(2, -0.5, 1.5);
-  const std::string yT = "(v * 3 + r) * 2 + weighted (v: 0 T0, 1 T1; r: 0 none, 1 #geq 1 T1 track, 2 v21 good)";
+  const std::string yT = "(v * 3 + r) * 2 + weighted (v: 0 T0, 1 T1, 2 T1 before C0, 3 T1 before C0 ranked by C0; r: 0 none, 1 #geq 1 T1 track, 2 v21 good)";
 
   h_sampleNorm = H1("h_sampleNorm", "sample normalisation;1 events, 2 #sigma x events, 3 pass, 4 truth window, 5 reco max;", 6, -0.5, 5.5);
   h22_evtCutflow = H1("h22_evtCutflow", "events;0 sample cuts, 1 MBD, 2 track vertex, 3 |z_{vtx}|, 4 #geq 1 jet, 5 timing;", 6, -0.5, 5.5);
@@ -192,6 +192,8 @@ int trackJetEEC::Init(PHCompositeNode * /*topNode*/)
   h22_eecCal = H3("h22_eecCal", ("in-jet track pairs, weight p_{T,i}p_{T,j};R_{L};" + yT + ";calibrated p_{T} bin").c_str(), 30, m_rlB.data(), nY, yB.data(), nCal, m_calEdges.data());
   h22_nTrkRaw = H3("h22_nTrkRaw", "tracks in the cone;n;v * 3 + r;raw p_{T}", 41, nTB.data(), kNVar * kNReq, yV.data(), nRaw, m_rawEdges.data());
   h22_nTrkCal = H3("h22_nTrkCal", "tracks in the cone;n;v * 3 + r;calibrated p_{T}", 41, nTB.data(), kNVar * kNReq, yV.data(), nCal, m_calEdges.data());
+  h22_t1Order = H1("h22_t1Order", "T1 order test (unweighted);0 C0, 1-3 removed v1/v2/v3, 4 v1 kept v2 rm, 5 v1 rm v2 kept, 6 v1 kept v3 rm, 7 v1 rm v3 kept, 8-9 = 4,6 with p_{T} > 5, 10 groups, 11 with crossing #neq 0, 12 bridges;", 13, -0.5, 12.5);
+  h22_t1WinFail = H1("h22_t1WinFail", "T1-first winner failing C0;first failed cut (1 crossing, 2 vertex list, 3 DCA, 4 INTT, 5 MVTX, 6 TPC, 7 quality, 8 p_{T});", 9, -0.5, 8.5);
   h22_trkPtCal = H3("h22_trkPtCal", "tracks in the cone;p_{T} [GeV];v * 3 + r;calibrated p_{T}", 60, ptB.data(), kNVar * kNReq, yV.data(), nCal, m_calEdges.data());
   if (m_doTruth)
   {
@@ -225,6 +227,7 @@ int trackJetEEC::Init(PHCompositeNode * /*topNode*/)
     m_tree->Branch("trkDR", &m_j.trkDR);
     m_tree->Branch("trkQ", &m_j.trkQ);
     m_tree->Branch("trkKeep", &m_j.trkKeep);
+    if (m_t1OrderTest) m_tree->Branch("trkKeepAlt", &m_j.trkKeepAlt);
     if (m_doTruth)
     {
       m_tree->Branch("tPt", &m_j.tPt);
@@ -401,35 +404,64 @@ int trackJetEEC::process_event(PHCompositeNode *topNode)
     int q{0};
     unsigned int siId{UINT_MAX};
     std::vector<uint64_t> kSi;
-    bool keep{true};
+    bool keep{true};               // v1: T1 among the C0 tracks (nominal)
+    bool keepA{true}, keepB{true};  // v2: T1 over all tracks, then C0; v3: the same, winner ranked by (passes C0, chi2/ndf)
   };
   std::vector<T> c0;
+  // T1-order test: every track with its Si cluster keys and the first C0 cut it fails (0 = passes C0)
+  struct P
+  {
+    unsigned int siId{UINT_MAX};
+    std::vector<uint64_t> kSi;
+    float quality{0};
+    int fail{0}, c0idx{-1};
+  };
+  std::vector<P> pool;
+  auto siKeysOf = [&](unsigned int id, std::vector<uint64_t> &out)
+  {
+    if (const TrackSeed *ss = siSeeds && id < siSeeds->size() ? siSeeds->get(id) : nullptr)
+    {
+      for (auto ck = ss->begin_cluster_keys(); ck != ss->end_cluster_keys(); ++ck) out.push_back(*ck);
+      std::sort(out.begin(), out.end());
+    }
+  };
   for (const auto &[key, track] : *trackmap)
   {
     if (!track) continue;
     const double px = track->get_px(), py = track->get_py(), pz = track->get_pz();
     const double tpt = std::hypot(px, py);
     if (!std::isfinite(tpt) || tpt <= 0) continue;
+    const float quality = track->get_quality();
+    auto addPool = [&](int fail, int idx)
+    {
+      if (!m_t1OrderTest) return;
+      P p;
+      p.siId = track->get_silicon_seed_id();
+      siKeysOf(p.siId, p.kSi);
+      p.quality = std::isfinite(quality) ? quality : 1e9;
+      p.fail = fail;
+      p.c0idx = idx;
+      pool.push_back(std::move(p));
+    };
     h22_trkCutflow->Fill(0., m_w);
-    if (track->get_crossing() != 0) continue;
+    if (track->get_crossing() != 0) { addPool(1, -1); continue; }
     h22_trkCutflow->Fill(1., m_w);
-    if (!inVtx.count(key)) continue;
+    if (!inVtx.count(key)) { addPool(2, -1); continue; }
     h22_trkCutflow->Fill(2., m_w);
     const auto dca = TrackAnalysisUtils::get_dca(track, vpos);
-    if (std::abs(dca.first.first) > m_dcaXYCut || std::abs(dca.second.first) > m_dcaZCut) continue;
+    if (std::abs(dca.first.first) > m_dcaXYCut || std::abs(dca.second.first) > m_dcaZCut) { addPool(3, -1); continue; }
     h22_trkCutflow->Fill(3., m_w);
     int nMv = 0, nIn = 0, nTp = 0;
     countClusters(track, nMv, nIn, nTp);
-    if (nIn < m_minIntt) continue;
+    if (nIn < m_minIntt) { addPool(4, -1); continue; }
     h22_trkCutflow->Fill(4., m_w);
-    if (nMv < m_minMvtx) continue;
+    if (nMv < m_minMvtx) { addPool(5, -1); continue; }
     h22_trkCutflow->Fill(5., m_w);
-    if (nTp < m_minTpc) continue;
+    if (nTp < m_minTpc) { addPool(6, -1); continue; }
     h22_trkCutflow->Fill(6., m_w);
-    const float quality = track->get_quality();
-    if (!(quality < m_qualityCut)) continue;
+    if (!(quality < m_qualityCut)) { addPool(7, -1); continue; }
     h22_trkCutflow->Fill(7., m_w);
-    if (!(tpt > m_trkPtMin)) continue;
+    if (!(tpt > m_trkPtMin)) { addPool(8, -1); continue; }
     h22_trkCutflow->Fill(8., m_w);
     T t;
     t.pt = tpt;
@@ -440,36 +472,40 @@ int trackJetEEC::process_event(PHCompositeNode *topNode)
     t.q = track->get_charge();
     t.siId = track->get_silicon_seed_id();
     // Si seed by its stored index only, as v21 (the seed pointers are not restored from the DST)
-    if (const TrackSeed *ss = siSeeds && t.siId < siSeeds->size() ? siSeeds->get(t.siId) : nullptr)
-    {
-      for (auto ck = ss->begin_cluster_keys(); ck != ss->end_cluster_keys(); ++ck) t.kSi.push_back(*ck);
-      std::sort(t.kSi.begin(), t.kSi.end());
-    }
+    siKeysOf(t.siId, t.kSi);
+    addPool(0, c0.size());
     c0.push_back(std::move(t));
   }
+  // union-find over a list of (siId, sorted Si keys): link when the same Si seed or >= m_siShareMin shared Si clusters
+  auto groupsOf = [&](int n, auto siIdOf, auto keysOf)
   {
-    const int n = c0.size();
     std::vector<int> par(n);
     for (int k = 0; k < n; k++) par[k] = k;
     std::function<int(int)> root = [&](int x) { return par[x] == x ? x : (par[x] = root(par[x])); };
     for (int i = 0; i < n; i++)
       for (int k = i + 1; k < n; k++)
       {
-        const T &A = c0[i], &B = c0[k];
         int ns;
-        if (A.siId != UINT_MAX && A.siId == B.siId)
+        if (siIdOf(i) != UINT_MAX && siIdOf(i) == siIdOf(k))
           ns = 99;
         else
         {
-          if (A.kSi.empty() || B.kSi.empty()) continue;
-          ns = nSharedSorted(A.kSi, B.kSi);
+          if (keysOf(i).empty() || keysOf(k).empty()) continue;
+          ns = nSharedSorted(keysOf(i), keysOf(k));
         }
         if (ns >= m_siShareMin) par[root(i)] = root(k);
       }
     std::map<int, std::vector<int>> grp;
     for (int k = 0; k < n; k++) grp[root(k)].push_back(k);
+    return grp;
+  };
+  std::vector<int> c0Root(c0.size());
+  {
+    const int n = c0.size();
+    const auto grp = groupsOf(n, [&](int i) { return c0[i].siId; }, [&](int i) -> const std::vector<uint64_t> & { return c0[i].kSi; });
     for (const auto &[r, v] : grp)
     {
+      for (int k : v) c0Root[k] = r;
       if (v.size() < 2) continue;
       int b = v[0];
       for (int k : v)
@@ -484,6 +520,50 @@ int trackJetEEC::process_event(PHCompositeNode *topNode)
         h22_trkCutflow->Fill(9., m_w);
       else
         m_nT1Rm++;
+    }
+  }
+  if (m_t1OrderTest)
+  {
+    const auto grp = groupsOf(pool.size(), [&](int i) { return pool[i].siId; }, [&](int i) -> const std::vector<uint64_t> & { return pool[i].kSi; });
+    for (const auto &[r, v] : grp)
+    {
+      if (v.size() < 2) continue;
+      int a = v[0], b = v[0];
+      for (int k : v)
+      {
+        if (pool[k].quality < pool[a].quality) a = k;
+        const bool kc = pool[k].fail == 0, bc = pool[b].fail == 0;
+        if ((kc && !bc) || (kc == bc && pool[k].quality < pool[b].quality)) b = k;
+      }
+      std::set<int> roots, fails;
+      int nC0 = 0;
+      for (int k : v)
+      {
+        fails.insert(pool[k].fail);
+        if (pool[k].c0idx < 0) continue;
+        nC0++;
+        roots.insert(c0Root[pool[k].c0idx]);
+        if (k != a) c0[pool[k].c0idx].keepA = false;
+        if (k != b) c0[pool[k].c0idx].keepB = false;
+      }
+      if (nC0 == 0) continue;
+      h22_t1Order->Fill(10);                               // pool groups (>= 2 tracks) with a C0 member
+      if (fails.count(1)) h22_t1Order->Fill(11);           // ... that contain a crossing != 0 track
+      if (roots.size() > 1) h22_t1Order->Fill(12);         // ... that join >= 2 C0-only groups (bridge)
+      if (pool[a].fail != 0) h22_t1WinFail->Fill(pool[a].fail);  // T1-first winner fails C0 (stage)
+    }
+    for (const auto &t : c0)
+    {
+      h22_t1Order->Fill(0);
+      if (!t.keep) h22_t1Order->Fill(1);
+      if (!t.keepA) h22_t1Order->Fill(2);
+      if (!t.keepB) h22_t1Order->Fill(3);
+      if (t.keep && !t.keepA) h22_t1Order->Fill(4);
+      if (!t.keep && t.keepA) h22_t1Order->Fill(5);
+      if (t.keep && !t.keepB) h22_t1Order->Fill(6);
+      if (!t.keep && t.keepB) h22_t1Order->Fill(7);
+      if (t.keep && !t.keepA && t.pt > 5) h22_t1Order->Fill(8);
+      if (t.keep && !t.keepB && t.pt > 5) h22_t1Order->Fill(9);
     }
   }
 
@@ -656,6 +736,8 @@ int trackJetEEC::process_event(PHCompositeNode *topNode)
       const Part p{c0[k].pt, c0[k].eta, c0[k].phi};
       pv2[0].push_back(p);
       if (c0[k].keep) pv2[1].push_back(p);
+      if (m_t1OrderTest && c0[k].keepA) pv2[2].push_back(p);
+      if (m_t1OrderTest && c0[k].keepB) pv2[3].push_back(p);
     }
     // matched truth jet
     const TJet *tm = nullptr;
@@ -729,6 +811,7 @@ int trackJetEEC::process_event(PHCompositeNode *topNode)
       m_j.trkDR.clear();
       m_j.trkQ.clear();
       m_j.trkKeep.clear();
+      m_j.trkKeepAlt.clear();
       for (size_t i = 0; i < cone.size(); i++)
       {
         const T &t = c0[cone[i]];
@@ -738,6 +821,7 @@ int trackJetEEC::process_event(PHCompositeNode *topNode)
         m_j.trkDR.push_back(dax[i]);
         m_j.trkQ.push_back(t.q);
         m_j.trkKeep.push_back(t.keep ? 1 : 0);
+        m_j.trkKeepAlt.push_back((t.keepA ? 1 : 0) | (t.keepB ? 2 : 0));
       }
       m_j.tPt = tm ? tm->pt : -1;
       m_j.tEta = tm ? tm->eta : 0;
