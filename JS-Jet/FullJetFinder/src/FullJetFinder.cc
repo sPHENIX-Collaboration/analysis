@@ -395,10 +395,12 @@ int FullJetFinder::process_event(PHCompositeNode *topNode)
           } else if(n_mvtx_hits > 0 && n_intt_hits > 0){
               GetDistanceFromVertex(trk,vtx,DCA_xy,DCA_xy_unc,DCA_3d,chi2_3d);
               double dot = (trk->get_x() - vtx->get_x()) * jet->get_px() + (trk->get_y() - vtx->get_y()) * jet->get_py();
-              sign = int(dot/std::abs(dot));
+              //sign = int(dot/std::abs(dot));
+              sign = (dot > 0) ? 1 : (dot < 0) ? -1 : 0;
 
               double dot_3d = (trk->get_x() - vtx->get_x()) * jet->get_px() + (trk->get_y() - vtx->get_y()) * jet->get_py() + (trk->get_z() - vtx->get_z()) * jet->get_pz();
-              sign_3d = int(dot_3d/std::abs(dot_3d));
+              //sign_3d = int(dot_3d/std::abs(dot_3d));
+              sign_3d = (dot_3d > 0) ? 1 : (dot_3d < 0) ? -1 : 0;
 //std::cout<<"DCA3d "<<DCA_3d<<" chi23d "<<chi2_3d<<" dot_3d "<<dot_3d<<" sign "<<sign_3d<<std::endl;
               //std::cout<<" signdca:"<< sign*std::abs(DCA_xy/DCA_xy_unc)<<std::endl;
           }
@@ -509,79 +511,170 @@ int FullJetFinder::process_event(PHCompositeNode *topNode)
         mtruthjet.e = truthjet->get_e();
 
 
-        //jet-tarck PDG identification
-        TString taggedPDGIDs[] = {"B-Meson","CharmedMeson","CharmedBaryon", "B-Baryon"};
-        int forbiddenPDGIDs[] = {1,2,3,4,5,6,7,8,21,22}; 
-        int nChTrackstruth = 0;
+//jet-track PDG identification
+TString taggedPDGIDs[] = {"B-Meson", "CharmedMeson", "CharmedBaryon", "B-Baryon"};
+int forbiddenPDGIDs[] = {
+  1, 2, 3, 4, 5, 6,   // quarks
+  21,                  // gluon
+  22                   // photon, keep only if you want to stop here too
+};
+int nChTrackstruth = 0;
 
-        //loop over jet constituents
-        //for(auto citer = truthjet->begin_comp(); citer != truthjet->end_comp(); ++citer){
-          
-        for (const auto& comp : truthjet->get_comp_vec()){
-          //std::cout<<"constituent: "<<std::endl;
-          //PHG4Particle *g4part = truthinfo->GetPrimaryParticle(citer->second);
-          PHG4Particle *g4part = truthinfo->GetPrimaryParticle(comp.second);       
-	        HepMC::GenParticle* constituent = hepMCGenEvent->barcode_to_particle(g4part->get_barcode());
-          if(std::abs((TDatabasePDG::Instance()->GetParticle((constituent)->pdg_id()))->Charge()) > 10e-4) nChTrackstruth++;
+// Loop over jet constituents
+//std::cout<<"new JET"<<std::endl;
+for (const auto& comp : truthjet->get_comp_vec()){
+  if (comp.first != Jet::SRC::PARTICLE) continue;
 
-          //mother track tagged, stop search
-          if (std::find(std::begin(taggedPDGIDs), std::end(taggedPDGIDs), TString((TDatabasePDG::Instance()->GetParticle((constituent)->pdg_id()))->ParticleClass())) != std::end(taggedPDGIDs)){
-            //std::cout<<"mother tagged, pushing pdg id: "<<(constituent)->pdg_id()<<std::endl;
-              mtruthjet.constituents_PDG_ID.push_back((constituent)->pdg_id());
-              //continue; keep searching
-          }
-          //std::cout<<"recursive search: "<<std::endl;
-          int i = -1;
-          //not yet tagged, begin history search
-    	    while (!constituent->is_beam()){
-            i++;
-            //std::cout<<"i: "<<i<<std::endl;
-            bool breakOut = false;
-            bool taggedHF = false;
-            for (HepMC::GenVertex::particle_iterator mother = constituent->production_vertex()->particles_begin(HepMC::parents); mother != constituent->production_vertex()->particles_end(HepMC::parents); ++mother){
-              //std::cout<<"inside for"<<std::endl;
-              //found HF in parent tree
-              if (std::find(std::begin(taggedPDGIDs), std::end(taggedPDGIDs), TString((TDatabasePDG::Instance()->GetParticle((*mother)->pdg_id()))->ParticleClass())) != std::end(taggedPDGIDs)){
-                //taggedHF = true;
-                //std::cout<<"taggedHF, pushing pdg id: "<<(*mother)->pdg_id()<<std::endl;
-                mtruthjet.constituents_PDG_ID.push_back((*mother)->pdg_id());
-                //break;
-              }
-              //reached partonic level, break search
-              if (std::find(std::begin(forbiddenPDGIDs), std::end(forbiddenPDGIDs), abs((*mother)->pdg_id())) != std::end(forbiddenPDGIDs)){
-                //std::cout<<"partonic reached, pdg id: "<<(*mother)->pdg_id()<<std::endl;
-                //(*mother)->production_vertex()->print();
-                /*for (HepMC::GenVertex::particle_iterator mother2 = (*mother)->production_vertex()->particles_begin(HepMC::parents); mother2 != constituent->production_vertex()->particles_end(HepMC::parents); ++mother2){
-                    (*mother2)->production_vertex()->print();
-                }*/
-                if(abs((*mother)->pdg_id()) == 4 || abs((*mother)->pdg_id()) == 5){
-                  quark HFquark;
-                  HFquark.vtx_barcode = (*mother)->production_vertex()->barcode();
-                  HFquark.pdgid = (*mother)->pdg_id();  
-                  HFquark.px = (*mother)->momentum().px(); 
-                  HFquark.py = (*mother)->momentum().py(); 
-                  HFquark.pz = (*mother)->momentum().pz(); 
-                  HFquark.e = (*mother)->momentum().e(); 
-                  mtruthjet.constituents_origin_quark.push_back(HFquark);
-                //(*mother)->production_vertex()->print();
-                //(*mother)->print();
-                //std::cout<<"v "<<(*mother)->production_vertex()->barcode()<<" "<<(*mother)->momentum().e()<<" "<<(*mother)->momentum().px()<<" "<<(*mother)->momentum().py()<<" "<<(*mother)->momentum().pz()<<std::endl;
-                }
-                breakOut = true;
-                break;
-              }
-              //if(constituent->is_beam()) break;
-              //std::cout<<"no HF or partonic, pdgid: "<<(*mother)->pdg_id()<<" continue search in history"<<std::endl;
-              
-              constituent = *mother;
-            }
-            //if (taggedHF)std::cout<<"TAGGED HF"<<std::endl;
-            if (breakOut || taggedHF){
-              //std::cout<<"breaking breakOut: "<<(breakOut?"true":"false")<<" taggedHF "<<(taggedHF?"true":"false")<<std::endl;
-              break;
-            } 
-          }
-        }// end loop over constituents
+  PHG4Particle* g4part = truthinfo->GetParticle(comp.second);
+  if (!g4part) continue;
+  //std::cout<<"new TRACK"<<std::endl;
+
+  // =========================
+  // CHARGED TRACK COUNT
+  // =========================
+
+  auto pdgEntry = TDatabasePDG::Instance()->GetParticle(g4part->get_pid());
+  if (pdgEntry && std::abs(pdgEntry->Charge()) > 1e-4) nChTrackstruth++;
+
+  // =========================
+  // G4 HISTORY WALK
+  // =========================
+
+  PHG4Particle* p = g4part;
+
+  while (p){
+    int pid = p->get_pid();
+    //int abs_pid = std::abs(pid);
+
+    auto pdgP = TDatabasePDG::Instance()->GetParticle(pid);
+
+    // =========================
+    // G4 HADRON TAG
+    // =========================
+    //std::cout << "[G4 ID] " << pid << std::endl;
+    if (pdgP && std::find(std::begin(taggedPDGIDs), std::end(taggedPDGIDs), TString(pdgP->ParticleClass())) != std::end(taggedPDGIDs)){
+      //std::cout << "[HADRON TAG - G4] " << pid << std::endl;
+
+      // Keep repeated entries:
+      // each jet track stores its complete HF history.
+      mtruthjet.constituents_PDG_ID.push_back(pid);
+    }
+
+    HepMC::GenParticle* constituent = nullptr;
+    if (p->get_barcode() != 0){
+      constituent = hepMCGenEvent->barcode_to_particle(p->get_barcode());
+    }
+
+    // =========================
+    // HEPMC HISTORY WALK
+    // =========================
+
+    while (constituent){
+      int hpid = constituent->pdg_id();
+      int abs_hpid = std::abs(hpid);
+
+      auto pdgH = TDatabasePDG::Instance()->GetParticle(hpid);
+
+
+      // =========================
+      // HEPMC HADRON TAG
+      // =========================
+      //std::cout << "[HEPMC ID] " << hpid << std::endl;
+
+      if (pdgH && std::find(std::begin(taggedPDGIDs), std::end(taggedPDGIDs), TString(pdgH->ParticleClass())) != std::end(taggedPDGIDs)){
+        //std::cout << "[HADRON TAG - HEPMC] " << hpid << std::endl;
+        mtruthjet.constituents_PDG_ID.push_back(hpid);
+      }
+
+
+      // =========================
+      // HEPMC QUARK TAG
+      // =========================
+
+      if (abs_hpid == 4 || abs_hpid == 5)
+      {
+        //std::cout << "[QUARK TAG - HEPMC] " << hpid << std::endl;
+
+        quark HFquark;
+
+        HFquark.vtx_barcode = constituent->production_vertex() ? constituent->production_vertex()->barcode(): -1;
+
+        HFquark.pdgid = hpid;
+        HFquark.px = constituent->momentum().px();
+        HFquark.py = constituent->momentum().py();
+        HFquark.pz = constituent->momentum().pz();
+        HFquark.e  = constituent->momentum().e();
+
+        // Keep repeated quarks for every track history.
+        mtruthjet.constituents_origin_quark.push_back(HFquark);
+      }
+
+
+      // Stop when there is no production vertex.
+      if (!constituent->production_vertex()){
+        break;
+      }
+      // =========================
+      // STOP AT PARTON
+      // =========================
+
+        if (std::find(std::begin(forbiddenPDGIDs), std::end(forbiddenPDGIDs), abs_hpid) != std::end(forbiddenPDGIDs)){
+          break;
+        }
+
+
+
+      // Follow the first HepMC mother, as in the original code.
+      HepMC::GenParticle* motherParticle = nullptr;
+
+      for (HepMC::GenVertex::particle_iterator mother = constituent->production_vertex()->particles_begin(HepMC::parents); mother != constituent->production_vertex()->particles_end(HepMC::parents); ++mother){
+        motherParticle = *mother;
+        break;
+      }
+
+      if (!motherParticle)
+        break;
+
+      constituent = motherParticle;
+    }
+
+
+    // =========================
+    // MOVE TO G4 PARENT
+    // =========================
+
+    int parent_id = p->get_parent_id();
+
+    if (parent_id == 0)
+      break;
+
+    p = truthinfo->GetParticle(parent_id);
+
+    if (!p)
+      break;
+  }
+}
+
+
+      // =========================
+      // FINAL SUMMARY
+      // =========================
+      /* std::cout << "=== JET SUMMARY ===" << std::endl;
+      std::cout << "pT: " << truthjet->get_pt() << std::endl;
+
+      std::cout << "Your Hadron tag: " << (jet_has_hadron ? "YES" : "NO") << std::endl;
+      std::cout << "Your Quark tag:  " << (jet_has_quark  ? "YES" : "NO") << std::endl;
+
+      std::cout << "Colleague tag:   ";
+      if (jet_has_colleague_b) std::cout << "b";
+      else if (jet_has_colleague_c) std::cout << "c";
+      else std::cout << "light";
+      std::cout << std::endl;
+
+      std::cout << "===================" << std::endl; */
+
+
+
 
         mtruthjet.num_ChConstituents = nChTrackstruth ;
         m_container[input]->truthjets.push_back(mtruthjet);
