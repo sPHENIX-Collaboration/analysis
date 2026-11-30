@@ -13,6 +13,7 @@ AM_LDFLAGS = \
 
 pkginclude_HEADERS = \
   trackCaloQA.h \
+  trackJetEEC.h \
   trackCaloEventDisplay.h
 
 lib_LTLIBRARIES = \
@@ -20,6 +21,7 @@ lib_LTLIBRARIES = \
 
 libTrackCaloQA_la_SOURCES = \
   trackCaloQA.cc \
+  trackJetEEC.cc \
   trackCaloEventDisplay.cc
 
 libTrackCaloQA_la_LIBADD = \
