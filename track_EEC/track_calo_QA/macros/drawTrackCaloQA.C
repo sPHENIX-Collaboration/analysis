@@ -9,7 +9,7 @@
  * stitched as sum_s h_s / N_s with N_s = events processed (h_sampleNorm bin 1).
  * Normalisation: means (<N>, <sum pT>, ...) need none; distributions are unit-area shapes,
  * "per jet" (divided by the selected jets) or "per event" (divided by the selected events).
- * Colours: data black points, sim reco red squares, truth blue line (truth particles around truth
+ * Markers / colours: data black circles, sim reco red triangles, truth blue line (truth particles around truth
  * jets), green line (truth particles around the reco calo jet axis). Open markers / dashed lines
  * are the perpendicular cone or the negative charge where noted.
  */
@@ -300,7 +300,7 @@ struct Cv
   std::string opt;
 };
 Cv cD(TH1 *h, const std::string &lab = "data", int mk = 20) { return {h, lab, cData, mk, 1, "PE"}; }
-Cv cS(TH1 *h, const std::string &lab = "sim reco", int mk = 21) { return {h, lab, cSim, mk, 1, "PE"}; }
+Cv cS(TH1 *h, const std::string &lab = "sim reco", int mk = 22) { return {h, lab, cSim, mk, 1, "PE"}; }
 Cv cT(TH1 *h, const std::string &lab = "truth", int ls = 1) { return {h, lab, cTruth, 1, ls, "HIST"}; }
 Cv cTc(TH1 *h, const std::string &lab = "truth, calo axis", int ls = 1) { return {h, lab, cTruthCalo, 1, ls, "HIST"}; }
 Cv cL(TH1 *h, const std::string &lab, int col, int mk, const std::string &opt = "PE", int ls = 1) { return {h, lab, col, mk, ls, opt}; }
@@ -425,7 +425,7 @@ void overlay(std::vector<Cv> cs, const std::string &title, const std::string &xt
     al->SetLineWidth(c.opt.find("HIST") != std::string::npos ? 2 : 1);
     am->SetMarkerColor(c.col);
     am->SetMarkerStyle(c.mk);
-    am->SetMarkerSize(0.8);
+    am->SetMarkerSize(c.mk == 22 || c.mk == 26 || c.mk == 23 || c.mk == 32 ? 1.15 : 0.9);
     if (!c.lab.empty()) leg->AddEntry(obj, c.lab.c_str(), c.opt.find("P") != std::string::npos ? "pe" : "l");
   }
   if (nLab) leg->Draw();
@@ -726,7 +726,7 @@ void pagesCounts(int o, int c)
     for (int L = 0; L < nL; L++)
     {
       cd(L + 1);
-      overlay({cD(profX(dj[L]), "data jet"), cD(profX(dp[L]), "data perp", 24), cS(profX(sj[L]), "sim jet"), cS(profX(sp[L]), "sim perp", 25),
+      overlay({cD(profX(dj[L]), "data jet"), cD(profX(dp[L]), "data perp", 24), cS(profX(sj[L]), "sim jet"), cS(profX(sp[L]), "sim perp", 26),
                cT(profX(tj), "truth jet"), cT(profX(tpp), "truth perp", 2)},
               lvlLab(o, L), "p_{T}^{jet} [GeV]", qy, false, jetLo, jetHi);
     }
@@ -737,7 +737,7 @@ void pagesCounts(int o, int c)
     {
       cd(L + 1);
       overlay({cD(norm(projY(dj[L], jetLo, jetHi)), "data jet"), cD(norm(projY(dp[L], jetLo, jetHi)), "data perp", 24),
-               cS(norm(projY(sj[L], jetLo, jetHi)), "sim jet"), cS(norm(projY(sp[L], jetLo, jetHi)), "sim perp", 25),
+               cS(norm(projY(sj[L], jetLo, jetHi)), "sim jet"), cS(norm(projY(sp[L], jetLo, jetHi)), "sim perp", 26),
                cT(norm(projY(tj, jetLo, jetHi)), "truth jet"), cT(norm(projY(tpp, jetLo, jetHi)), "truth perp", 2)},
               lvlLab(o, L), isN ? "N in cone" : "#Sigma p_{T} in cone [GeV]", "fraction of jets", true, isN ? -0.5 : 0, isN ? 40.5 : 40);
     }
@@ -774,7 +774,7 @@ void pagesCounts(int o, int c)
 
 void pageLevelSummary(int o)
 {
-  pageN(std::string(objTitle[o]) + ": means vs cut level, 15 < p_{T}^{jet} < 70 GeV (points: data full, sim open; dashed: truth)",
+  pageN(std::string(objTitle[o]) + ": means vs cut level, 15 < p_{T}^{jet} < 70 GeV (points: data circles, sim triangles; dashed: truth)",
         std::string(objTitle[o]) + " - summary vs level", 4);
   int k = 0;
   for (const std::string q : {"n", "sumPt"})
@@ -786,7 +786,7 @@ void pageLevelSummary(int o)
       for (int c = 0; c < kNPt; c++)
       {
         cs.push_back(cL(meanVsLevel(D(hn(q, o, c, cone)), o, jetLo, jetHi), std::string("data ") + ptTitle[c], ptCol[c], 20));
-        cs.push_back(cL(meanVsLevel(S(hn(q, o, c, cone)), o, jetLo, jetHi), std::string("sim ") + ptTitle[c], ptCol[c], 25));
+        cs.push_back(cL(meanVsLevel(S(hn(q, o, c, cone)), o, jetLo, jetHi), std::string("sim ") + ptTitle[c], ptCol[c], 22));
         cs.push_back(cL(flatVsLevel(projY(S2("h_t_" + q + "_" + ptName[c] + "_" + cone), jetLo, jetHi), o), "truth", ptCol[c], 1, "HIST", 2));
       }
       overlay(cs, cone + " cone", "", q == "n" ? "<N>" : "<#Sigma p_{T}> [GeV]", false);
@@ -883,7 +883,7 @@ void pagesGeometry(int o)
   {
     cd(L + 1);
     overlay({cD(profY(zSlice(D("h_dPhi_pt_" + on + "_pos"), L)), "data +"), cD(profY(zSlice(D("h_dPhi_pt_" + on + "_neg"), L)), "data -", 24),
-             cS(profY(zSlice(S("h_dPhi_pt_" + on + "_pos"), L)), "sim +"), cS(profY(zSlice(S("h_dPhi_pt_" + on + "_neg"), L)), "sim -", 25),
+             cS(profY(zSlice(S("h_dPhi_pt_" + on + "_pos"), L)), "sim +"), cS(profY(zSlice(S("h_dPhi_pt_" + on + "_neg"), L)), "sim -", 26),
              cTc(profY(S2("h_tc_dPhi_pt_pos")), "truth +, calo axis"), cTc(profY(S2("h_tc_dPhi_pt_neg")), "truth -, calo axis", 2)},
             lvlLab(o, L), "p_{T} [GeV]", "<#phi - #phi_{jet}>", false, 0.2, 20, NAN, NAN, true);
   }
@@ -924,7 +924,7 @@ void pagesInclusive(int o)
   TH1 *dep = D("h_etaPhi_" + on), *sep = S("h_etaPhi_" + on);
   const double nED = nEvtD(), nES = nEvtS();
 
-  pageN(ot + " in selected events: p_{T} spectra and survival per cut level (survival: data full, sim open)", ot + " - pT and survival", 6);
+  pageN(ot + " in selected events: p_{T} spectra and survival per cut level (survival: data circles, sim triangles)", ot + " - pT and survival", 6);
   cd(1);
   {
     std::vector<Cv> cs;
@@ -960,13 +960,13 @@ void pagesInclusive(int o)
         sd = k == 1 ? projX(e) : projY(e);
       }
       cs.push_back(cL(ratio(dn, dd), lvlLab(o, L), lvlCol[L], 20));
-      cs.push_back(cL(ratio(sn, sd), "", lvlCol[L], 24));
+      cs.push_back(cL(ratio(sn, sd), "", lvlCol[L], 22));
     }
     const char *xt[3] = {"p_{T} [GeV]", "#eta", "#phi"};
     overlay(cs, std::string("fraction of '") + lvlLab(o, 0) + "' passing", xt[k], "fraction", false, k == 0 ? 0.1 : 0, k == 0 ? 20 : 0, 0, 1.6, k == 0);
   }
   cd(6);
-  overlay({cD(norm(projX(dpt, 0, 0)), "data " + lvlLab(o, 0), 24), cS(norm(projX(spt, 0, 0)), "sim " + lvlLab(o, 0), 25),
+  overlay({cD(norm(projX(dpt, 0, 0)), "data " + lvlLab(o, 0), 24), cS(norm(projX(spt, 0, 0)), "sim " + lvlLab(o, 0), 26),
            cD(norm(projX(dpt, Lf, Lf)), "data " + lvlLab(o, Lf)), cS(norm(projX(spt, Lf, Lf)), "sim " + lvlLab(o, Lf))},
           "p_{T} shapes (unit area)", "p_{T} [GeV]", "", true, 0, 20);
   flush();
@@ -1031,7 +1031,7 @@ void pagesTrackQuality()
   draw2D(zSlice(S("h_dcaXY0_phi"), Ld), "sim: DCA_{xy} to (0, 0, z_{vtx})");
   cd(3);
   overlay({cD(profX(zSlice(D("h_dcaXY_phi"), Ld), -0.5, 0.5), "data, to vertex"), cS(profX(zSlice(S("h_dcaXY_phi"), Ld), -0.5, 0.5), "sim, to vertex"),
-           cD(profX(zSlice(D("h_dcaXY0_phi"), Ld), -0.5, 0.5), "data, to (0,0)", 24), cS(profX(zSlice(S("h_dcaXY0_phi"), Ld), -0.5, 0.5), "sim, to (0,0)", 25)},
+           cD(profX(zSlice(D("h_dcaXY0_phi"), Ld), -0.5, 0.5), "data, to (0,0)", 24), cS(profX(zSlice(S("h_dcaXY0_phi"), Ld), -0.5, 0.5), "sim, to (0,0)", 26)},
           "<DCA_{xy}> (|DCA_{xy}| < 0.5 cm)", "track #phi", "<DCA_{xy}> [cm]", false);
   cd(6);
   overlay({cD(rmsX(zSlice(D("h_dcaXY_phi"), Ld), -0.5, 0.5)), cS(rmsX(zSlice(S("h_dcaXY_phi"), Ld), -0.5, 0.5))}, "#sigma(DCA_{xy}) to lead vertex (|DCA_{xy}| < 0.5 cm)",
@@ -1042,15 +1042,15 @@ void pagesTrackQuality()
   pageN("tracks: DCA distributions (full: '" + lvlLab(0, Ld) + "', open: '" + lvlLab(0, Lf) + "') and resolution", "tracks - DCA", 6);
   cd(1);
   overlay({cD(norm(projY(zSlice(D("h_dcaXY_pt"), Ld)))), cS(norm(projY(zSlice(S("h_dcaXY_pt"), Ld)))), cD(norm(projY(zSlice(D("h_dcaXY_pt"), Lf))), "", 24),
-           cS(norm(projY(zSlice(S("h_dcaXY_pt"), Lf))), "", 25)},
+           cS(norm(projY(zSlice(S("h_dcaXY_pt"), Lf))), "", 26)},
           "DCA_{xy} to lead vertex", "DCA_{xy} [cm]", "", true);
   cd(2);
   overlay({cD(norm(projY(zSlice(D("h_dcaXY0_phi"), Ld)))), cS(norm(projY(zSlice(S("h_dcaXY0_phi"), Ld)))), cD(norm(projY(zSlice(D("h_dcaXY0_phi"), Lf))), "", 24),
-           cS(norm(projY(zSlice(S("h_dcaXY0_phi"), Lf))), "", 25)},
+           cS(norm(projY(zSlice(S("h_dcaXY0_phi"), Lf))), "", 26)},
           "DCA_{xy} to (0, 0, z_{vtx})", "DCA_{xy} [cm]", "", true);
   cd(3);
   overlay({cD(norm(projY(zSlice(D("h_dcaZ_eta"), Ld)))), cS(norm(projY(zSlice(S("h_dcaZ_eta"), Ld)))), cD(norm(projY(zSlice(D("h_dcaZ_eta"), Lf))), "", 24),
-           cS(norm(projY(zSlice(S("h_dcaZ_eta"), Lf))), "", 25)},
+           cS(norm(projY(zSlice(S("h_dcaZ_eta"), Lf))), "", 26)},
           "DCA_{z} to lead vertex", "DCA_{z} [cm]", "", true);
   cd(4);
   overlay({cD(rmsX(zSlice(D("h_dcaXY_pt"), Ld), -0.5, 0.5)), cS(rmsX(zSlice(S("h_dcaXY_pt"), Ld), -0.5, 0.5))}, "#sigma(DCA_{xy}), |DCA_{xy}| < 0.5 cm", "p_{T} [GeV]",
@@ -1061,7 +1061,7 @@ void pagesTrackQuality()
   overlay({cD(profX(zSlice(D("h_dcaZ_eta"), Ld), -1, 1)), cS(profX(zSlice(S("h_dcaZ_eta"), Ld), -1, 1))}, "<DCA_{z}>, |DCA_{z}| < 1 cm", "#eta", "<DCA_{z}> [cm]", false);
   flush();
 
-  pageN("tracks: bunch crossing (all tracks in selected events; data full, sim open)", "tracks - crossing", 6);
+  pageN("tracks: bunch crossing (all tracks in selected events; data circles, sim triangles)", "tracks - crossing", 6);
   cd(1);
   overlay({cD(norm(projX(D2("h_xing_nIntt")))), cS(norm(projX(S2("h_xing_nIntt"))))}, "crossing (last bin = unset)", "crossing", "fraction", true);
   const char *stTitle[3] = {"crossing 0", "other crossing", "unset"};
@@ -1090,7 +1090,7 @@ void pagesTrackQuality()
         sd = projX(S2("h_xingStat_nSil"));
       }
       cs.push_back(cL(ratio(dn, dd), stTitle[st], stCol[st], 20));
-      cs.push_back(cL(ratio(sn, sd), "", stCol[st], 24));
+      cs.push_back(cL(ratio(sn, sd), "", stCol[st], 22));
     }
     const char *xt[3] = {"p_{T} [GeV]", "#eta", "MVTX + INTT clusters"};
     overlay(cs, "crossing status fraction", xt[k], "fraction", false, k == 0 ? 0.2 : 0, k == 0 ? 20 : 0, 0, 1.5, k == 0);
@@ -1102,7 +1102,7 @@ void pagesTrackQuality()
   flush();
 
   const std::vector<int> sel = {0, 2, nL - 1};
-  pageN("tracks: quality vs #DeltaR to the closest calo jet, and multiplicity vs MBD charge (data full, sim open)", "tracks - vs dR to jet and MBD charge", 8);
+  pageN("tracks: quality vs #DeltaR to the closest calo jet, and multiplicity vs MBD charge (data circles, sim triangles)", "tracks - vs dR to jet and MBD charge", 8);
   const std::vector<NameTitle> qs = {{"h_nTpc_dRjet", "<TPC clusters>"}, {"h_nSil_dRjet", "<MVTX + INTT clusters>"}, {"h_chi2_dRjet", "<#chi^{2}/ndf>"},
                                      {"h_quality_dRjet", "<track quality>"}, {"h_nTrk_mbdQ", "<tracks p_{T} > 0.2>"}};
   for (size_t k = 0; k < qs.size(); k++)
@@ -1112,7 +1112,7 @@ void pagesTrackQuality()
     for (int L : sel)
     {
       cs.push_back(cL(profX(zSlice(D(qs[k].n), L)), lvlLab(0, L), lvlCol[L], 20));
-      cs.push_back(cL(profX(zSlice(S(qs[k].n), L)), "", lvlCol[L], 24));
+      cs.push_back(cL(profX(zSlice(S(qs[k].n), L)), "", lvlCol[L], 22));
     }
     overlay(cs, "", k == 4 ? "MBD charge sum" : "#DeltaR to closest calo jet", qs[k].yt, false);
   }
@@ -1127,17 +1127,20 @@ void pageSiTpcMatching()
 {
   pageN("TPC seeds: silicon-seed candidates (full: any candidate, open: crossing-0 candidate)", "Si-TPC matching", 8);
   // status: 0 no Si candidate, 1 candidate (not crossing 0), 2 crossing-0 candidate
+  // data circles, sim triangles; filled: any candidate, open: crossing-0 candidate
   auto fracs = [](TH1 *h3, int axis, std::vector<Cv> &cs, int col, const std::string &lab)
   {
+    const int mf = col == cSim ? 22 : 20, mo = col == cSim ? 26 : 24;
     TH2D *all = zSlice(h3, -1), *s1 = zSlice(h3, 1), *s2 = zSlice(h3, 2);
     auto p = [axis](TH2D *h) { return axis == 0 ? projX(h) : projY(h); };
-    cs.push_back(cL(ratio(sum2(p(s1), p(s2)), p(all)), lab + " any", col, 20));
-    cs.push_back(cL(ratio(p(s2), p(all)), lab + " xing 0", col, 24));
+    cs.push_back(cL(ratio(sum2(p(s1), p(s2)), p(all)), lab + " any", col, mf));
+    cs.push_back(cL(ratio(p(s2), p(all)), lab + " xing 0", col, mo));
   };
   auto fracs2 = [](TH2 *h, std::vector<Cv> &cs, int col, const std::string &lab)
   {
-    cs.push_back(cL(ratio(projX(h, 1, 2), projX(h)), lab + " any", col, 20));
-    cs.push_back(cL(ratio(projX(h, 2, 2), projX(h)), lab + " xing 0", col, 24));
+    const int mf = col == cSim ? 22 : 20, mo = col == cSim ? 26 : 24;
+    cs.push_back(cL(ratio(projX(h, 1, 2), projX(h)), lab + " any", col, mf));
+    cs.push_back(cL(ratio(projX(h, 2, 2), projX(h)), lab + " xing 0", col, mo));
   };
   for (int k = 0; k < 4; k++)
   {
@@ -1242,7 +1245,7 @@ void pageCrossingDiag()
       return p;
     };
     overlay({cD(catFrac(D("h_pairXingCat"), 1), "data, all pairs", 24), cD(catFrac(D("h_pairXingCat"), 2), "data, in jet cone", 20),
-             cS(catFrac(S("h_pairXingCat"), 1), "sim, all pairs", 25), cS(catFrac(S("h_pairXingCat"), 2), "sim, in jet cone", 21)},
+             cS(catFrac(S("h_pairXingCat"), 1), "sim, all pairs", 26), cS(catFrac(S("h_pairXingCat"), 2), "sim, in jet cone", 22)},
             "pair crossing taken from (0 Si = TPC, 1 Si, 2 TPC, 3 unset, 4 other)", "category", "fraction of pairs", false, -0.5, 4.5, 0, 1.3);
   }
   cd(5);
@@ -1272,7 +1275,7 @@ void pageCrossingDiag()
       return r;
     };
     overlay({cD(core(D("h_candDZ_nCand"), 1), "data, all pairs", 24), cD(core(D("h_candDZ_nCand"), 2), "data, crossing-0 pairs", 20),
-             cS(core(S("h_candDZ_nCand"), 1), "sim, all pairs", 25), cS(core(S("h_candDZ_nCand"), 2), "sim, crossing-0 pairs", 21)},
+             cS(core(S("h_candDZ_nCand"), 1), "sim, all pairs", 26), cS(core(S("h_candDZ_nCand"), 2), "sim, crossing-0 pairs", 22)},
             "pairs with |z_{TPC} - z_{Si}| < 1 cm", "Si candidates of the TPC seed", "fraction", false, 0.5, 20.5, 0, 1.3);
   }
   cd(8);
@@ -1282,10 +1285,11 @@ void pageCrossingDiag()
     for (const std::string cone : {"jet", "perp"})
     {
       const int mk = cone == "jet" ? 0 : 4;
-      cs.push_back(cL(meanVsLevel(D("h_n_match_pt02_" + cone), 3, jetLo, jetHi), "data matched, " + cone, kGreen + 2, 33 + (mk ? -6 : 0)));
-      cs.push_back(cL(meanVsLevel(D("h_n_matchBest_pt02_" + cone), 3, jetLo, jetHi), "data closest-#Deltaz, " + cone, kMagenta + 1, mk ? 28 : 34));
-      cs.push_back(cL(meanVsLevel(S("h_n_match_pt02_" + cone), 3, jetLo, jetHi), "sim matched, " + cone, kGreen + 2, mk ? 27 : 33, "PE", 2));
-      cs.push_back(cL(meanVsLevel(S("h_n_matchBest_pt02_" + cone), 3, jetLo, jetHi), "sim closest-#Deltaz, " + cone, kMagenta + 1, mk ? 28 : 34, "PE", 2));
+      // data circles, sim triangles; filled: jet cone, open: perp cone
+      cs.push_back(cL(meanVsLevel(D("h_n_match_pt02_" + cone), 3, jetLo, jetHi), "data matched, " + cone, kGreen + 2, mk ? 24 : 20));
+      cs.push_back(cL(meanVsLevel(D("h_n_matchBest_pt02_" + cone), 3, jetLo, jetHi), "data closest-#Deltaz, " + cone, kMagenta + 1, mk ? 24 : 20));
+      cs.push_back(cL(meanVsLevel(S("h_n_match_pt02_" + cone), 3, jetLo, jetHi), "sim matched, " + cone, kGreen + 2, mk ? 26 : 22));
+      cs.push_back(cL(meanVsLevel(S("h_n_matchBest_pt02_" + cone), 3, jetLo, jetHi), "sim closest-#Deltaz, " + cone, kMagenta + 1, mk ? 26 : 22));
     }
     overlay(cs, "<N> per jet, p_{T} > 0.2: matched vs closest-#Deltaz matched seeds", "", "<N>", false);
   }
@@ -1308,10 +1312,10 @@ void pageCrossingDiag()
         auto *d = h->ProjectionY(U().c_str(), 1, 3, 1, h->GetNbinsZ(), "e");
         n->SetDirectory(nullptr);
         d->SetDirectory(nullptr);
-        cs.push_back(cL(ratio(n, d), k ? "" : stT[st], stC[st], k ? 24 : 20));
+        cs.push_back(cL(ratio(n, d), k ? "" : stT[st], stC[st], k ? 22 : 20));
       }
     }
-    overlay(cs, "Si seeds: crossing status vs INTT clusters (data full, sim open)", "INTT clusters on the Si seed", "fraction", false, -0.5, 5.5, 0, 1.4);
+    overlay(cs, "Si seeds: crossing status vs INTT clusters (data circles, sim triangles)", "INTT clusters on the Si seed", "fraction", false, -0.5, 5.5, 0, 1.4);
   }
   cd(2);
   {
@@ -1350,10 +1354,331 @@ void pageCrossingDiag()
   }
   cd(5);
   overlay({cD(profX(D2("h_tpcNCand_pt")), "data, pairs"), cD(profX(D2("h_tpcNCandUnique_pt")), "data, distinct Si seeds", 24),
-           cS(profX(S2("h_tpcNCand_pt")), "sim, pairs"), cS(profX(S2("h_tpcNCandUnique_pt")), "sim, distinct Si seeds", 25)},
+           cS(profX(S2("h_tpcNCand_pt")), "sim, pairs"), cS(profX(S2("h_tpcNCandUnique_pt")), "sim, distinct Si seeds", 26)},
           "Si candidates per TPC seed: pairs vs distinct Si seeds", "TPC seed p_{T} [GeV]", "<candidates>", false, 0.2, 20, NAN, NAN, true);
   cd(6);
   draw2D(D("h_tpcNCand_rawUnique"), "data: distinct Si seeds vs pairs per TPC seed");
+  flush();
+}
+
+//____________________________________________________________ vs the TPC GEM load current (data only)
+// The h_gem_* histograms carry the event's GEM load current (TpcConditionsReco: median G4 IMon of the
+// undamaged GEMs, interpolated at the event BCO) on x, a proxy for the collision rate.
+const char *gemT = "GEM load current";
+double gemLo = 0, gemHi = 6;
+const char *gOn[5] = {"trk", "tpc", "si", "match", "matchBest"};
+const char *gOt[5] = {"tracks", "TPC seeds", "Si seeds", "matched seeds", "closest-#Deltaz matched"};
+const int gOc[5] = {kBlack, kAzure + 2, kOrange + 7, kGreen + 2, kMagenta + 1};
+const int gOm[5] = {20, 21, 22, 33, 34};
+const int gNL[5] = {8, 3, 3, 3, 3};
+std::string gLvl(int o, int L) { return lvlLab(std::min(o, kNObj - 1), L); }
+
+bool hasGem()
+{
+  TH1 *h = hasData() ? D("h_gem_cutflow") : nullptr;
+  return h && h->GetEntries() > 0;
+}
+// populated GEM range of all events (cutflow step 0)
+void gemRange()
+{
+  std::unique_ptr<TH1D> p(projX(D2("h_gem_cutflow"), 0, 0));
+  if (!p) return;
+  int b1 = 0, b2 = 0;
+  for (int i = 1; i <= p->GetNbinsX(); i++)
+  {
+    if (p->GetBinContent(i) <= 0) continue;
+    if (!b1) b1 = i;
+    b2 = i;
+  }
+  if (!b1) return;
+  gemLo = std::max(0.0, p->GetXaxis()->GetBinLowEdge(b1) - 0.2);
+  gemHi = p->GetXaxis()->GetBinUpEdge(b2) + 0.2;
+}
+// GEM values splitting the selected events into n equal parts (bin edges)
+std::vector<double> gemSplits(int n)
+{
+  std::vector<double> e = {gemLo};
+  std::unique_ptr<TH1D> p(projX(D2("h_gem_cutflow"), 4, 4));
+  if (p && p->Integral() > 0)
+  {
+    const double tot = p->Integral();
+    double cum = 0;
+    int k = 1;
+    for (int i = 1; i <= p->GetNbinsX() && k < n; i++)
+    {
+      cum += p->GetBinContent(i);
+      if (cum >= tot * k / n)
+      {
+        e.push_back(p->GetXaxis()->GetBinUpEdge(i));
+        k++;
+      }
+    }
+  }
+  e.push_back(gemHi);
+  return e;
+}
+// mean of y vs GEM at level bin L of a TH3 (x GEM, y quantity, z level)
+TH1D *gemMean(TH1 *h3, int L)
+{
+  std::unique_ptr<TH2D> s(zSlice(h3, L));
+  return s ? profX(s.get()) : nullptr;
+}
+// same, divided by its GEM-integrated mean
+TH1D *gemRel(TH1 *h3, int L)
+{
+  std::unique_ptr<TH2D> s(zSlice(h3, L));
+  if (!s || s->GetMean(2) <= 0) return nullptr;
+  TH1D *p = profX(s.get());
+  p->Scale(1. / s->GetMean(2));
+  return p;
+}
+// TH3 (x GEM, y, z): fraction of entries with z in [zlo, zhi] vs GEM, y in [ylo, yhi] (axis values)
+TH1 *gemFrac3(TH1 *in, double ylo, double yhi, double zlo, double zhi)
+{
+  auto *h = dynamic_cast<TH3 *>(in);
+  if (!h) return nullptr;
+  const int y1 = binLo(h->GetYaxis(), ylo), y2 = binHi(h->GetYaxis(), yhi);
+  std::unique_ptr<TH1D> all(h->ProjectionX(U().c_str(), y1, y2, 1, h->GetNbinsZ(), "e"));
+  std::unique_ptr<TH1D> sel(h->ProjectionX(U().c_str(), y1, y2, binLo(h->GetZaxis(), zlo), binHi(h->GetZaxis(), zhi), "e"));
+  all->SetDirectory(nullptr);
+  sel->SetDirectory(nullptr);
+  return ratio(sel.get(), all.get());
+}
+// TH2 (x GEM, y): fraction with y in [ylo, yhi] vs GEM
+TH1 *gemFrac2(TH1 *in, double ylo, double yhi)
+{
+  auto *h = dynamic_cast<TH2 *>(in);
+  if (!h) return nullptr;
+  std::unique_ptr<TH1D> all(projX(h)), sel(projX(h, ylo, yhi));
+  return ratio(sel.get(), all.get());
+}
+
+void pagesGem()
+{
+  gemRange();
+  const std::vector<double> sp = gemSplits(3);
+  std::cout << "GEM pages: populated range " << gemLo << " - " << gemHi << ", selected-event tertiles at";
+  for (size_t i = 1; i + 1 < sp.size(); i++) std::cout << " " << sp[i];
+  std::cout << std::endl;
+
+  // ---- coverage, event selection, pileup indicators
+  page("Data vs TPC GEM load current (luminosity proxy): coverage, event selection, pileup indicators", "GEM - events", 3, 2);
+  cd(1);
+  {
+    std::unique_ptr<TH1D> a(projX(D2("h_gem_cutflow"), 0, 0)), s(projX(D2("h_gem_cutflow"), 4, 4));
+    TH1 *av = D("h_gem_avail");
+    const double fAv = av && av->Integral() > 0 ? av->GetBinContent(2) / av->Integral() : 0;
+    overlay({cD(norm(a.get()), "all events", 24), cD(norm(s.get()), "selected events")},
+            Form("GEM current per event (available in %.1f%% of events)", 100 * fAv), gemT, "fraction of events", false, gemLo, gemHi);
+  }
+  cd(2);
+  {
+    // one bin per populated run: mean GEM current, error bar = spread (RMS) within the run
+    TH2 *r = D2("h_gem_run");
+    TH1D *pr = nullptr;
+    if (r)
+    {
+      std::vector<int> bins;
+      for (int i = 1; i <= r->GetNbinsX(); i++)
+      {
+        if (r->Integral(i, i, 0, r->GetNbinsY() + 1) > 0) bins.push_back(i);
+      }
+      if (!bins.empty())
+      {
+        pr = new TH1D(U().c_str(), "", bins.size(), 0, bins.size());
+        pr->SetDirectory(nullptr);
+        for (size_t k = 0; k < bins.size(); k++)
+        {
+          std::unique_ptr<TH1D> py(r->ProjectionY(U().c_str(), bins[k], bins[k]));
+          pr->SetBinContent(k + 1, py->GetMean());
+          pr->SetBinError(k + 1, py->GetStdDev());
+          pr->GetXaxis()->SetBinLabel(k + 1, Form("%.0f", r->GetXaxis()->GetBinCenter(bins[k])));
+        }
+        pr->GetXaxis()->LabelsOption("v");
+      }
+    }
+    overlay({cD(pr, "mean #pm RMS in run")}, "selected events: GEM current per run (run period and luminosity are confounded)", "", gemT, false, 0, 0, gemLo, gemHi);
+  }
+  cd(3);
+  {
+    TH2 *h = D2("h_gem_cutflow");
+    std::unique_ptr<TH1D> s0(projX(h, 0, 0));
+    std::vector<Cv> cs;
+    const char *lab[5] = {"all", "MBD |z|", "xing-0 vtx choice", "vtx |z|", "calo jet"};
+    for (int k = 1; k < 5; k++)
+    {
+      std::unique_ptr<TH1D> sk(projX(h, k, k));
+      cs.push_back(cL(ratio(sk.get(), s0.get()), lab[k], lvlCol[k], 20));
+    }
+    overlay(cs, "event selection: fraction of all events passing each step", gemT, "fraction", false, gemLo, gemHi, 0, 1.3);
+  }
+  cd(4);
+  {
+    TH1 *h = D("h_gem_nVtx");
+    const char *lab[4] = {"all", "crossing 0", "not crossing 0", "merged crossing 0"};
+    std::vector<Cv> cs;
+    for (int z = 0; z < 4; z++) cs.push_back(cL(gemMean(h, z), lab[z], lvlCol[z], 20 + z));
+    overlay(cs, "selected events: <track vertices>", gemT, "<vertices>", false, gemLo, gemHi);
+  }
+  cd(5);
+  overlay({cD(profX(D2("h_gem_mbdQ")), "data")}, "selected events: <MBD charge sum N+S>", gemT, "<MBD Q_{N+S}>", false, gemLo, gemHi);
+  cd(6);
+  {
+    std::vector<Cv> cs;
+    for (size_t i = 0; i + 1 < sp.size(); i++)
+    {
+      cs.push_back(cL(norm(projY(D2("h_gem_jetPt"), sp[i] + 1e-6, sp[i + 1] - 1e-6)), Form("GEM %.2f - %.2f", sp[i], sp[i + 1]), lvlCol[i], 20 + i));
+    }
+    overlay(cs, "selected calo jets: p_{T} spectrum in GEM tertiles (unit area)", "p_{T}^{jet} [GeV]", "fraction of jets", true, jetLo, jetHi);
+  }
+  flush();
+
+  // ---- tracks per event and track / seed quality
+  page("Data vs GEM current: tracks per event, crossing assignment, cluster counts, Si-TPC matching, wrong-crossing fraction", "GEM - tracks", 3, 3);
+  cd(1);
+  {
+    std::vector<Cv> cs;
+    for (int L = 0; L < 8; L++) cs.push_back(cL(gemMean(D("h_gem_nTrk"), L), gLvl(0, L), lvlCol[L], 20));
+    overlay(cs, "<tracks p_{T} > 0.2 per selected event> per cut level", gemT, "<tracks>", true, gemLo, gemHi);
+  }
+  cd(2);
+  {
+    std::vector<Cv> cs;
+    for (int L = 0; L < 8; L++) cs.push_back(cL(gemRel(D("h_gem_nTrk"), L), gLvl(0, L), lvlCol[L], 20));
+    overlay(cs, "same, divided by the GEM-integrated mean", gemT, "<tracks> / <tracks>_{all GEM}", false, gemLo, gemHi);
+  }
+  cd(3);
+  {
+    std::unique_ptr<TH1D> m0(gemMean(D("h_gem_nTrk"), 0));
+    std::vector<Cv> cs;
+    for (int L = 1; L < 8; L++)
+    {
+      TH1D *mL = gemMean(D("h_gem_nTrk"), L);
+      cs.push_back(cL(mL && m0 ? ratio(mL, m0.get(), false) : nullptr, gLvl(0, L), lvlCol[L], 20));
+    }
+    overlay(cs, "<tracks at level> / <all tracks> per event", gemT, "fraction kept", false, gemLo, gemHi, 0, 1.4);
+  }
+  cd(4);
+  {
+    const char *lab[3] = {"crossing 0", "other crossing", "unset"};
+    std::vector<Cv> cs;
+    for (int z = 0; z < 3; z++) cs.push_back(cL(gemFrac3(D("h_gem_xingStat"), 0.2, NAN, z, z), lab[z], lvlCol[z], 20 + z));
+    overlay(cs, "all tracks p_{T} > 0.2: crossing status", gemT, "fraction of tracks", false, gemLo, gemHi, 0, 1.2);
+  }
+  cd(5);
+  {
+    const double pb[5] = {0.2, 0.5, 1, 2, 20};
+    std::vector<Cv> cs;
+    for (int i = 0; i < 4; i++) cs.push_back(cL(gemFrac3(D("h_gem_xingStat"), pb[i], pb[i + 1], 0, 0), Form("%g < p_{T} < %g", pb[i], pb[i + 1]), lvlCol[i], 20 + i));
+    overlay(cs, "all tracks: fraction assigned to crossing 0", gemT, "fraction of tracks", false, gemLo, gemHi, 0, 1.2);
+  }
+  cd(6);
+  {
+    std::vector<Cv> cs;
+    for (int L : {0, 1, 2, 7}) cs.push_back(cL(gemMean(D("h_gem_nTpc"), L), gLvl(0, L), lvlCol[L], 20));
+    overlay(cs, "tracks: <TPC clusters>", gemT, "<n_{TPC}>", false, gemLo, gemHi);
+  }
+  cd(7);
+  {
+    std::vector<Cv> cs;
+    for (int L : {0, 1, 2, 7}) cs.push_back(cL(gemMean(D("h_gem_nSil"), L), gLvl(0, L), lvlCol[L], 20));
+    overlay(cs, "tracks: <MVTX + INTT clusters>", gemT, "<n_{MVTX} + n_{INTT}>", false, gemLo, gemHi);
+  }
+  cd(8);
+  {
+    const char *lab[3] = {"no Si candidate", "Si candidate", "crossing-0 Si candidate"};
+    std::vector<Cv> cs;
+    for (int y = 0; y < 3; y++) cs.push_back(cL(gemFrac2(D("h_gem_tpcMatch"), y, y), lab[y], lvlCol[y], 20 + y));
+    overlay(cs, "TPC seeds p_{T} > 0.5: Si matching", gemT, "fraction of TPC seeds", false, gemLo, gemHi, 0, 1.2);
+  }
+  cd(9);
+  {
+    std::vector<Cv> cs;
+    for (int o = 0; o < 5; o++) cs.push_back(cL(lostFraction(D(std::string("h_gem_lostSums_") + gOn[o])), gOt[o], gOc[o], gOm[o]));
+    overlay(cs, "jet-associated fraction with crossing #neq 0 (15 < p_{T}^{jet} < 70)", gemT, "fraction", false, gemLo, gemHi, -0.1, 0.8);
+  }
+  flush();
+
+  // ---- per-jet counts per object and cut level
+  for (int c = 0; c < kNPt; c++)
+  {
+    page(std::string("Data vs GEM current: <N> per selected calo jet, ") + ptTitle[c] + " (rows: jet cone, perp cone, jet - perp; colours: cut level)",
+         std::string("GEM - per-jet counts ") + ptPlain[c], 5, 3);
+    for (int o = 0; o < 5; o++)
+    {
+      std::vector<Cv> cj, cp, cd3;
+      for (int L = 0; L < gNL[o]; L++)
+      {
+        const std::string lab = o <= 1 ? gLvl(o, L) : "";
+        TH1D *mj = gemMean(D(std::string("h_gem_n_") + gOn[o] + "_" + ptName[c] + "_jet"), L);
+        TH1D *mp = gemMean(D(std::string("h_gem_n_") + gOn[o] + "_" + ptName[c] + "_perp"), L);
+        cj.push_back(cL(mj, lab, lvlCol[L], 20));
+        cp.push_back(cL(mp, lab, lvlCol[L], 24));
+        TH1 *d = nullptr;
+        if (mj && mp)
+        {
+          d = cloneOf(mj);
+          d->Add(mp, -1);
+        }
+        cd3.push_back(cL(d, lab, lvlCol[L], 20));
+      }
+      cd(o + 1);
+      overlay(cj, std::string(gOt[o]) + ", jet cone", gemT, "<N> per jet", false, gemLo, gemHi);
+      cd(o + 6);
+      overlay(cp, std::string(gOt[o]) + ", perp cone", gemT, "<N> per jet", false, gemLo, gemHi);
+      cd(o + 11);
+      overlay(cd3, std::string(gOt[o]) + ", jet - perp", gemT, "<N_{jet}> - <N_{perp}>", false, gemLo, gemHi);
+    }
+    flush();
+  }
+
+  // ---- jets without crossing-0 seeds / tracks, OHCal fraction, summary
+  page("Data vs GEM current: jets without crossing-0 Si seeds or good tracks, OHCal fraction, relative change of the per-jet counts", "GEM - seedless jets", 3, 2);
+  const double jb[5] = {15, 20, 25, 40, 70};
+  cd(1);
+  {
+    std::vector<Cv> cs;
+    for (int i = 0; i < 4; i++) cs.push_back(cL(gemFrac3(D("h_gem_nSiJet"), jb[i], jb[i + 1], 0, 0), Form("%g < p_{T}^{jet} < %g", jb[i], jb[i + 1]), lvlCol[i], 20 + i));
+    overlay(cs, "fraction of jets with no crossing-0 Si seed p_{T} > 0.5", gemT, "fraction of jets", false, gemLo, gemHi, 0, 0.8);
+  }
+  cd(2);
+  {
+    std::vector<Cv> cs;
+    for (int i = 0; i < 4; i++) cs.push_back(cL(gemFrac3(D("h_gem_nTrkJet"), jb[i], jb[i + 1], 0, 0), Form("%g < p_{T}^{jet} < %g", jb[i], jb[i + 1]), lvlCol[i], 20 + i));
+    overlay(cs, "fraction of jets with no track p_{T} > 0.5 passing all cuts", gemT, "fraction of jets", false, gemLo, gemHi, 0, 0.8);
+  }
+  cd(3);
+  {
+    TH1 *h = D("h_gem_ohFrac");
+    std::unique_ptr<TH2D> all(zSlice(h, -1)), none(zSlice(h, 0)), some(zSlice(h, 1));
+    overlay({cD(all ? profX(all.get()) : nullptr, "all jets"), cL(none ? profX(none.get()) : nullptr, "no xing-0 Si seeds", kRed + 1, 24),
+             cL(some ? profX(some.get()) : nullptr, "with xing-0 Si seeds", kAzure + 2, 21)},
+            "selected calo jets: <OHCal energy fraction>", gemT, "<OHCal fraction>", false, gemLo, gemHi, 0, 0.9);
+  }
+  cd(4);
+  {
+    const double ob[4] = {-0.05, 0.3, 0.6, 0.8};
+    std::vector<Cv> cs;
+    for (int i = 0; i < 3; i++) cs.push_back(cL(gemFrac3(D("h_gem_ohFrac"), ob[i] + 1e-6, ob[i + 1] - 1e-6, 0, 0), Form("OHCal fraction %.1f - %.1f", std::max(0.0, ob[i]), ob[i + 1]), lvlCol[i], 20 + i));
+    overlay(cs, "fraction of jets with no crossing-0 Si seed, by OHCal fraction", gemT, "fraction of jets", false, gemLo, gemHi, 0, 0.8);
+  }
+  cd(5);
+  {
+    // relative change of the main per-jet counts, pT > 0.5
+    std::vector<Cv> cs;
+    cs.push_back(cL(gemRel(D("h_gem_n_trk_pt05_jet"), 7), "tracks, all cuts, jet cone", kBlack, 20));
+    cs.push_back(cL(gemRel(D("h_gem_n_trk_pt05_perp"), 7), "tracks, all cuts, perp cone", kBlack, 24));
+    cs.push_back(cL(gemRel(D("h_gem_n_trk_pt05_jet"), 0), "tracks, all, jet cone", kGray + 1, 25));
+    for (int o = 1; o < 4; o++) cs.push_back(cL(gemRel(D(std::string("h_gem_n_") + gOn[o] + "_pt05_jet"), 1), std::string(gOt[o]) + ", xing 0, jet cone", gOc[o], gOm[o]));
+    overlay(cs, "<N> per jet / GEM-integrated <N>, p_{T} > 0.5", gemT, "relative <N>", false, gemLo, gemHi, 0.4, 1.6);
+    line(gemLo, 1, gemHi, 1);
+  }
+  cd(6);
+  {
+    std::unique_ptr<TH1D> nj(projX(D2("h_gem_jetPt"))), ne(projX(D2("h_gem_cutflow"), 4, 4));
+    overlay({cD(nj && ne ? ratio(nj.get(), ne.get(), false) : nullptr, "data")},
+            "selected events: <selected calo jets per event>", gemT, "<N_{jets}>", false, gemLo, gemHi, 0, 2);
+  }
   flush();
 }
 
@@ -1565,6 +1890,10 @@ void drawTrackCaloQA(const std::string &simFiles =
   pagesTrackQuality();
   pageSiTpcMatching();
   pageCrossingDiag();
+  if (hasGem())
+    pagesGem();
+  else
+    std::cout << "drawTrackCaloQA: no GEM-current histograms in the data file (pre-v5 output), GEM pages skipped" << std::endl;
   pagesTruth();
 
   can->Clear();

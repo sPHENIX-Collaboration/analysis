@@ -88,7 +88,9 @@ void Fun4All_trackCaloQA_data(
     const std::string& outdir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v5/data_Jet10MBD_ana581",
     const bool requireJetSiSeed = false,  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
     const bool towerFracCuts = false,     // true (v8): fractions from constituent towers / raw jet E (as TimingCut), 0.1<oh<0.9, ih<0.5, 0.1<em<0.9
-    const std::string& timingPayload = "")  // non-empty (v8): run TimingCut with this local OHCAL_JET_TIME_FRACTION payload and drop failing events  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
+    const std::string& timingPayload = "",
+    const float leadOhCut = -1,             // v15: > 0 -> OHCal single-tower cut E_lead / E_OH(3x3) >= leadOhCut fails; outdir gets the passing jets
+    const std::string& failOutdir = "")     // v15: with leadOhCut > 0, a second trackCaloQA instance with only the failing jets, written here  // non-empty (v8): run TimingCut with this local OHCAL_JET_TIME_FRACTION payload and drop failing events  // v5: + h_gem_* (GEM current); v4 in .../trackCaloQA_v4, v3 (MBD-matched merged vertex, DCA_z track assoc) in .../trackCaloQA_v3
 {
 
   std::cout << " run: " << runnumber
@@ -275,47 +277,64 @@ void Fun4All_trackCaloQA_data(
   gSystem->mkdir(outdir.c_str(), true);
   TString qaoutfile = outdir + "/" + theOutfile + "_trackCaloQA.root";
 
-  trackCaloQA *qa = new trackCaloQA("trackCaloQA");
-  qa->SetOutfileName(qaoutfile.Data());
-  qa->setJetNodeName("AntiKt_Tower_r04_calib");
-  qa->setJetPtMin(15.0);  // calibrated calo jets; sim stitching starts at Jet12
-  if (towerFracCuts)
+  // v15: one trackCaloQA instance per jet set (passing / failing the OHCal single-tower cut), same configuration
+  auto makeQA = [&](const std::string &name, const std::string &file, int cutMode)
   {
-    // v8: fractions as TimingCut / jetTimingCalib compute them (constituent tower E / raw jet E)
-    qa->setJetFracFromTowers(true);
-    qa->setJetOhFracRange(0.1, 0.9);
-    qa->setJetIhFracMax(0.5);
-    qa->setJetEmFracRange(0.1, 0.9);
-  }
-  else
+    trackCaloQA *qa = new trackCaloQA(name);
+    qa->SetOutfileName(file);
+    qa->setJetNodeName("AntiKt_Tower_r04_calib");
+    // v13: select on the matched raw jet pT >= 10 GeV (sim reco jets have no JES), every jet-pT axis in raw pT;
+    // calibrated pT kept in h13_calRaw. Provisional calo phi offsets (data - sim from the v12 jet-track dphi):
+    // EMCal 0.020, IHCal 0.020 (assumed), OHCal 0.041 rad, used only for the corrected-axis h13_* histograms
+    qa->setJetSelectRaw(true);
+    qa->setJetPtMin(10.0);
+    qa->setCaloPhiOffset(0.020, 0.020, 0.041);
+    if (towerFracCuts)
+    {
+      // v8: fractions as TimingCut / jetTimingCalib compute them (constituent tower E / raw jet E)
+      qa->setJetFracFromTowers(true);
+      qa->setJetOhFracRange(0.1, 0.9);
+      qa->setJetIhFracMax(0.5);
+      qa->setJetEmFracRange(0.1, 0.9);
+    }
+    else
+    {
+      // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
+      qa->setJetOhFracMax(0.8);
+      qa->setJetEmFracRange(0.1, 0.9);
+    }
+    if (doTimingCut)
+    {
+      // as VandyJetDSTSkimmer: keep events whose leading jet passes the corrected-time and jet-MBD Delta t cuts (no dijet requirement)
+      qa->setApplyTimingCut(true);
+      qa->setTimingCutMode(trackCaloQA::kTcLeadMbd);
+    }
+    qa->setRequireJetSiSeed(requireJetSiSeed);
+    qa->setVertexCut(10.0);
+    qa->setMbdVertexCut(10.0);
+    // track vertex: merge crossing-0 vertices within 1 cm, take the one closest to the MBD z (within 6 cm),
+    // tracks belong to it by |DCA_z| < 2 cm. Cross-checks: setVertexChoice(trackCaloQA::kVtxMostTracks),
+    // setRequireSingleVertex(true), setVertexAssoc(trackCaloQA::kAssocId)
+    qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
+    qa->setVertexMergeDz(0);  // v12: no vertex merging
+    qa->setVertexMbdMatchDz(6.0);
+    qa->setRequireSingleVertex(false);
+    qa->setVertexAssoc(trackCaloQA::kAssocList);  // v12: SvtxVertex track lists
+    qa->setDCACuts(0.5, 0.2);                       // v12: |DCA_xy| < 0.5, |DCA_z| < 0.2 cm
+    qa->setVertexAssocDz(2.0);
+    qa->setDoTruth(false);
+    qa->setTagProbe(15, 15, 1.0);  // v12 tag / probe patch thresholds, data patches unscaled
+    qa->Verbosity(0);
+    qa->setLeadOh3x3Cut(leadOhCut, cutMode);
+    se->registerSubsystem(qa);
+    return qa;
+  };
+  makeQA("trackCaloQA", qaoutfile.Data(), leadOhCut > 0 ? 1 : 0);
+  if (leadOhCut > 0 && !failOutdir.empty())
   {
-    // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
-    qa->setJetOhFracMax(0.8);
-    qa->setJetEmFracRange(0.1, 0.9);
+    gSystem->mkdir(failOutdir.c_str(), true);
+    makeQA("trackCaloQA_fail", failOutdir + "/" + theOutfile + "_trackCaloQA.root", 2);
   }
-  if (doTimingCut)
-  {
-    // as VandyJetDSTSkimmer: keep events whose leading jet passes the corrected-time and jet-MBD Delta t cuts (no dijet requirement)
-    qa->setApplyTimingCut(true);
-    qa->setTimingCutMode(trackCaloQA::kTcLeadMbd);
-  }
-  qa->setRequireJetSiSeed(requireJetSiSeed);
-  qa->setVertexCut(10.0);
-  qa->setMbdVertexCut(10.0);
-  // track vertex: merge crossing-0 vertices within 1 cm, take the one closest to the MBD z (within 6 cm),
-  // tracks belong to it by |DCA_z| < 2 cm. Cross-checks: setVertexChoice(trackCaloQA::kVtxMostTracks),
-  // setRequireSingleVertex(true), setVertexAssoc(trackCaloQA::kAssocId)
-  qa->setVertexChoice(trackCaloQA::kVtxMbdMatch);
-  qa->setVertexMergeDz(0);  // v12: no vertex merging
-  qa->setVertexMbdMatchDz(6.0);
-  qa->setRequireSingleVertex(false);
-  qa->setVertexAssoc(trackCaloQA::kAssocList);  // v12: SvtxVertex track lists
-  qa->setDCACuts(0.5, 0.2);                       // v12: |DCA_xy| < 0.5, |DCA_z| < 0.2 cm
-  qa->setVertexAssocDz(2.0);
-  qa->setDoTruth(false);
-  qa->setTagProbe(15, 15, 1.0);  // v12 tag / probe patch thresholds, data patches unscaled
-  qa->Verbosity(0);
-  se->registerSubsystem(qa);
 
   //Fun4AllMemoryTracker::instance()->Enable(true);
   //Fun4AllMemoryHistograms::instance()->Enable();

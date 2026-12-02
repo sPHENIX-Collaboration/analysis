@@ -28,7 +28,7 @@
 #include <string>
 #include <vector>
 
-void mergeTrackCaloQA(const std::string &outFile, const std::string &inDir)
+void mergeTrackCaloQA(const std::string &outFile, const std::string &inDir, const std::string &suffix = ".root")
 {
   TH1::AddDirectory(false);
   gErrorIgnoreLevel = kError;  // "no keys" warnings from files of running jobs
@@ -42,7 +42,8 @@ void mergeTrackCaloQA(const std::string &outFile, const std::string &inDir)
     for (TObject *o : *list)
     {
       const std::string n = o->GetName();
-      if (n.size() > 5 && n.compare(n.size() - 5, 5, ".root") == 0) files.push_back(inDir + "/" + n);
+      // v22: suffix selects one output type when a directory holds several (e.g. "_trackJetEEC.root" vs "_trackJetEEC_mbdVtx.root")
+      if (n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0) files.push_back(inDir + "/" + n);
     }
   }
 
@@ -52,6 +53,7 @@ void mergeTrackCaloQA(const std::string &outFile, const std::string &inDir)
   std::vector<std::string> provFiles;  // files with a provenance tree
   std::vector<std::string> j17Files;   // v17: files with the per-jet tree jet17
   std::vector<std::string> t20Files;   // v20: files with the close-pair tree t20
+  std::vector<std::string> j22Files;   // v22: files with the trackJetEEC per-jet tree jet22
   for (const auto &fn : files)
   {
     std::unique_ptr<TFile> f(TFile::Open(fn.c_str(), "READ"));
@@ -63,6 +65,7 @@ void mergeTrackCaloQA(const std::string &outFile, const std::string &inDir)
     if (f->GetListOfKeys()->FindObject("provenance")) provFiles.push_back(fn);
     if (f->GetListOfKeys()->FindObject("jet17")) j17Files.push_back(fn);
     if (f->GetListOfKeys()->FindObject("t20")) t20Files.push_back(fn);
+    if (f->GetListOfKeys()->FindObject("jet22")) j22Files.push_back(fn);
     std::set<std::string> seen;  // highest cycle only
     for (TObject *ko : *f->GetListOfKeys())
     {
@@ -117,6 +120,20 @@ void mergeTrackCaloQA(const std::string &outFile, const std::string &inDir)
     }
   }
   if (nJ17 > 0) std::cout << "mergeTrackCaloQA: jet17 entries " << nJ17 << std::endl;
+  // v22: trackJetEEC per-jet tree, chained the same way
+  Long64_t nJ22 = 0;
+  if (!j22Files.empty())
+  {
+    TChain ch("jet22");
+    for (const auto &fn : j22Files) ch.Add(fn.c_str());
+    out.cd();
+    if (TTree *t = ch.CloneTree(-1, "fast"))
+    {
+      nJ22 = t->GetEntries();
+      t->Write();
+    }
+  }
+  if (nJ22 > 0) std::cout << "mergeTrackCaloQA: jet22 entries " << nJ22 << std::endl;
   // v20: close-pair tree, chained the same way
   Long64_t nT20 = 0;
   if (!t20Files.empty())

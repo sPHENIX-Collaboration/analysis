@@ -1,0 +1,14 @@
+Universe	= vanilla
+Executable	= trackCaloQA_data.sh
+notification	= Never
+Output		= /sphenix/user/bkimelman/logs/trackCaloQA/trackCaloQA_data_ana581_run$(runnumber)_$(segment)_$(clusterId).$(process).txt
+Error		= /sphenix/user/bkimelman/logs/trackCaloQA/trackCaloQA_data_ana581_run$(runnumber)_$(segment)_$(clusterId).$(process).err
+Log		= /tmp/condor_bkimelman_$(clusterId).$(process).log
+Initialdir	= /sphenix/u/bkimelman/analysis/track_EEC/track_calo_QA/macros
+Arguments	= $(runnumber) $(segment) ana581_2026p005_v001 run3pp
+# golden run3pp tracking runs (RunList cd5bf37, Tracking/Run3pp/Golden_run3pp_tracking.list) with ana581 tracks and JETCALO
+# memory: trackEEC request for the same job + 1000 MB for the seed containers, 4000 MB where none
+request_memory	= $(mem)MB
+retry_request_memory_increase = RequestMemory + 2000
+PeriodicHold = (NumJobStarts>=1 && JobStatus == 1)
+Queue runnumber, segment, mem from runlist_trackCaloQA_data_ana581_golden.list

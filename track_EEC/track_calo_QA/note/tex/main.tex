@@ -1,0 +1,1221 @@
+\documentclass[type=report,linenumbering=on]{sphenix}
+
+%https://tex.stackexchange.com/questions/247681/how-to-create-checkbox-todo-list
+\usepackage{enumitem,amssymb}
+\usepackage{pifont}
+\newlist{todolist}{itemize}{2}
+\setlist[todolist]{label=$\square$}
+\newcommand{\cmark}{\ding{51}}%
+\newcommand{\xmark}{\ding{55}}%
+\newcommand{\done}{\rlap{$\square$}{\raisebox{2pt}{\large\hspace{1pt}\cmark}}%
+\hspace{-2.5pt}}
+\newcommand{\wontfix}{\rlap{$\square$}{\large\hspace{1pt}\xmark}}
+
+% the class loads mathpazo with old-style figures, where 0 reads as a letter o: use lining figures
+\renewcommand{\rmdefault}{pplx}
+% Unicode maps so text copied or extracted from the PDF reads correctly (e.g. p_T)
+\input{glyphtounicode}
+\pdfgentounicode=1
+\usepackage{xcolor}
+\usepackage{subcaption}
+\usepackage[section]{placeins}  % floats stay in the section that discusses them
+% let figures sit at the top/bottom of text pages instead of collecting on float pages
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+% ---- shorthands used in the text
+\newcommand{\pt}{\ensuremath{p_\mathrm{T}}\xspace}
+\newcommand{\ptjet}{\ensuremath{p_\mathrm{T}^\mathrm{jet}}\xspace}
+\newcommand{\ptraw}{\ensuremath{p_\mathrm{T}^\mathrm{raw}}\xspace}
+\newcommand{\dphi}{\ensuremath{\Delta\phi}\xspace}
+\newcommand{\dR}{\ensuremath{\Delta R}\xspace}
+\newcommand{\GeV}{\ensuremath{\mathrm{GeV}}\xspace}
+\newcommand{\noSi}{no-Si\xspace}
+\newcommand{\pp}{\ensuremath{p}+\ensuremath{p}\xspace}
+\newcommand{\vv}[1]{\texttt{#1}}
+
+\begin{document}
+
+\title{Charged tracks in calorimeter jets in Run~2025 \pp data:\\ data--simulation quality assurance}
+\author{Benjamin Kimelman (Wayne State University)}
+\date{\today}
+
+\docversion{1.0}
+\doctag{draft}
+\docdoi{none}
+
+\maketitle
+
+\begin{abstract}
+  Track-based jet substructure measurements, such as the track energy--energy correlator, use
+  calorimeter jets to select events and select jets while charged-particle tracks are used to build the
+  observable itself. A first comparison of Run~2025 \pp data at $\sqrt{s}=200$~GeV with
+  \textsc{Pythia8}+\textsc{Geant4} simulation found about 30\% fewer selected tracks per
+  calorimeter jet in data at $15<\ptjet<30$~GeV, and this note documents the eighteen versions of
+  the \vv{trackCaloQA} study that followed, along with a single-pion simulation study.
+
+  The deficit is not consistent with a general loss of reconstructed tracks in the poly-seeded
+  production. Rather, it is concentrated in self-triggered jets near threshold, and it largely
+  disappears both for probe jets (jets in events whose trigger is satisfied by a patch away from
+  the jet) and for jets above 20~GeV. Near threshold, the data contain jets of low true \pt which
+  have been lifted over the raw jet threshold, a population which the truth-filtered jet
+  simulation does not contain. Many of these jets carry a $\approx1$~GeV positive pion that
+  reaches the outer hadronic calorimeter (OHCal) along its tilted tiles; however, a single-pion
+  \textsc{Geant4} study shows that this over-response of $\pi^+$ is present in the simulation as
+  well, so the difference lies in the jet population rather than in the detector response. With
+  the full minimum-bias simulation added, the data/simulation ratio of tracks per jet at
+  calibrated 14--18~GeV rises from 0.67--0.73 to $0.88$--$0.91\pm0.08$, limited by the 20
+  selected minimum-bias jets.
+
+  Jets without an in-time silicon seed, which are five times more frequent in data, are made up of
+  two populations. About half of them (9\% of data jets at raw 10--15~GeV) have charged tracks at
+  the vertex but fail the silicon-seed test because, in data only, 15\% of crossing-0 tracks carry
+  a silicon seed whose own (INTT) crossing is non-zero. The rest are jets with no charged content
+  at the vertex, which make up $11.9\%$ of jets in data against $5.5\pm2.5\%$ in simulation with
+  minimum bias; in simulation these are jets with a high-$z$ leading neutral particle, and the
+  calorimeter alone identifies only about 20\% of them.
+
+  The proposed selection uses jets with calibrated $\ptjet\geq20$~GeV, above the trigger turn-on,
+  which contain at least one crossing-0 track from the selected vertex passing the DCA cuts, and
+  counts tracks with the full track selection. This removes the no-charged jets, after which the
+  tracks per selected jet agree with simulation within 4\% at 20--30~GeV. However, the fraction of
+  jets passing the track requirement is 5--10\% lower in data, due to the no-charged excess, the
+  INTT crossing effect and unexplained failures of Si jets, and this difference has to be either
+  corrected for or taken as a systematic uncertainty.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+%======================================================================
+\section{Introduction}
+\label{sec:intro}
+
+The track energy--energy correlator (track EEC) in \pp collisions is measured with charged
+tracks inside jets which are found with the calorimeters. As such, the analysis depends on two
+things: the calorimeter jet sample must be the same in data and simulation, and the track
+reconstruction efficiency inside jets must be described by the simulation. In order to test
+both, the \vv{trackCaloQA} Fun4All module was written, with identical code for data and
+simulation. For every selected calorimeter jet it counts the tracks, TPC seeds, silicon seeds
+and matched seeds within $\dR<0.4$ of the jet axis at a sequence of cumulative track-quality cut
+levels, while also recording the geometry of each track relative to the jet axis and the
+calorimeter towers, the vertex, the bunch-crossing assignment and the event-level detector
+conditions.
+
+The first comparison (Sec.~\ref{sec:observation}) found about 30\% fewer selected tracks per
+jet in data than in simulation. Each later version of the module added the histograms needed
+to test one explanation for this deficit, and those versions are summarised in this note.
+Rather than showing every result, only the conclusions which changed the direction of the study
+are presented, along with the quality-assurance plots needed to support them, while
+Appendix~\ref{app:versions} lists every version with its condor clusters and output location.
+Sections~\ref{sec:tracking}--\ref{sec:v18} follow the order in which the explanations were
+tested: tracking (seeding and luminosity), the jet sample (energy scale, trigger and cleaning),
+the jets with no in-time silicon, the positive-track excess at the outer hadronic calorimeter
+(OHCal) along with a single-pion simulation of it, the minimum-bias simulation, the silicon
+definition of the jet class, and the INTT and the full minimum-bias sample (v17 and v18).
+Finally, the proposed selection is presented in Sec.~\ref{sec:proposal}.
+
+%======================================================================
+\section{Data sets, simulation and selection}
+\label{sec:data}
+
+This section will describe the data and simulated samples used throughout the study, followed
+by the event, jet and track selections which are common to all versions of the module.
+
+\subsection{Data}
+The data used here are Run~2025 \pp collisions at $\sqrt{s}=200$~GeV recorded with the
+``Jet 10 GeV + MBD NS $\geq 1$'' trigger. Seventeen runs from the run-3 \pp tracking golden
+run list were analysed, split between runs 79510--79572 at low TPC GEM load current and
+81566--81609 at high current. Tracks are taken from the \vv{DST\_TRKR\_TRACKS} production
+\vv{ana581\_2026p005\_v001}, which uses poly seeding in the TPC, while calorimeter towers are
+taken from \vv{DST\_JETCALO} \vv{pro001\_2025p012\_v001}. Each analysis job covers 100 track
+segments along with the matching calorimeter segment, for a total of 3632 jobs. Additionally,
+for the seeding comparison the CA-seeded production \vv{ana538\_2025p011\_v001} was processed with
+the same calorimeter segments. This production only exists for the eleven low-current runs, and
+as not all of their track segments were produced, it gives 1553 jobs with 13.2k selected jets
+(compared to 27.5k jets in the same runs with \vv{ana581}). It should also be noted that it was
+reconstructed with the older 2025p011 calibrations and alignment. An earlier version of this
+comparison used \vv{ana573\_2026p003\_v001}, which was thought to be CA seeded, but its TPC seed
+clusters carry the signature of the poly cluster converter (the maximum ADC of every cluster equals
+its total ADC and no cluster is flagged as overlapping, whereas in \vv{ana538} the two differ by a
+factor of about four), so it was replaced by \vv{ana538}. Run-level information can be found in
+Appendix~\ref{app:checklist}.
+
+\subsection{Simulation}
+The simulation uses the MDC2 run-29 \textsc{Pythia8} \pp jet samples without pile-up (jet10,
+jet12, jet20, jet30, jet40 and jet50) and, from v15 onwards, the \textsc{Pythia8} ``Detroit''
+minimum-bias (MB) sample. However, the MDC2 track DSTs were made with CA seeding, while the data
+use poly seeding. Thus, from v5 onwards, the tracking was redone from \vv{DST\_TRKR\_HIT} and
+\vv{DST\_TRUTH} with the same poly seeding chain as the data, and this re-tracked simulation
+(the ``poly sim'') is used for all data--simulation comparisons unless otherwise noted. The
+samples are stitched in windows of leading truth-jet \pt (Table~\ref{tab:simsamples}) and
+weighted by $\sigma_s/N_s$, where the MB sample is restricted to events whose leading truth jet
+is below 10~GeV so that it does not overlap with jet10. Additionally, a \textsc{Pythia8} MB
+sample with 200~kHz pile-up was processed in v16.
+
+\begin{table}[htp]
+  \centering
+  \begin{tabular}{lccc}
+    \toprule
+    Sample & Leading truth jet [GeV] & $\sigma$ [pb] & Used from \\
+    \midrule
+    MB (Detroit) & $<10$ & $4.197\times10^{10}$ & v15 \\
+    jet10 & 10--14 & $4.009\times10^{6}$ & v13 \\
+    jet12 & 14--21 & $1.490\times10^{6}$ & v4 \\
+    jet20 & 21--32 & $6.262\times10^{4}$ & v4 \\
+    jet30 & 32--42 & $2.530\times10^{3}$ & v4 \\
+    jet40 & 42--52 & $1.355\times10^{2}$ & v4 \\
+    jet50 & $\geq52$ & 7.311 & v4 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Simulated samples and their stitching windows. Cross sections are taken from
+    \vv{PHGenIntegral} for jet10 and MB, and from the Jet Structure TG table for the others.
+    Each jet sample has 1000 jobs of 10 segments of 1000 events, while the MB sample was
+    processed in full ($10^4$ segments, $10^7$ events) in v15 and v18 and in part (2000
+    segments) in v16--v17; the 200~kHz pile-up MB sample (v16) has 1000 jobs of 4 segments.}
+  \label{tab:simsamples}
+\end{table}
+
+\subsection{Event, jet and track selection}
+\label{sec:selection}
+\begin{itemize}
+\item \textbf{Events:} events are required to fire the Jet10+MBD trigger in data and to have
+  $|z_\mathrm{MBD}|<10$~cm, along with a crossing-0 track vertex with $|z|<10$~cm. The selected
+  vertex is the crossing-0 vertex closest in $z$ to the MBD vertex, within 6~cm.
+\item \textbf{Jets:} jets are anti-$k_t$ $R=0.4$ tower jets built with the MBD vertex, with
+  $|\eta|<0.7$. Up to v12 the selection was on calibrated $\ptjet>15$~GeV (JES
+  \vv{JES\_Calibration\_EMfrac\_v2} in data), while from v13 it is on raw $\ptraw\geq10$~GeV in
+  both data and simulation (Sec.~\ref{sec:jes}).
+\item \textbf{Jet cleaning (v8 onwards):} tower-based energy fractions are required as in
+  \vv{TimingCut}, namely $0.1<f_\mathrm{OH}<0.9$, $f_\mathrm{IH}<0.5$ and
+  $0.1<f_\mathrm{EM}<0.9$. In data, the \vv{TimingCut} lead-jet and MBD timing cuts are
+  additionally applied with a Run~2025 calibration (Sec.~\ref{sec:cleaning}).
+\item \textbf{Track cut levels (cumulative):} 0 all; 1 bunch crossing 0; 2 member of the
+  selected vertex; 3 $|\mathrm{DCA}_{xy}|$ and $|\mathrm{DCA}_z|$ cuts (2 and 1~cm up to v11,
+  0.5 and 0.2~cm from v12); 4 $n_\mathrm{INTT}\geq1$; 5 $n_\mathrm{MVTX}\geq2$; 6
+  $n_\mathrm{TPC}\geq25$; 7 quality $<10$. ``All cuts'' refers to level 7. Seeds have three
+  levels: all, crossing 0, and $|\Delta z|<2$~cm to the vertex.
+\item \textbf{Si class of a jet:} a jet is labelled ``Si'' if at least one crossing-0 silicon
+  seed with $\pt>0.5$~GeV lies inside the cone, and ``\noSi'' otherwise.
+\end{itemize}
+
+Two technical points affect every result presented here. First, on the slim \vv{ana581} tracks,
+\vv{SvtxTrack::get\_vertex\_id()} returns 0 for every track, and as such track--vertex
+membership is instead taken from the track list of each \vv{SvtxVertex}. Second, the MDC2
+conditions tag (\vv{MDC2\_ana.559}) has no \vv{JES\_Calibration\_EMfrac} payload, so simulated
+jets up to v12 were left at the raw scale while data jets were calibrated, as discussed in
+Sec.~\ref{sec:jes}.
+
+%======================================================================
+\section{The observation: fewer tracks per jet in data}
+\label{sec:observation}
+
+The starting point of this study is the number of charged tracks found inside calorimeter jets,
+and this section will present the observation which motivated it. Figure~\ref{fig:cutflow}
+shows the number of tracks and TPC seeds with $\pt>0.5$~GeV per jet at each cut level for jets
+with $15<\ptjet<30$~GeV. Before any cut is applied, data and simulation agree, with a data/sim
+ratio of 1.01 for tracks, while data has 29\% more TPC seeds, which come from out-of-time
+collisions that are not present in the no-pileup simulation. The deficit first appears at the crossing-0 requirement (0.74 for tracks and 0.73
+for TPC seeds), and it stays at 0.60--0.64 through the vertex, DCA and hit requirements before
+ending at $0.706\pm0.003$ after all cuts. The final ratio is higher than the one before it
+because the quality cut removes 25\% of the simulated tracks but only 11\% of those in data,
+while the $n_\mathrm{MVTX}\geq2$ level removes nothing after $n_\mathrm{INTT}\geq1$. Since the
+loss sits at the crossing assignment and is common to both tracks and TPC seeds, the first
+question to be answered was whether data jets have fewer in-time charged particles, or whether
+in-time particles fail to be reconstructed or assigned.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_cutflow}
+  \caption{Mean number of tracks (left) and TPC seeds (right) with $\pt>0.5$~GeV in the jet
+    cone per jet with $15<\ptjet<30$~GeV as a function of the cumulative cut level, for data and
+    poly-seeded simulation (v5). The lower panels show the data/simulation ratio.}
+  \label{fig:cutflow}
+\end{figure}
+
+%======================================================================
+\section{Tracking-side checks}
+\label{sec:tracking}
+
+This section will discuss checks of the tracking itself, namely the choice of TPC seeding
+algorithm and the dependence of the deficit on luminosity.
+
+\subsection{CA versus poly seeding}
+\label{sec:seeding}
+The first data--simulation comparison used CA-seeded simulation (MDC2) with poly-seeded data,
+which mixes a difference in seeder with any other difference between the two samples. In order
+to separate the seeder from everything else, both seeders were run on both samples, comparing
+CA data (\vv{ana538}) against CA simulation and poly data (\vv{ana581}) against simulation
+re-tracked with the data poly chain. As the CA data only cover the low-current runs, the poly data
+are shown both for all runs and for the same eleven runs. Figure~\ref{fig:seeding} shows the
+all-cut data/sim ratio of tracks per jet as a function of both \ptjet and the distance to the jet
+axis.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.48\textwidth]{fig_seeding_jetpt}\hfill
+  \includegraphics[width=0.48\textwidth]{fig_seeding_radial}
+  \caption{Left: data/simulation ratio of the number of all-cut tracks with $\pt>0.5$~GeV per
+    jet as a function of \ptjet, for poly seeding (data \vv{ana581} vs re-tracked simulation),
+    using all runs and only the low-current runs 795xx, and CA seeding (data \vv{ana538}, runs
+    795xx, vs MDC2 simulation). Right: data/simulation ratio of the
+    background-subtracted track density per jet ($0.8<\dR<1$ subtracted) as a function of \dR
+    to the jet axis, for all selected jets ($\ptjet>15$~GeV, 85\% of which are at
+    15--20~GeV).}
+  \label{fig:seeding}
+\end{figure}
+
+With poly seeding, data/sim rises from 0.68 at 15--20~GeV to 0.86, 0.93 and 1.01 at 20--25,
+25--30 and 30--40~GeV for all runs, and is slightly higher for the low-current runs alone (0.71,
+0.90, 0.94 and 1.01). With CA seeding the ratio also rises with \ptjet, but it stays far lower,
+going from 0.46 at 15--20~GeV to 0.58, 0.63 and 0.73 at 20--25, 25--30 and 30--40~GeV, with the
+CA data having 1.10 tracks per jet at 15--30~GeV against 2.30 in CA simulation (and against 1.41
+in the poly data of the same runs). In both cases the ratio is lowest at the jet axis, at 0.49
+(poly, all runs), 0.51 (poly, low-current runs) and 0.33 (CA) for $\dR<0.04$, rising to
+0.82--0.86, 0.88--0.90 and 0.51--0.56 at $\dR\approx0.4$. The CA loss appears to be in the TPC
+seeding, as the data/sim ratio of crossing-0 TPC seeds per jet at 15--30~GeV is 0.57 for CA
+against 0.73 for poly in the same runs, while the Si seeds are not lower in the CA data (0.87
+against 0.73, and above one at $\ptjet>20$~GeV, which presumably reflects the different Si
+seeding and calibrations of the older production). Thus two separate effects are present. CA
+seeding in data loses about half of the jet tracks at 15--30~GeV, most of all in the dense core,
+which matters for anyone comparing CA-era data with MDC2 simulation inside jets. The
+poly-seeding deficit, on the other hand, is concentrated at low \ptjet. As such, all later versions use poly data and poly re-tracked
+simulation.
+
+\subsection{Luminosity dependence}
+\label{sec:lumi}
+In order to test whether the deficit depends on luminosity, the TPC GEM load current from
+\vv{TpcConditionsReco} (CDB \vv{TPC\_CONDITIONS}, interpolated to the event time) was used as a
+luminosity proxy (v5). The current does track the luminosity, as the number of out-of-time
+vertices per event rises from about 8 to about 22 over the current range, while the MBD charge,
+the event-selection fractions and the jet \pt shape stay flat. Figure~\ref{fig:gem} shows the
+all-cut tracks per jet as a function of the current, which drops by 12\% between the
+low-current (1.41) and high-current (1.25) halves. However, the current is fully confounded
+with the run period, as all 795xx runs are below a GEM load current of 3.1 and all 815xx runs above a current of 3.5. Within each
+period the dependence is weak, and both the per-jet crossing-0 seed counts and the
+jet-minus-perpendicular-cone counts are flat. Additionally, data stays far below simulation
+(1.91) at every current. Thus the deficit is not driven by luminosity. It should be noted that
+\vv{TpcConditionsReco} aborts events with \vv{GainOK} or \vv{FieldOK} false, so a few minutes
+of runs 81581 and 81583 are dropped from v5 onwards.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{fig_gem}
+  \caption{Mean number of all-cut tracks with $\pt>0.5$~GeV per jet ($15<\ptjet<30$~GeV)
+    as a function of the TPC GEM load current in data (v5), where low currents correspond to
+    runs 795xx and high currents to runs 815xx. The dashed line shows the poly-seeded
+    simulation.}
+  \label{fig:gem}
+\end{figure}
+
+%======================================================================
+\section{Checks of the calorimeter jet sample}
+\label{sec:jetsample}
+
+Since the poly-seeding deficit is concentrated at low \ptjet rather than spread across all
+jets, this section will discuss checks of the calorimeter jet sample itself: the jet energy
+scale in simulation, the requirement of in-time silicon in the jet, the trigger bias, and jet
+cleaning.
+
+\subsection{Jet energy scale in simulation}
+\label{sec:jes}
+Both the data and the simulation macros run \vv{JetCalib} (EMfrac method with residual
+correction), and \vv{trackCaloQA} reads \vv{AntiKt\_Tower\_r04\_calib} in both. However, the
+simulation conditions tag has no JES payload (as of \today), and in its absence \vv{JetCalib} silently applies
+a factor 1. Thus, up to v12, a simulated jet at a given reco \pt was a higher-energy jet than a
+data jet at the same \pt; such a jet is more collimated and carries more tracks, which biases
+every per-jet data/sim ratio low, most of all at low \ptjet and in the core. In order to remove
+this bias, jets are selected on raw \pt in both samples from v13 onwards, since data and
+simulation share the raw scale (the simulated raw response is 0.76 with 11\% resolution). The
+data JES payload is applied to the simulation in a second jet node so that calibrated
+distributions can still be compared, and the jet10 sample was added so that the simulation is
+complete from $\ptraw\approx10.5$~GeV.
+
+\subsection{Requiring in-time silicon in the jet}
+\label{sec:sijet}
+A large fraction of data jets have no crossing-0 silicon seed in the cone. When the Si
+requirement is applied (v6), 18\% of 15--30~GeV data jets are removed, against only 1--2.5\% in
+simulation, and the poly data/sim ratio for the remaining jets becomes 0.80, 0.94, 0.98 and
+1.08 at 15--20, 20--25, 25--30 and 30--40~GeV (Fig.~\ref{fig:jetsample}). Thus, above 20~GeV
+the deficit is almost entirely carried by the \noSi jets. Since it biases the quantity being
+measured, however, this cut is used only as a diagnostic.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_jetsample_ratio}
+  \caption{Data/simulation ratio of all-cut tracks with $\pt>0.5$~GeV per jet as a function of
+    \ptjet for all jets (v5), jets with a crossing-0 Si seed (v6), cleaned jets (v8) and probe
+    jets of the tag-and-probe selection (v8, Sec.~\ref{sec:trigger}). Simulation jets are not
+    JES calibrated in these versions.}
+  \label{fig:jetsample}
+\end{figure}
+
+\subsection{Trigger bias and tag-and-probe}
+\label{sec:trigger}
+In order to test whether the deficit near threshold is a bias of the jet trigger, offline
+$0.8\times0.8$ (in $\eta\times\phi$) trigger patches were built from towers in v7. Each jet was
+classified as a tag if the patch containing it is above threshold, and as a probe if another
+patch in the event which does not overlap the jet is above 15~GeV (a jet can be both). The
+event of a probe jet would have fired the trigger without that jet, and as such probe jets are
+free of the trigger bias on the jet itself. At fixed calibrated \ptjet, the data patch energy
+is 0.73 of the simulated one, which is consistent with the uncalibrated simulation, and
+emulating the Jet10 turn-on in simulation with this scale moves the 15--20~GeV ratio by less
+than 0.03. The probe jets, however, agree with simulation, with ratios of 0.98--1.08 with the
+Si requirement (v7) and 0.92--0.99 without it after jet cleaning (v8). Thus the deficit is
+specific to the self-triggered jets near threshold, and a trigger turn-on which the simulation
+shares cannot produce it. Since the emulation of the Run~2025 trigger in simulation
+(\vv{CaloTriggerEmulator}) is not yet validated, no quantitative trigger-emulation claims are
+made here.
+
+\subsection{Jet cleaning with a Run 2025 timing calibration}
+\label{sec:cleaning}
+Jet cleaning relies on a timing calibration; however, Run~2025 has no
+\vv{OHCAL\_JET\_TIME\_FRACTION} payload in the CDB, so \vv{TimingCut} rejects every event. As
+such, the lead-jet time as a function of the OHCal energy fraction was calibrated (to first-order, and to be validated by the calo-calibrations and jet groups) on 1.41M
+dijets (\vv{pro001} \vv{DST\_JETCALO}, 676 runs), following the Run~2024 method which requires
+the dijet selection. A fourth-order polynomial was used for the calibration, with which 97.7\%
+of dijets pass (Fig.~\ref{fig:timingcalib}). While the Run~2025 curve has a similar shape to
+the Run~2024 calibration, it is 0.75--1.1~ns later over the fitted range (0.75~ns at zero OHCal
+fraction and 1.05--1.1~ns at 0.2--0.8), so the Run~2024 payload cannot simply be reused. The
+new payload was supplied to \vv{TimingCut} through a local CDB override, and the
+calorimeter-fraction cuts of Sec.~\ref{sec:selection} were applied as well (v8). The fraction
+cuts keep 75\% of data and 74\% of simulated jets, while the timing cut keeps 94.6\% of events
+(Fig.~\ref{fig:timing}; the corrected lead-jet time has a mean of $-0.02$~ns and an RMS of
+2.5~ns). However, the all-cut data/sim ratio is 0.64, 0.85, 0.92 and 1.00 at 15--20, 20--25,
+25--30 and 30--40~GeV, essentially unchanged by the cleaning. Data jets at 15--20~GeV are more
+OHCal-heavy than simulated jets (mean OHCal fraction of 0.52 against 0.37 and EMCal fraction of
+0.45 against 0.59, see Fig.~\ref{fig:calofrac}), and 21\% of them (1.9\% in simulation) still
+have no in-time silicon seed. Thus the \noSi jets are in time and survive the cleaning.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{fig_timing_calib}
+  \caption{Leading-jet time as a function of the leading-jet OHCal energy fraction for
+    Run~2025 Jet10 dijets (1.41M events, \vv{pro001} \vv{DST\_JETCALO}, 676 runs), shown with
+    the profile mean, the Run~2025 fourth-order polynomial fit over 0--1 which is used for
+    \vv{TimingCut} from v12, and the Run~2024 \pp calibration (second-order polynomial, CDB
+    \vv{OHCAL\_JET\_TIME\_FRACTION}).}
+  \label{fig:timingcalib}
+\end{figure}
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{fig_timing}
+  \caption{Lead-jet time in data events with a selected jet before the timing cut (v8), with
+    the Run~2025 OHCal-fraction correction (black) and without it (grey). The shaded band shows
+    the \vv{TimingCut} lead-jet window, while the cut additionally requires the dijet $\Delta t$
+    and MBD timing.}
+  \label{fig:timing}
+\end{figure}
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_calofrac}
+  \caption{OHCal (left) and EMCal (right) energy fractions of jets with $15<\ptjet<20$~GeV in
+    data and simulation (v8, tower-based fractions, after the fraction cuts and, in data, the
+    timing cut), normalised to unit area. The partially filled bins at the cut edges are not
+    drawn.}
+  \label{fig:calofrac}
+\end{figure}
+
+%======================================================================
+\section{Jets without in-time silicon}
+\label{sec:nosijets}
+
+Since the \noSi jets make up a much larger fraction of the data than of the simulation, versions
+v9--v11 were dedicated to characterising them in data, with the aim of determining whether they
+originate from a detector effect (a hole in the silicon acceptance, an out-of-time collision or
+beam halo) or represent a genuinely different population of jets. Each of these possibilities
+will be addressed in turn below.
+
+The first question addressed in v9 was whether the \noSi jets simply reflect a hole in the
+silicon acceptance. In data, the \noSi fraction is 0.21 at 15--20~GeV and 0.10 above 20~GeV,
+compared to 0.019 and 0.013 in simulation (Fig.~\ref{fig:nosimap}). However, rather than being
+concentrated in a particular region, this fraction is spread over the whole acceptance. It is
+somewhat higher at $\eta\approx0$ (0.25) than at $|\eta|\approx0.65$ (0.18), and per-$\phi$ bin
+it varies between 0.16 and 0.30, with the highest values in a band at $\phi\approx0$--0.1.
+Additionally, the fraction is only mildly correlated with the local data/sim Si-seed density in
+the cone, and dead silicon accounts for at most about 20\% of the \noSi jets. As such, a silicon
+hole cannot be the main explanation.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_nosi_map}
+  \caption{Fraction of jets with no crossing-0 Si seed ($\pt>0.5$~GeV) in the cone. Left:
+    versus jet $\eta$ and $\phi$, data, $15<\ptjet<20$~GeV (v9). Middle: versus jet $\eta$ in
+    data for $15<\ptjet<20$ and $\ptjet\geq20$~GeV. Right: versus \ptjet in data and simulation
+    (v10).}
+  \label{fig:nosimap}
+\end{figure}
+
+In order to understand how these jets differ in the calorimeters, their calorimeter signature was
+examined in v10. At 15--20~GeV the lead tower is in the OHCal for 78\% of \noSi data jets, while
+this is the case for 61\% of Si data jets and 36\% of simulated jets. Similarly, the mean OHCal
+fraction is 0.61, 0.50 and 0.37, and the lead tower carries more than half of the raw jet energy
+in 31\%, 16\% and 6\% of them respectively (Fig.~\ref{fig:nosicalo}), so that the \noSi jets are
+noticeably more OHCal-heavy and more compact than either comparison sample. Additionally,
+97.5\% of the \noSi jets are the only selected jet ($\ptjet>15$~GeV, $|\eta|<0.7$) in their
+event, compared to 93\% of Si jets and 89\% of simulated jets, and only 2.4\% of them have a
+back-to-back partner (Si jets 6.5\%, simulation 11\%). They also come from events with fewer
+vertex tracks (10.0 compared to 12.6 for Si jets and 16.3 in simulation). However, there are no hot towers, the MBD charge and
+number of hit PMTs are the same as for Si jets, and the fraction is flat across runs, which argues
+against a malfunctioning channel or a run-dependent problem.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_nosi_calo}
+  \caption{Jets with $15<\ptjet<20$~GeV: data jets without (\noSi) and with an in-time Si
+    seed, and simulated jets with an in-time Si seed (v10). Left: OHCal energy fraction (the v8
+    cut keeps 0.1--0.9). Middle: lead-tower energy over raw jet energy. Right: number of tracks in
+    the selected vertex. Distributions normalised to unit area.}
+  \label{fig:nosicalo}
+\end{figure}
+
+Naively, a jet with no in-time silicon could be produced by a collision in a neighbouring
+crossing, in which case its silicon seeds would be present but assigned to the wrong crossing.
+This was also tested in v10 by counting the Si seeds that \noSi jets do have in the cone, all of
+which are at non-zero or unassigned crossings. These match the perpendicular-cone background,
+with 3.8 per cone compared to 3.6 and the same per-crossing rate (Fig.~\ref{fig:nosixing}), while
+Si jets have 3.8 crossing-0 seeds per cone on top of a similar out-of-time background. The \noSi
+jets therefore have no extra silicon activity at any crossing, and an out-of-time collision is not
+the explanation. Furthermore, no single calorimeter cut was found which keeps 95\% of Si jets
+while removing more than about 10\% of \noSi jets.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_nosi_xing}
+  \caption{Silicon seeds with $\pt>0.5$~GeV in the cone of $15<\ptjet<20$~GeV data jets
+    (v10): \noSi jets, Si jets, and the perpendicular-cone background. Left: seeds per cone and
+    per crossing versus the assigned crossing. Right: number of seeds in the cone at any crossing.
+    The perpendicular-cone crossing shape is taken from seeds with $\pt>0.2$~GeV and normalised
+    to the $\pt>0.5$~GeV yield.}
+  \label{fig:nosixing}
+\end{figure}
+
+The remaining detector-related possibility, beam halo, was addressed in v11. A halo particle
+travelling parallel to the beam would leave towers along the lead-tower $\phi$ strip outside the
+jet and, inside the jet, OHCal tower times that change steadily along $\eta$. In order to test
+the latter, an energy-weighted straight-line fit of tower time against tower $i\eta$ was
+performed for each jet with at least three OHCal towers above 0.3~GeV, giving a time slope. The
+extra towers in the strip, the $\eta$/$\phi$ widths, and the distribution of this slope (mean
+0.004 and RMS 0.074 samples per tower for \noSi jets, 0.004 and 0.073 for Si jets) are all the
+same for \noSi and Si jets (Fig.~\ref{fig:halo}). Only 0.7\% of \noSi jets have five or more
+extra towers in the lead-tower strip, and thus halo contributes at most about 1\%.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_halo}
+  \caption{Beam-halo tests for $15<\ptjet<20$~GeV jets (v11), normalised to unit area. Left:
+    number of OHCal towers ($E>0.2$~GeV) in the lead tower's $i\phi$ strip ($\pm1$) outside the
+    jet, minus the same count in a control strip 16 $i\phi$ bins away. Right: distribution over
+    jets of the OHCal time slope $dt/di\eta$, from an energy-weighted straight-line fit of tower
+    time against tower $i\eta$ for the jet's OHCal towers above 0.3~GeV (at least three); jets at
+    positive and negative $\eta$ are combined, and slopes beyond $\pm0.4$ samples per tower are
+    in the edge bins.}
+  \label{fig:halo}
+\end{figure}
+
+%======================================================================
+\section{Positive tracks at the OHCal and the threshold population}
+\label{sec:positive}
+
+This section will describe a charge-dependent excess of tracks observed in data jets, show that
+it is not caused by the calorimeter geometry, and connect it to an excess of data jets near the
+raw \pt threshold. A single-pion simulation will then be used to examine the underlying detector
+response.
+
+\subsection{The positive-track excess}
+\label{sec:posexcess}
+The seeding comparison of Sec.~\ref{sec:seeding} showed that the data deficit is largest close to
+the jet axis. In order to understand where the missing tracks go, the azimuthal distance between
+each track and the calorimeter jet axis, $\phi_\mathrm{trk}-\phi_\mathrm{jet}$, was studied
+separately for positive and negative tracks, first in v3 and then in more detail in v12 and v13.
+Naively, this distribution should be symmetric about zero and the same for both charges, as the
+track azimuth is measured at the vertex while the calorimeter jet axis is set by the energy of all
+the particles in the jet.
+
+However, the data show a narrow excess of low-\pt positive tracks (and of positive TPC seeds, so
+the effect is not caused by the track fit) on one side of the jet axis, at
+$\phi_\mathrm{trk}-\phi_\mathrm{jet}\approx+0.47/\pt$ (with \pt in GeV), while negative tracks show
+no such peak (Fig.~\ref{fig:dphi}). This position has a simple geometric meaning. In the
+1.4~T solenoid field, a positive particle from the vertex bends to lower $\phi$, and by the time
+it reaches the OHCal ($R\approx2.2$~m) its azimuth has moved by about $-0.47/\pt$ relative to its
+direction at the vertex. A track at $+0.47/\pt$ from the jet axis is therefore a track whose
+calorimeter energy lands on the jet axis. In other words, the excess identifies jets whose axis,
+and presumably most of whose energy, is set by the OHCal deposit of a single low-\pt positive
+particle.
+
+In order to quantify the excess, tracks with $1<\pt<1.5$~GeV in jets at raw 10--15~GeV were
+counted in the window where such a positive track is expected
+($0.28<\phi_\mathrm{trk}-\phi_\mathrm{jet}<0.50$~rad) and in the mirrored window on the other side
+of the axis, and the ratio of the two was taken. Without the effect this ratio would be close to
+one for both charges. For positive tracks it is 6.4 in data and 1.7 in simulation, whereas for
+negative tracks it is 1.2 in both. The excess grows with the jet OHCal fraction and is largest in
+jets near threshold. It should be noted that in v12, when the simulated jets were not yet
+calibrated (Sec.~\ref{sec:jes}), the data jets passing calibrated $\ptjet>15$~GeV were at raw
+10--14~GeV while the simulated jets started at raw 15~GeV, so the two samples did not overlap and
+the effect appeared to be absent from the simulation. Once data and simulation were compared at
+equal raw \pt (v13), the simulation was found to show the same effect, only more weakly. The
+question addressed in the rest of this section is therefore why the data contain so many more of
+these jets.
+
+A second, related feature was found in the same study. Averaged over both charges, tracks with
+$3<\pt<8$~GeV sit at a mean $\phi_\mathrm{trk}-\phi_\mathrm{jet}$ of $+0.038$~rad in data compared
+to $+0.012$~rad in simulation, i.e.\ the calorimeter jet axis is shifted in $\phi$ relative to
+the tracks, and this offset also grows with the jet OHCal fraction. This shift accounts for a
+large part of the deficit close to the jet axis: around the calorimeter axis, the density of
+positive tracks at $\dR<0.04$ is 0.55 of simulation, while around the axis built from the
+charged tracks the data/simulation ratio is about 1. The near-axis deficit is therefore a
+displacement of the calorimeter axis rather than a loss of tracks. As a global $\phi$ offset of
+this size could also be caused by a mismatch between the real and simulated calorimeter
+geometry, this possibility is tested first (Sec.~\ref{sec:geometry}).
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_dphi_charge}
+  \caption{$\phi_\mathrm{trk}-\phi_\mathrm{jet}$ for tracks with $1<\pt<1.5$~GeV and
+    $|\Delta\eta|<0.4$ in jets with $10<\ptraw<15$~GeV, by charge, in data and simulation (v13).
+    The shaded band marks $+0.47/\pt$, where a positive track from the vertex reaches the OHCal,
+    and the grey band its mirror.}
+  \label{fig:dphi}
+\end{figure}
+
+\subsection{Calorimeter geometry is not the cause}
+\label{sec:geometry}
+Since data and simulation use the same \vv{calo\_geo} payload, a rotation of the real OHCal
+relative to the map would shift all calorimeter energy in $\phi$, and a $\approx0.04$~rad shift
+is comparable to the tile-tilt drift at mid-depth. This possibility was tested with isolated
+tracks (v13), for which the energy centroid in a $5\times5$ tower window around each track's
+projection was compared with the projected position, separately in each calorimeter
+(Fig.~\ref{fig:isocentroid}). For isolated tracks with $2<\pt<8$~GeV, the data--simulation
+difference is $-0.007$, $0.000$ and $-0.004$~rad in the EMCal, IHCal and OHCal, flat in tower
+$\phi$ and $\eta$. This is at least six times smaller than the $+0.041$~rad jet-level offset for
+OHCal-dominated jets, and of opposite sign. As such, the geometry hypothesis is excluded, and the
+jet-level offset must instead come from which energy enters the jets, not from where the towers
+are.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_iso_centroid}
+  \caption{Isolated-track test of the calorimeter $\phi$ geometry (v13): mean offset between the
+    $5\times5$ tower energy centroid and the projected position of isolated tracks
+    ($2<\pt<8$~GeV, charge-averaged) in each calorimeter, for data, simulation and their
+    difference. The dashed line is the jet-level data--simulation offset for OHCal-dominated jets.}
+  \label{fig:isocentroid}
+\end{figure}
+
+\subsection{Raw-\texorpdfstring{$p_\mathrm{T}$}{pT} selection and the threshold population}
+\label{sec:threshold}
+In order to remove the difference in jet energy scale between the two samples, jets were selected
+on raw \pt in both data and simulation in v13. With this selection, the raw \pt spectrum of data
+has an excess over simulation near threshold, with data/sim of 1.66 at 10.5~GeV, 1.35 at
+11.5~GeV and 1.18 at 12.5~GeV, and about 1 from 14~GeV (Fig.~\ref{fig:rawspec}, normalised at
+raw 15--30~GeV). These same jets carry the positive tracks: a positive track with
+$0.5<\pt<3$~GeV points at the OHCal lead tower in 13.6\% of data Si jets at raw 10--12~GeV,
+compared to 4.7\% in simulation. This fraction falls to 3.8\% at raw 20--30~GeV in data, while
+the simulation stays flat at 3.4--4.7\% (Fig.~\ref{fig:tile}).
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_raw_spectrum}
+  \caption{Raw jet \pt spectra in data and simulation, normalised at $15<\ptraw<30$~GeV (v13).
+    Lower panel: data/simulation.}
+  \label{fig:rawspec}
+\end{figure}
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.48\textwidth]{fig_tile_a}\hfill
+  \includegraphics[width=0.48\textwidth]{fig_tile_b}
+  \caption{Left: ratio of positive to negative tracks pointing at the OHCal lead tower versus
+    track momentum, for jets with an OHCal lead tower and $\ptraw<22$~GeV (v14). Right:
+    fraction of Si jets with a positive or negative track ($0.5<\pt<3$~GeV) at the OHCal lead
+    tower versus raw jet \pt (v13).}
+  \label{fig:tile}
+\end{figure}
+
+In order to understand the source of these positive tracks, jets with an OHCal lead tower were
+studied in detail in v14 (Fig.~\ref{fig:tile}). The positive excess peaks at track momentum
+1--1.5~GeV, with $N_+/N_-=7.0$ in data and 1.8 in simulation (2.8, 3.1 and 2.2 in data at
+0.75--1, 1.5--2 and 2--3~GeV, compared to 1.3--1.6 in simulation). At this momentum a positive
+track leaves the magnet at $-10^\circ$ to $-13^\circ$ relative to the radial direction, which
+matches the $-11.23^\circ$ tilt of the OHCal tiles.
+
+The lead tower itself carries about 6~GeV independent of the track momentum, and it is often a
+single tower ($E_\mathrm{lead}/E_{3\times3}>0.98$ in 20.5\% of these jets, compared to 9.6\% of
+OHCal-lead jets without a track at the tower) with little energy in front of it. However, these
+towers have normal timing and pulse $\chi^2$ and are uniform in $\eta$ and $\phi$, and the
+matched tracks are ordinary primaries, as their cluster counts, DCA, quality and $dE/dx$ (no
+protons) match the other tracks in the cone. Additionally, the per-track response is modelled,
+since the isolated-track OHCal $E/p$ tail of positive tracks at 0.8--1.5~GeV is the same in data
+and simulation.
+
+The direct observations are thus a charge-dependent track excess at the azimuth where positive
+tracks reach the OHCal, its concentration in OHCal-heavy jets near threshold, an excess of
+compact OHCal lead towers with normal timing and pulse shape, and an isolated-track response
+that agrees with simulation. Taken together, they are consistent with a $\approx1$~GeV $\pi^+$
+that traverses the OHCal along a tile and produces a compact $\approx6$~GeV tower, lifting a jet
+of low truth \pt over the raw 10~GeV threshold. A single-pion simulation
+(Sec.~\ref{sec:singlepion}) shows this mechanism at hit level in \textsc{Geant4}, although
+whether the real tiles respond in the same way has not been tested. Whatever the mechanism, the
+truth-filtered jet samples cannot contain such jets, as 81\% of simulated raw 10--12~GeV jets come
+from truth 10--15~GeV and only 1.5\% from truth below 10~GeV. This will be tested with
+minimum-bias simulation in Sec.~\ref{sec:nosi}.
+
+\subsection{Single-pion simulation of the OHCal response}
+\label{sec:singlepion}
+If the positive-track excess is a property of the detector response, it must also appear for
+single pions in \textsc{Geant4}. In order to test this, MDC2 run-17 single $\pi^+$ and $\pi^-$
+samples ($0.1<p<10$~GeV, flat in $p$, vertex at the origin, full detector) were analysed with a
+standalone macro, using $10^6$ events per charge. Since these samples have no tracker DSTs, the
+truth pion stands in for the track. Tower thresholds of 70, 15 and 25~MeV (EMCal, IHCal, OHCal)
+were applied in order to remove the pedestal-like tower populations of the run-17 simulation, and
+all numbers below are for $|\eta|<0.9$.
+
+The first observation is that \textsc{Geant4} does exhibit the charge asymmetry
+(Fig.~\ref{fig:spirate}). At $1<p<1.5$~GeV the lead OHCal tower is above 2~GeV for 1.87\% of
+$\pi^+$ and 0.51\% of $\pi^-$, a ratio of 3.7 (3.4 at 0.5--1~GeV; in finer bins it peaks at 4.4
+at 1--1.25~GeV), which then falls to 1.5 at 2--3~GeV and 1.2 at 3--4~GeV. Additionally, the
+$\pi^+$ lead-tower spectrum at 1--1.5~GeV reaches 6--8~GeV, so a 1.2~GeV pion can make a tower of
+the size seen in data ($\approx6$~GeV, independent of $p$).
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_spi_rate}
+  \caption{Single-pion \textsc{Geant4} simulation (run 17, $|\eta|<0.9$): fraction of $\pi^+$ and
+    $\pi^-$ whose lead OHCal tower is above 2~GeV, versus the pion momentum. Lower panel:
+    $\pi^+/\pi^-$.}
+  \label{fig:spirate}
+\end{figure}
+
+The geometry of these towers also matches the data. The $\pi^+$ lead tower sits at the modelled
+bend ($\Delta\phi\cdot\pt=-0.44$ compared to $-0.43$ expected), and in the jet observable the
+$\pi^+$ peak at $(\phi_\pi-\phi_\mathrm{jet})\cdot\pt\approx+0.40$--$0.45$, the position of the
+data excess ($+0.47$), while the $\pi^-$ lead tower falls short of the bend ($+0.33$).
+
+In order to identify the mechanism at the level of the tiles, a second pass ($4\times10^5$ events
+per charge) read the OHCal G4 hits, where each hit is one track in one tile
+(Fig.~\ref{fig:spitile}). Long paths inside a single tile only occur at $\psi=-11.7^\circ$ from
+the radial direction, which is the tile direction. At $1<p<1.5$~GeV the primary $\pi^+$ enters the
+OHCal at a median $\psi=-11.7^\circ$, along the tiles, while the $\pi^-$ enters at $+13.5^\circ$,
+about $25^\circ$ across them. In $\pi^+$ events with a lead tower above 2~GeV, the dominant track
+runs a median 28~cm in one tile (2.2~cm in ordinary towers), 97\% of the light is in one tile,
+and the tower energy grows by about 0.05~GeV/cm of path. The primary $\pi^+$ travelling along a
+tile accounts for 61\% of the $\pi^+$--$\pi^-$ excess of such towers at 1--1.5~GeV, and
+channelled tracks of any kind account for 88\%. By 2--3~GeV, however, the bend no longer matches
+the tiles and the remaining excess is proton-dominated.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_spi_tile}
+  \caption{Single-pion \textsc{Geant4} simulation at OHCal hit level, $1<p<1.5$~GeV. Left: entry
+    angle $\psi$ of the primary pion into the OHCal relative to the radial direction (at its first
+    OHCal hit, for pions that reach the OHCal), for $\pi^+$ and $\pi^-$; the dashed line is the
+    tile direction ($-11.7^\circ$). Right: path length of the dominant track in the brightest tile
+    of the lead OHCal tower, for $\pi^+$ events with a lead tower above 2~GeV and with a lead tower
+    of 0.3--1~GeV. Each distribution is normalised to unit area.}
+  \label{fig:spitile}
+\end{figure}
+
+The over-response of $\approx1$~GeV $\pi^+$ is therefore present in the simulation, and is caused
+at hit level by the track bending onto the tile direction and travelling 20--100~cm inside one
+scintillator tile. This is consistent with v14, where the isolated-track $E/p$ tail is the same in
+data and simulation, suggesting that the response itself is modelled and that the data/simulation
+difference lies in the jet population near threshold. The caveats of this study are the run-17
+geometry and calibration, the use of the truth pion in place of a reconstructed track, the fixed
+vertex, and the possibility that G4 tiles may not respond like the real ones (light collection,
+tile edges, fibre routing).
+
+%======================================================================
+\section{Minimum-bias simulation and the origin of the no-Si jets}
+\label{sec:nosi}
+
+This section will first test whether the threshold population described in
+Sec.~\ref{sec:threshold} can be reproduced by adding minimum-bias simulation, and will then
+return to the \noSi jets in order to determine what they are.
+
+\subsection{Minimum-bias simulation (v15)}
+In order to test whether the threshold population consists of real low-truth-\pt jets, the
+\textsc{Pythia8} MB sample (leading truth jet below 10~GeV) was added to the stitched simulation.
+Additionally, v15 tested a single-tower cut ($E_\mathrm{lead}/E^\mathrm{OH}_{3\times3}\geq0.95$
+for OHCal-lead jets), running the passing and failing jets as separate instances.
+
+Adding MB gives a qualitative indication that the missing threshold population is recovered. The
+data/sim ratio at raw 10.5~GeV goes from 1.70 (jets only) to $0.97\pm0.13$ (jets+MB), and the
+positive-track fraction at the OHCal lead tower moves towards data (data 12.3\%, simulation jets
+4.5\%, jets+MB $\approx10\%$ at raw 10--12~GeV; Fig.~\ref{fig:mbspec}). At 11.5 and 12.5~GeV,
+however, data/sim goes from 1.37 and 1.19 to $0.82\pm0.13$ and $0.71\pm0.14$, i.e.\ the MB sample
+now overshoots there. It must be stressed that \textbf{only 20 MB jets pass the selection}. Each
+carries a large weight, and MB is about 40\% of the weighted simulation at raw 10--13~GeV, so
+these numbers have 25--30\% statistical uncertainty. The agreement is therefore preliminary and
+statistically limited, and a larger MB sample would be needed for a quantitative statement.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_mb_spectrum}
+  \caption{Raw jet \pt spectrum in data, jet simulation, and jet+MB simulation, normalised at
+    $15<\ptraw<30$~GeV (v15). Lower panel: data/simulation for both simulations. The MB
+    contribution consists of only 20 selected jets, each with a large weight, so the jets+MB
+    points near threshold are statistically limited.}
+  \label{fig:mbspec}
+\end{figure}
+
+The single-tower cut, on the other hand, was found to be neither needed nor effective. It removes
+about 30\% of the spectrum excess, while cutting genuine simulated jets at a higher rate than data
+at high \pt, and the failing data jets are ordinary low-\pt jets that MB reproduces.
+
+However, the \noSi excess is \emph{not} explained by MB. The \noSi fraction is 0.237, 0.147,
+0.098 and 0.075 in data at raw 10--12, 12--15, 15--20 and 20--30~GeV, compared to 0.033, 0.028,
+0.021 and 0.014 in the jet simulation (Fig.~\ref{fig:nosiraw}). The single-tower cut removes only
+about 16\% of the data \noSi jets at raw 10--12~GeV, and only 2 of the 20 MB jets are \noSi, where
+about half would be needed. Furthermore, the excess persists at raw 20--30~GeV (five times
+simulation) and in dijets, where both tag and probe have a Si seed in 85.6\% of data pairs
+compared to 97.9\% in simulation, and MB contributes nothing there.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_nosi_raw}
+  \caption{Fraction of jets with no crossing-0 Si seed ($\pt>0.5$~GeV) in the cone versus raw
+    jet \pt in data, jet simulation, and jet+MB simulation (v15, passing and failing jets
+    summed). Two of the 20 MB jets are \noSi.}
+  \label{fig:nosiraw}
+\end{figure}
+
+\subsection{What the no-Si jets are (v16)}
+\label{sec:nosiv16}
+Since the \noSi excess is not explained by MB, v16 tested three hypotheses for the data \noSi
+jets: (H1) their charged particles are present but fail the silicon side of the jet test; (H2)
+they are calorimeter energy from a different collision (H2a, an in-time displaced collision; H2b,
+beam--gas); and (H3) they are neutral jets, as in simulation. In order to distinguish between
+these, TPC seeds with $\pt>0.5$~GeV were placed in the cone using their own $z_0$ (assuming
+crossing 0), so that a seed from a displaced collision is not counted in the jet.
+
+Each TPC seed was then classified by its silicon candidates. The TPC--silicon matching step
+writes one entry to \vv{SvtxTrackSeedContainer} for every silicon seed that it pairs with a given
+TPC seed, and it can pair one TPC seed with several silicon seeds. Each such pair carries its own
+crossing, which the matching assigns from the silicon seed, the TPC seed, or both, and which is
+therefore not necessarily the silicon seed's own crossing. The silicon candidates of a TPC seed
+are all pairs that contain it, not only the one that ends up in a fitted track, and the status
+of the TPC seed is defined as follows:
+\begin{itemize}
+\item status 0: no pair contains the TPC seed (no silicon candidate);
+\item status 1: at least one pair contains it, but none of them is at crossing 0;
+\item status 2: at least one pair containing it is at crossing 0.
+\end{itemize}
+The silicon seed of the first crossing-0 pair will be called the \emph{Si partner} of a status-2
+TPC seed below. It should be noted that the jet Si class (Sec.~\ref{sec:selection}) uses a
+different quantity, namely the silicon seeds' own crossing, with no reference to the TPC. A
+status-2 TPC seed in the cone of a \noSi jet therefore means that a silicon seed was paired with
+it at crossing 0 but did not itself pass the jet test.
+
+The first result is that the TPC excess is at the vertex. Taking the cone minus the
+perpendicular cone, a data \noSi jet carries 0.87, 1.72 and 2.66 TPC seeds with
+$|z_0-z_\mathrm{vtx}|<10$~cm at raw 10--15, 15--20 and 20--30~GeV, while only 0.05--0.14 are
+further away (Fig.~\ref{fig:nositpc}). Seeds far from the vertex come from the large data TPC
+background (2.3 seeds per perpendicular cone, 89\% displaced, compared to 0.08 in simulation
+without pile-up), and tight displaced clusters make up only 0.7\% of \noSi jets. As such, H2a and
+H2b are excluded.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_nosi_tpc}
+  \caption{TPC seeds with $\pt>0.5$~GeV in \noSi jets, cone minus perpendicular cone, in data
+    and jet simulation (v16). Left: per jet and per cm versus $z_0-z_\mathrm{vtx}$ for
+    $10<\ptraw<20$~GeV, all seeds and seeds with a crossing-0 Si candidate (status 2). Right:
+    per jet at $|z_0-z_\mathrm{vtx}|<10$~cm versus raw jet \pt.}
+  \label{fig:nositpc}
+\end{figure}
+
+About half of this excess is paired with a crossing-0 Si candidate, with 0.50, 1.05 and 1.53
+status-2 seeds per \noSi jet in data compared to 0.02--0.09 in simulation; 45--72\% of data \noSi
+jets have such a seed in the cone, compared to 9--13\% in the perpendicular cone. However, no
+silicon seed with own crossing 0 and $\pt>0.5$~GeV is in the cone, which means that the Si partner
+exists but fails the jet-level test (its own crossing is non-zero or unassigned, its Si-only \pt
+is $\leq0.5$~GeV, or it is outside the cone). The rest of the excess has no Si candidate at all,
+in the same proportion as for Si jets.
+
+Additionally, no luminosity, bunch or timing dependence is observed. At raw 10--15~GeV the \noSi
+fraction is 0.20--0.24 between 200 and 560~kHz MBD N\&S rate (Fig.~\ref{fig:nosirate}), over
+which range pile-up would double it. Across the 111 filled bunches its rms is 0.018, equal to the
+statistical error, and the MBD hit-time spread is the same for \noSi and Si jets. Furthermore,
+the 200~kHz pile-up simulation gives the same \noSi fraction for signal-collision jets as without
+pile-up.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_nosi_rate}
+  \caption{\noSi fraction in v16. Left: versus the MBD N\&S rate in data for
+    $10\leq\ptraw<15$ and $\ptraw\geq15$~GeV, with the jet-simulation values as lines. Right:
+    versus $z_\mathrm{MBD}$ for jets with $\ptraw\geq10$~GeV in all triggered events, before the
+    vertex selection, in data and jet simulation; the band marks the $|z|<10$~cm selection.}
+  \label{fig:nosirate}
+\end{figure}
+
+Before the vertex selection, jets with $|z_\mathrm{MBD}|$ beyond the cut are mostly \noSi by
+geometry, at a similar rate in data and jet simulation (0.76 and 0.72). The large data excess is
+instead in central events ($|z_\mathrm{MBD}|<10$~cm: 0.32--0.33 compared to 0.07--0.08) and is
+mostly gone at $10<|z_\mathrm{MBD}|<20$~cm (0.59--0.67 compared to 0.50--0.61).
+
+Finally, H3 holds only for simulation, in which 70\% of \noSi jets have no charged truth primary
+above 0.5~GeV in the cone (all MB \noSi jets), while data \noSi jets carry 0.9--2.7 vertex TPC
+seeds.
+
+The data \noSi jets are therefore consistent with vertex jets whose charged particles are seen in
+the TPC but are not counted as crossing-0 silicon seeds in the cone (H1), at least for the half of
+them with a paired silicon candidate. Which test these seeds fail, and what the other half are,
+will be followed up in v17 and v18 (Sec.~\ref{sec:v18}).
+
+%======================================================================
+\section{Silicon definitions, the INTT and the full minimum-bias sample (v17--v18)}
+\label{sec:v18}
+
+The v17 study left open whether the \noSi jets are real jets that fail the silicon test or
+calorimeter jets with too little charged content, and whether the calorimeter alone is able to
+tell the two apart. In order to address these questions, v18 traced where the tracks of each
+class of jet are lost, measured the INTT behaviour of crossing-0 tracks over the whole event,
+added parton-level information in simulation, and processed all $10^7$ Detroit MB events (with a
+raw-jet pre-filter at 9.5~GeV applied before the tracking, which was checked to be lossless).
+However, the MB sample again gives only 20 selected jets, each with a weight of $4.2\times10^3$,
+which nonetheless make up 39\%, 42\% and 26\% of the simulated weight at calibrated 14--16,
+16--18 and 18--20~GeV. As such, the MB uncertainties quoted below are obtained from a Poisson
+bootstrap of these 20 jets.
+
+\subsection{Two populations of \texorpdfstring{no-Si}{no-Si} jets}
+\label{sec:twopops}
+In order to separate jets which only lack a silicon signature from jets which lack charged
+particles altogether, four tests for charged particles from the collision in the jet were
+compared:
+\begin{itemize}
+\item the \emph{Si-seed test} used so far, which requires a silicon seed with its own crossing 0
+  and $\pt>0.5$~GeV in the cone (jets passing it are the Si jets, and the others the \noSi jets);
+\item the \emph{paired-TPC test}, which requires a status-2 TPC seed (Sec.~\ref{sec:nosiv16};
+  $\pt>0.5$~GeV) in the cone, in the TPC direction;
+\item the \emph{MVTX-track test}, which requires a crossing-0 track with at least one MVTX
+  cluster in the cone;
+\item the Si-seed test without its \pt cut.
+\end{itemize}
+At raw 10--15~GeV, 21.2\% of data jets fail the Si-seed test, compared to 3.1\% in the jet
+simulation, while only 17.1\% (against 7.5\%) fail the paired-TPC test. Comparing the tests, the
+\noSi jets split into two groups (see Fig.~\ref{fig:nosiclasses}), which are discussed in turn
+below.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_nosi_classes}
+  \caption{Fraction of Si-partner jets (left; failing the Si-seed test but passing the
+    paired-TPC test) and of no-charged jets (right; failing both) versus raw jet \pt, in data, in the jet simulation, and in the jet+MB simulation
+    (v18). MB jets only enter at raw 10--15~GeV; none of the 20 is a Si-partner jet, and the
+    upper error there includes the 68\% Poisson limit for zero MB jets.}
+  \label{fig:nosiclasses}
+\end{figure}
+
+The first group, referred to as Si-partner jets, fail the Si-seed test but pass the paired-TPC
+test. They make up 9.3\% of data jets at raw 10--15~GeV, compared to 0.3\% in simulation, and
+still 5--6\% of data jets at raw 15--30~GeV (0.2\% in simulation). Their charged fraction (mean
+0.39) is close to that of Si jets (0.53), and they contain vertex TPC seeds paired at crossing 0
+whose silicon partner fails the Si-seed test. In data \noSi jets the partner's own crossing is
+non-zero for 37\% of partners (0.2\% in simulation), and its silicon-only \pt is close to zero for
+38\% (7\% in simulation). The failure is thus due to the partner's own crossing alone in 38\% of
+cases, to both the crossing and $\pt\leq0.5$~GeV in 42\%, and to the direction (cone) in only 3\%.
+
+The second group, the no-charged jets, fail both the Si-seed and the paired-TPC test and make up
+11.9\% of data jets at raw 10--15~GeV. Their charged fraction from vertex TPC seeds is close to
+zero (mean 0.08, and below 0.1 for 77\% of them; see Fig.~\ref{fig:fch}), similar to the neutral
+jets which make up the \noSi jets in simulation (mean 0.21 for \noSi jets in the jet samples).
+Additionally, they have little charged recoil (0.23 of the jet \pt, compared to 0.41 for Si jets)
+and have a dijet partner less often (17\% against 35\%), although those which do have a partner
+show a normal $x_J$ (0.75 against 0.80).
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_fch}
+  \caption{Charged fraction of jets at $10<\ptraw<15$~GeV: scalar sum \pt of vertex TPC seeds
+    ($\pt>0.5$~GeV, $|z_0-z_\mathrm{vtx}|<10$~cm) in the cone minus the perpendicular cone, over the
+    raw jet \pt, by jet class in data and in the jet simulation (without MB), normalised to unit
+    area (v18).}
+  \label{fig:fch}
+\end{figure}
+
+The Si-partner jets can be traced to an INTT crossing artefact. Over the whole event, 15\% of
+crossing-0 tracks at the selected vertex ($\pt>0.5$~GeV) in data have a silicon seed whose own
+crossing is non-zero, a fraction which is flat in \pt and in every run (0.14--0.18), while it is
+0.0\% in simulation (Fig.~\ref{fig:intt}). These tracks take crossing 0 from the TPC, and thus a
+jet whose in-cone silicon seeds all carry such a crossing fails the Si-seed test. The tracks of
+the Si-partner jets are then lost at the vertex and $n_\mathrm{INTT}$ cuts (1.34, 0.67 and 0.40
+tracks per jet at crossing 0, vertex and INTT in data), as is also the case for the few Si-partner
+jets in simulation, so the track loss in these jets is not specific to data. Whether the non-zero
+crossings come from a per-event INTT timing offset has not been checked. As such, the Si-seed test
+is a poor jet definition in data, while a test on crossing-0 tracks or pairings (the MVTX-track
+test, or ``Si-seed or paired-TPC'') avoids the artefact.
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig_intt}
+  \caption{Crossing-0 tracks with $\pt>0.5$~GeV at the selected vertex, whole event (v18). Left:
+    fraction whose silicon seed has a non-zero own crossing versus track \pt, in data and
+    simulation. Middle: the same fraction per data run (16 runs with at least 2000 such
+    tracks). Right: probability of $n_\mathrm{INTT}\geq1$ (after the DCA cuts) per data run, with
+    the all-run data and the simulation values as lines.}
+  \label{fig:intt}
+\end{figure}
+
+The no-charged jets, on the other hand, are real calorimeter jets with no charged core at the
+vertex. In data at raw 10--15~GeV they carry 1.27 tracks per jet at any crossing but only 0.006 at
+the selected vertex, and the cone-minus-perpendicular excess is only $+0.18$ at any crossing, so
+there is no charged core at another crossing either; simulated no-charged jets look the same. In
+order to understand their origin, the parton-level information in simulation (jet samples) was
+used. Their rate rises with the momentum fraction $z$ of the leading visible truth particle, from
+0.1\% at $0.1<z<0.2$ to 6--11\% above $z=0.6$, and is 11\% when that particle is a neutral hadron
+(n, $K^0_L$), 3\% for a photon and 0.4\% for a charged particle (Fig.~\ref{fig:nocharged}), while
+there is no special $x$, $Q^2$ or quark/gluon corner. With the full MB sample the data/simulation
+gap is about a factor 2 (Table~\ref{tab:nocharged}), down from about 4 with the jet samples only,
+and this remaining gap sits in jets without a dijet partner (14.8\% in data against 3.1\% in
+simulation).
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{fig_nocharged_origin}
+  \caption{Fraction of no-charged jets in the jet simulation (without MB) for raw 10--15 and
+    15--30~GeV. Left: versus the momentum fraction $z$ of the leading visible truth particle in the
+    matched truth jet. Right: by the species of that particle (v18).}
+  \label{fig:nocharged}
+\end{figure}
+
+\begin{table}[htp]
+  \centering
+  \begin{tabular}{lccc}
+    \toprule
+    Raw \pt [GeV] & Data & Sim.\ jets + MB & Sim.\ jets only \\
+    \midrule
+    10--15 & 11.9\% & $5.5\pm2.5\%$ & 2.8\% \\
+    15--20 & 3.7\% & 1.9\% & 1.9\% \\
+    20--30 & 2.4\% & 1.2\% & 1.2\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Fraction of no-charged jets (failing both the Si-seed and the paired-TPC test) in v18. The simulation with MB at raw
+    10--15~GeV is dominated by the 20 MB jets (2 of them no-charged).}
+  \label{tab:nocharged}
+\end{table}
+
+Since the no-charged jets carry no tracks at the vertex, it is natural to ask whether the
+calorimeter alone can identify them; however, it does so only partly. Within the \noSi jets at raw
+10--15~GeV the lead tower carries more of the jet (0.42, compared to 0.34 for Si jets), more of the
+OHCal energy has nothing in front of it (0.14 against 0.08 of the jet), and there are fewer EMCal
+clusters (1.8 against 2.6). The tower time spread, flagged towers and cluster shower shapes are,
+however, the same, and the jet is the trigger jet in both classes. The best single variable, the
+presence of any IHCal energy, rejects 18\% of the \noSi jets at 95\% efficiency for Si jets. A
+likelihood ratio of 19 calorimeter variables (trained and tested on separate events) reaches an
+area under the ROC curve of 0.74 and rejects 19\% of the no-charged jets at 95\% Si-jet efficiency
+(raw 10--15~GeV) while keeping 99.8\% of simulated jets, and above raw 15~GeV it rejects 15\%.
+This suggests that the no-charged jets are an OHCal-heavier, single-tower-heavier tail of the
+normal jets rather than a separate population.
+
+Finally, the jet spectra were compared in order to check whether the choice of jet selection
+changes their shape. Calibrated simulation reproduces its truth spectrum within 2\% at
+20--35~GeV, and the calibrated data spectrum follows it. Above calibrated 20~GeV, data/simulation
+is 1 within errors for every jet selection (all jets, or jets passing the Si-seed, paired-TPC,
+MVTX-track, ``Si-seed or paired-TPC'' or calorimeter-likelihood test), while the \noSi jets there
+are a flat 7--9\% of data jets (1.5--2\% in simulation); thus removing them changes the
+normalisation, but not the shape. Below 20~GeV the data are limited by the Jet10 turn-on, which in
+emulation is 95\% efficient only from calibrated 20~GeV.
+
+\subsection{Tracks per jet with the full minimum-bias sample}
+\label{sec:trkmb}
+With the classification of the \noSi jets understood, the tracks per jet can be revisited with the
+full MB sample. Once the 20 MB jets are added, the simulated tracks per jet near threshold come
+down to the data (Fig.~\ref{fig:trkmb}): for all selected jets the all-cut data/simulation ratio is
+$0.88\pm0.08$, $0.91\pm0.08$ and $1.03\pm0.14$ at calibrated 14--16, 16--18 and 18--20~GeV,
+compared to 0.67, 0.73 and 0.84 with the jet samples only, while at 20--23 and 23--30~GeV, where
+there are no MB jets, it is 0.90 and 0.97. The low-truth jets (truth 3--10~GeV fluctuating above
+raw 10~GeV) carry few tracks, and the jet samples cannot contain them; as such, the original
+deficit was mostly a missing component of the simulation. In raw \pt the all-jet ratio is 0.87,
+1.05, 0.91 and 0.95 at raw 10--12, 12--14, 14--16 and 16--18~GeV, and the raw spectrum at
+10--12~GeV has data/simulation $0.88\pm0.09$.
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+  \includegraphics[width=\linewidth]{fig_trk_mb}
+  \caption{Data/simulation of all-cut tracks with $\pt>0.5$~GeV per jet versus calibrated jet \pt,
+    for all selected jets, with the jet simulation only and with the 20 MB jets added, and for Si
+    jets (passing the Si-seed test) with the MB jets added (v18). The
+    MB uncertainty is from a Poisson bootstrap of the MB jets.}
+  \label{fig:trkmb}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+  \includegraphics[width=\linewidth]{fig_intt_map}
+  \caption{Data/simulation of the probability that a crossing-0 track at the selected vertex
+    ($\pt>0.5$~GeV, after the DCA cuts) has $n_\mathrm{INTT}\geq1$, versus track $\eta$ and $\phi$
+    (v18).}
+  \label{fig:inttmap}
+  \end{minipage}
+\end{figure}
+
+The difference which remains at calibrated 14--23~GeV, about $0.9\pm0.08$, is consistent with the
+INTT efficiency (Fig.~\ref{fig:intt}). The probability that a crossing-0 track at the selected
+vertex passing the DCA cuts has $n_\mathrm{INTT}\geq1$ is 0.963 in data and 0.993 in simulation,
+flat in \pt, with one local hole at $0.1<\phi<0.35$ (Fig.~\ref{fig:inttmap}) where data/simulation
+is 0.46 at $\eta<-0.4$, with a milder dip extending up to $\eta\approx0.7$. This hole holds 1.3\%
+of the data tracks, and outside of it data/simulation is 0.977. Run by run, 79510 has 0.825 and is
+also the run with the highest \noSi rate, while 81609 has 0.935 and the others 0.96--0.99. The
+track-quality cut, however, goes the other way: 86\% of crossing-0 tracks at the vertex pass all
+cuts in data against 73--80\% in simulation, because the simulation loses more tracks to the
+quality cut. This partly compensates for the INTT loss in the ratios and is not yet understood.
+
+%======================================================================
+\section{Proposed selection for jets with tracks}
+\label{sec:proposal}
+
+As discussed in Sec.~\ref{sec:trkmb}, once the low-truth simulation is included the tracks inside
+jets are described by the simulation, and what differs between data and simulation is which
+calorimeter jets are selected. This suggests selecting jets on their charged content, measured
+with tracks from the collision, rather than on the silicon-seed test or on calorimeter quantities,
+and then counting tracks with the full track selection. In order to test this, the proposal was
+applied to the v18 per-jet trees (\vv{macros/checkTrackTag.C}), with the simulation stitched from
+the jet samples and the full MB sample as in Sec.~\ref{sec:trkmb}. This section first describes
+the proposed selection and then its performance.
+
+\subsection{Selection}
+\label{sec:proposalcuts}
+The proposed selection is summarised in Table~\ref{tab:proposal}, and its three main elements are
+motivated below.
+\begin{enumerate}
+\item \textbf{Jet \pt range: calibrated $\ptjet\geq20$~GeV.} Above this threshold the emulated
+  Jet10 trigger is more than 95\% efficient (Sec.~\ref{sec:twopops}) and no MB jet contributes, so
+  the simulation does not depend on the 20 selected MB jets. Extending to lower \pt would need a
+  low-truth simulation sample with real statistics.
+\item \textbf{Jet track requirement: at least one track with $\pt>0.5$~GeV in the cone that is
+  assigned to crossing 0, is in the track list of the selected vertex, and passes the DCA cuts}
+  (cut level 3 of Sec.~\ref{sec:selection}). Since it uses only the tracks' own crossing and
+  vertex association, and not the silicon seed's own crossing, it is insensitive to the INTT
+  crossing artefact in the jet classification (Sec.~\ref{sec:twopops}). The INTT, MVTX,
+  TPC-cluster and quality cuts are not used here, as with them about 29\% of data Si-partner jets
+  pass above 20~GeV against 4\% in simulation, because the INTT cut acts differently on these
+  jets. Requiring the vertex association alone (level 2) gives the same result within 0.002.
+\item \textbf{Tracks counted in the jet: the full track selection} (level 7), i.e.\ $\pt>0.5$~GeV,
+  crossing 0, in the selected vertex's track list, $|\mathrm{DCA}_{xy}|<0.5$~cm,
+  $|\mathrm{DCA}_z|<0.2$~cm, $n_\mathrm{INTT}\geq1$, $n_\mathrm{MVTX}\geq2$, $n_\mathrm{TPC}\geq25$,
+  track quality $<10$, within $\dR<0.4$ of the jet axis.
+\end{enumerate}
+Otherwise, the event and jet selections are those of Sec.~\ref{sec:selection} (Jet10+MBD trigger,
+$|z_\mathrm{MBD}|<10$~cm, a crossing-0 vertex within 6~cm of the MBD vertex, anti-$k_t$ $R=0.4$
+tower jets with $|\eta|<0.7$, and the tower-fraction and timing cleaning in data). Additionally,
+run 79510, where the INTT efficiency is 0.825, should be excluded.
+
+\begin{table}[htp]
+  \centering
+  \small
+  \begin{tabular}{p{3.2cm}p{11.2cm}}
+    \toprule
+    Object & Requirement \\
+    \midrule
+    Event & Jet10+MBD trigger; $|z_\mathrm{MBD}|<10$~cm; crossing-0 vertex with $|z|<10$~cm, closest to and
+      within 6~cm of the MBD vertex; run 79510 excluded \\
+    Jet & anti-$k_t$ $R=0.4$ tower jet, $|\eta|<0.7$, calibrated $\ptjet\geq20$~GeV;
+      $0.1<f_\mathrm{OH}<0.9$, $f_\mathrm{IH}<0.5$, $0.1<f_\mathrm{EM}<0.9$; \vv{TimingCut} (data) \\
+    Jet track requirement & $\geq1$ track in $\dR<0.4$ with $\pt>0.5$~GeV, crossing 0, in the selected
+      vertex's track list, $|\mathrm{DCA}_{xy}|<0.5$~cm, $|\mathrm{DCA}_z|<0.2$~cm \\
+    Tracks in the jet & $\pt>0.5$~GeV, $\dR<0.4$, crossing 0, in the selected vertex's track list,
+      $|\mathrm{DCA}_{xy}|<0.5$~cm, $|\mathrm{DCA}_z|<0.2$~cm, $n_\mathrm{INTT}\geq1$,
+      $n_\mathrm{MVTX}\geq2$, $n_\mathrm{TPC}\geq25$, quality $<10$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Proposed selection for jets with tracks.}
+  \label{tab:proposal}
+\end{table}
+
+\subsection{Performance}
+\label{sec:proposalperf}
+The effect of the jet track requirement is shown in Table~\ref{tab:tagperf}. It removes
+essentially all no-charged jets, with about 1\% of them passing in data and none in simulation.
+For the jets that pass, the number of tracks per jet agrees with the simulation including MB to
+within 4\% at calibrated 14--30~GeV, and 9\% at 30--40~GeV. However, below 20~GeV this agreement
+relies on the 20 MB jets, which give an uncertainty of about 8\% (Sec.~\ref{sec:trkmb}).
+
+\begin{table}[htp]
+  \centering
+  \small
+  \begin{tabular}{lcccccc}
+    \toprule
+    Calibrated \ptjet [GeV] & 14--16 & 16--18 & 18--20 & 20--23 & 23--30 & 30--40 \\
+    \midrule
+    Jets passing, data & 0.70 & 0.74 & 0.79 & 0.82 & 0.87 & 0.86 \\
+    Jets passing, sim.\ jets + MB & 0.78 & 0.84 & 0.80 & 0.91 & 0.92 & 0.94 \\
+    \quad no-charged jets passing, data & 0.01 & 0.01 & 0.00 & 0.01 & 0.00 & 0.00 \\
+    \quad Si-partner jets passing, data & 0.53 & 0.52 & 0.52 & 0.56 & 0.57 & 0.61 \\
+    \quad Si jets passing, data & 0.85 & 0.87 & 0.88 & 0.88 & 0.91 & 0.90 \\
+    \quad Si jets passing, sim.\ jets + MB & 0.83 & 0.85 & 0.94 & 0.93 & 0.94 & 0.95 \\
+    \midrule
+    Tracks per passing jet, data/sim.\ (jets + MB) & 0.98 & 1.04 & 1.04 & 1.00 & 1.03 & 1.09 \\
+    Tracks per passing jet, data/sim.\ (jets only) & 0.85 & 0.89 & 0.96 & 1.00 & 1.03 & 1.09 \\
+    \midrule
+    Data jets that are no-charged & 0.139 & 0.116 & 0.072 & 0.049 & 0.032 & 0.019 \\
+    Data jets that are Si-partner & 0.100 & 0.090 & 0.077 & 0.067 & 0.053 & 0.057 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Jet track requirement of Table~\ref{tab:proposal} (v18): fraction of jets passing, by
+    sample and jet class, and the all-cut tracks per passing jet, data/simulation. The
+    simulation includes 10, 8 and 2 MB jets in the first three bins and none above 20~GeV.}
+  \label{tab:tagperf}
+\end{table}
+
+The requirement does not, however, select the same fraction of jets in data and simulation: above
+20~GeV, 82--87\% of data jets pass, compared to 91--94\% of simulated jets. Three effects
+contribute to this difference, and the MB sample removes none of them. First, no-charged jets are
+still about twice as frequent in data (2.4\% against 1.2\% at raw 20--30~GeV; see
+Table~\ref{tab:nocharged}), and while removing them is the purpose of the requirement, the removed
+fraction differs between data and simulation. Second, the Si-partner jets, which make up 5--7\% of
+data jets above 20~GeV and about 0.2\% in simulation, are real jets affected by the data-only INTT
+crossing artefact. Only 56--61\% of them pass, so the requirement removes a data-only population of
+real jets, which should instead be fixed in the reconstruction (Sec.~\ref{sec:twopops}). Finally,
+Si jets (passing the Si-seed test) also fail more often in data, 9--12\% against 5--7\% above
+20~GeV, for reasons which are not yet known.
+
+For an observable normalised per jet, such as the track EEC, the per-jet track content is thus
+described by the simulation, but this 5--10\% difference in the jet-level efficiency of the
+requirement has to be corrected for or assigned as a systematic uncertainty. The remaining
+track-level differences are the INTT efficiency (0.97 of simulation, with one local hole) and the
+quality cut, which removes more tracks in simulation (Sec.~\ref{sec:trkmb}).
+
+%======================================================================
+\section{Summary and outlook}
+\label{sec:summary}
+
+The original 30\% data deficit of selected tracks per calorimeter jet at $15<\ptjet<30$~GeV, which
+motivated this study, is now largely understood. It came mostly from the jet sample rather than
+from tracking, as the simulation lacked the low-truth-\pt jets that fluctuate over the threshold,
+and the jet silicon definition misclassified real data jets because of the INTT crossing.
+
+Several tracking explanations were ruled out along the way. The deficit is not a luminosity
+effect, and with poly seeding it is not explained by a general loss of reconstructed tracks, as
+probe jets in a tag-and-probe selection, and jets above 20~GeV, agree with simulation within a few
+percent to 10\%. CA seeding was found to lose about half of the jet tracks in data, concentrated in
+the jet core; however, this does not affect the poly-seeded \vv{ana581} production used here.
+Additionally, simulated jets had no JES calibration up to v12, so comparisons are now made in raw
+\pt, with the data JES applied to simulation when needed.
+
+The data jet sample near threshold contains low-truth-\pt jets that the truth-filtered jet
+simulation cannot contain. Many of these are lifted by a $\approx1$~GeV $\pi^+$ which bends onto
+the OHCal tile direction and deposits a compact tower, and since single-pion \textsc{Geant4}
+reproduces this over-response at hit level, the response is modelled. With the full MB sample
+included, data/simulation of tracks per jet at calibrated 14--18~GeV is $0.88$--$0.91\pm0.08$
+(0.67--0.73 without it), with a precision that is limited by the 20 selected MB jets.
+
+The \noSi jets were found to consist of two populations. About half of them at raw 10--15~GeV (9\%
+of data jets) are real jets whose silicon seeds carry a non-zero INTT crossing; in data 15\% of all
+crossing-0 tracks do so, while in simulation none do. As such, a test on crossing-0 tracks or
+pairings (the MVTX-track test, or ``Si-seed or paired-TPC'') should replace the Si-seed test. The
+other half are jets with no charged content at the vertex, which make up 11.9\% of data jets at raw
+10--15~GeV against $5.5\pm2.5\%$ in simulation with MB. In simulation these are jets with a
+high-$z$ leading neutral particle; they are not a tracking effect, and the calorimeter alone tags
+about 20\% of them. At the track level, the INTT efficiency for crossing-0 tracks is 0.97 of
+simulation, with one local hole and a bad run (79510), while the simulation loses more tracks to
+the quality cut than the data, which partly compensates.
+
+Based on these findings, a selection for jets with tracks has been proposed
+(Table~\ref{tab:proposal}). It uses calibrated $\ptjet\geq20$~GeV jets with at least one crossing-0
+track from the selected vertex that passes the DCA cuts, and counts tracks with the full track
+selection. This removes the no-charged jets, and the tracks per selected jet then agree with
+simulation within 4\% at 20--30~GeV; however, the fraction of jets passing the requirement is
+5--10\% lower in data than in simulation.
+
+For the track EEC, the luminosity, seeding and JES studies mean that the track reconstruction inside
+jets is described by the re-tracked poly simulation, up to the INTT efficiency and the quality-cut
+difference discussed above. With the proposed selection, what remains to be handled is the 5--10\%
+difference in the jet-level efficiency of the track requirement, which arises from the
+no-charged-jet excess, the INTT crossing artefact and a larger failure rate of Si jets in data.
+Extending the selection below calibrated 20~GeV would need a low-truth simulation sample with real
+statistics (a jet5-type sample or a lower-threshold MB pass). The open checks are the event-level
+INTT crossing offsets, the cause of the Si-jet failures, the quality cut in data and simulation,
+and excluding run 79510. Finally, no result here uses a fixed analysis build or final selection
+(Appendix~\ref{app:checklist}), so none of the numbers should be taken as final-analysis values.
+
+\appendix
+\include{checklist}
+\include{versions}
+
+\bibliographystyle{unsrturl}
+\bibliography{bib/references}
+
+\end{document}

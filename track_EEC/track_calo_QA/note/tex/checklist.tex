@@ -1,0 +1,252 @@
+\section{Analysis Preservation and Reproducibility}
+\label{app:checklist}
+
+This analysis checklist was generated on \today.
+
+\subsection{Checklist}
+
+\begin{itemize}
+  \item This checklist must be completed by the PPG, or justification given as to why something could not be done, and agreed on by the IRC.
+  \begin{todolist}
+  \item Does an sPHENIX Collaboration Gitea repository exist with the final analysis code, labeled by PPG  (not GitHub)
+  \item[\done] Are the data DSTs types listed (Table~\ref{tb:dst_list})
+  \item[\done] Are the simulation DSTs used listed (Table~\ref{tb:dst_list_sim})
+  \item[\done] Are all the runs used listed (Table~\ref{tb:run_list})
+  \item[\wontfix] Are the final analysis builds listed clearly for each stage they are applied (Table~\ref{tb:stack_list}). The QA jobs ran on the rolling \texttt{new} build plus a local install of \texttt{trackCaloQA}, so a fixed \texttt{ana} build has to be chosen before any result here is used for a final measurement.
+  \item[\done] Are the final conditions database tags listed clearly for each stage they are applied (Table~\ref{tb:stack_list})
+  \item[\done] Are the final location of all data and simulation files on lustre listed (Sec.~\ref{sec:ntuples})
+    \begin{todolist}
+    \item[\done] Is the folder publicly accessible
+    \item Are the files read-only so they can't be inadvertently deleted
+    \item Are they in a location where they will not be removed if collaborator leaves
+    \end{todolist}
+  \item Are all figures used in the final paper stored in an sPHENIX Collaboration Gitea repository
+    \begin{todolist}
+    \item[\done] Are they clearly labeled as to which figure they reproduce (Table~\ref{tb:fig_macros})
+    \item[\done] Have they been tested that they accurately reproduce the plot
+    \end{todolist}
+  \end{todolist}
+\end{itemize}
+
+Since this note documents a quality-assurance study rather than a final measurement, several
+items of the checklist remain open. These are the Gitea repository (pending), the choice of a fixed
+analysis build, and read-only, permanent storage of the outputs, which are currently in the
+author's area of the jets topical group.
+
+\subsection{Analysis Source Code}
+
+Due to collaboration access requirements, final code cannot be stored on private GitHub accounts. The planned sPHENIX Gitea repositories for this study are listed in Table~\ref{tb:gitrepo_list}, and their location will be added here once they have been created.
+
+Until the Gitea repository exists, the code is kept in
+\url{/sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/}, which contains the Fun4All
+modules \texttt{trackCaloQA} and \texttt{trackCaloEventDisplay} in \texttt{src/} and the Fun4All,
+condor, merging and plotting macros in \texttt{macros/}, while the macros that make the figures of
+this note are in \texttt{note/macros/}. Additionally, the Run~2025 jet-timing calibration used by
+\texttt{TimingCut} is kept in \url{/sphenix/user/bkimelman/analysis/jetTimingCalib/}.
+
+\begin{table}[htp]
+  \centering
+  \begin{tabular}{ccc}
+  \toprule[1pt]
+  Gitea Repo. & Top Folder & Purpose \\
+  \midrule[1pt]
+    \textcolor{red}{analysis} & \textcolor{red}{track\_calo\_QA} & \textcolor{red}{trackCaloQA module, Fun4All and plotting macros} \\
+    \textcolor{red}{analysis} & \textcolor{red}{jetTimingCalib} & \textcolor{red}{Run 2025 \pp OHCal-fraction timing calibration} \\
+  \bottomrule[1pt]
+  \end{tabular}
+    \caption{\textcolor{red}{Planned} Gitea repositories for this study (not yet created).}
+  \label{tb:gitrepo_list}
+\end{table}
+
+\subsection{Software Builds and Locations}
+
+The software stacks and CDB tags used in the analysis are listed below. Due to reproducibility requirements, \texttt{new} builds cannot be used for final results.
+
+\begin{table}[htp]
+  \centering
+  \begin{tabular}{p{2.6cm}p{3.6cm}p{8.0cm}}
+  \toprule[1pt]
+  Ana. Build & CDB Tag & Purpose \\
+  \midrule[1pt]
+  ana581 & \texttt{2026p005\_v001} & Data track reconstruction (poly seeding), \texttt{DST\_TRKR\_TRACKS} \\
+  ana538 & \texttt{2025p011\_v001} & Data track reconstruction (CA seeding), seeding comparison only \\
+  pro001 & \texttt{2025p012\_v001} & Data calorimeter towers, \texttt{DST\_JETCALO} \\
+  \texttt{new} + local & \texttt{newcdbtag} (TIMESTAMP = run) & Data: MBD, calorimeter calibration, jets, JES (\texttt{JES\_Calibration\_EMfrac\_v2}), \texttt{trackCaloQA} \\
+  \texttt{new} + local & \texttt{MDC2\_ana.559} (TIMESTAMP = 29) & Simulation: poly re-tracking, jets, \texttt{trackCaloQA} \\
+  MDC2 & \texttt{MDC2\_ana.559} & Simulation generation and CA tracking (\texttt{js\_pp200\_signal}, run 29) \\
+  \bottomrule[1pt]
+  \end{tabular}
+  \caption{Builds and calibration database tags. The \texttt{new} build is rolling: each version
+    used the \texttt{new} build of its submission day (v16: \texttt{release\_new/new.4}), with
+    \texttt{trackCaloQA} from a local install
+    (\texttt{/sphenix/user/bkimelman/sPHENIX/install}). Local CDB overrides: the Run~2025
+    \texttt{OHCAL\_JET\_TIME\_FRACTION} payload (v8 on;
+    \texttt{OHCAL\_JET\_TIME\_FracCorr\_Fit\_Run25\_pp\_fitfinal\_pol4.root} from v12), and in
+    simulation from v13 the data JES payload (\texttt{JES\_Calibration\_EMfrac\_v2}, frozen copy
+    in \texttt{macros/full\_v13/}) for the second, data-calibrated jet node.}
+  \label{tb:stack_list}
+\end{table}
+
+\subsection{Data and Monte Carlo Samples}
+\subsubsection{Data and Run Selection}
+
+\begin{table}[htp]
+    \centering
+  \begin{tabular}{p{4.3cm}p{10.2cm}}
+    \toprule[1pt]
+    Analysis Object & Used from DST type \\
+    \midrule[0.2pt]
+    Tracks, TPC/Si seeds, clusters, vertices & \texttt{DST\_TRKR\_TRACKS} (\texttt{ana581\_2026p005\_v001}; CA: \texttt{ana538\_2025p011\_v001}) \\
+    Calo. towers, MBD & \texttt{DST\_JETCALO} (\texttt{pro001\_2025p012\_v001}) \\
+    Trigger info. & GL1 packet in \texttt{DST\_JETCALO}, \texttt{TriggerRunInfoReco} \\
+    TPC GEM current & CDB \texttt{TPC\_CONDITIONS} via \texttt{TpcConditionsReco} \\
+    \bottomrule[1pt]
+  \end{tabular}
+    \caption{DST types used to access or build physics objects in data. Each job reads 100
+      track segments along with the matching calorimeter segment.}
+    \label{tb:dst_list}
+\end{table}
+
+\begin{table}[htp]
+    \centering
+  \begin{tabular}{ll}
+    \toprule[1pt]
+    Analysis Object & Used from DST type (MDC2 \texttt{js\_pp200\_signal}, run 29) \\
+    \midrule[0.2pt]
+    Truth particles & \texttt{DST\_TRUTH} \\
+    Tracker hits (poly re-tracking) & \texttt{DST\_TRKR\_HIT} \\
+    Calo. towers & \texttt{DST\_CALO\_CLUSTER} \\
+    MBD & \texttt{DST\_MBD\_EPD} \\
+    Truth jets (sample stitching) & \texttt{DST\_TRUTH\_JET} \\
+    CA tracks (v4, seeding comparison) & \texttt{DST\_TRACKS}, \texttt{DST\_TRUTH\_RECO} \\
+    \bottomrule[1pt]
+  \end{tabular}
+    \caption{DST types used in simulation. Samples: \texttt{nopileup} jet10, jet12, jet20,
+      jet30, jet40, jet50, \texttt{Detroit} minimum bias, and \texttt{Detroit\_200kHz}
+      pile-up (v16), under \texttt{/sphenix/lustre01/sphnxpro/mdc2/js\_pp200\_signal/}. The
+      single-pion study uses MDC2 run-17 single $\pi^+$ and $\pi^-$ ($0.1<p<10$~GeV,
+      \texttt{G4Hits} for the truth and the OHCal hits, \texttt{DST\_CALO\_CLUSTER} for the towers)
+      under \texttt{/sphenix/lustre01/sphnxpro/mdc2/single\_particle/}.}
+    \label{tb:dst_list_sim}
+\end{table}
+
+\begin{table}[htp]
+		\centering
+  \small
+  \begin{tabular}{p{1.5cm}p{2.6cm}p{2.6cm}p{2.4cm}p{2.0cm}p{2.0cm}}
+    \toprule[1pt]
+    Run number & No. recorded triggers [$\times 10^{6}$] & No. processed triggers [$\times 10^{6}$] & Analyzed $\int \mathcal{L} dt$ [$\rm nb^{-1}$] & Avg. MBD rate [kHz] & Selected events (v16) \\
+    \midrule[0.2pt]
+    79510 & 0.525 & 0.0924 & 4.129 & 274 & 3228 \\
+    79511 & 0.245 & 0.0426 & 1.915 & 263 & 1498 \\
+    79513 & 0.736 & 0.1283 & 5.815 & 240 & 4608 \\
+    79514 & 0.702 & 0.1214 & 5.521 & 229 & 4377 \\
+    79528 & 0.789 & 0.1384 & 6.478 & 263 & 5314 \\
+    79529 & 0.744 & 0.1306 & 6.132 & 250 & 4876 \\
+    79530 & 0.248 & 0.0443 & 2.080 & 242 & 1599 \\
+    79564 & 0.776 & 0.0493 & 3.017 & 346 & 1884 \\
+    79567 & 0.302 & 0.0608 & 3.770 & 296 & 2204 \\
+    79571 & 0.349 & 0.0697 & 4.352 & 253 & 2494 \\
+    79572 & 0.174 & 0.0351 & 2.201 & 247 & 1221 \\
+    81566 & 0.642 & 0.1622 & 11.672 & 442 & 6320 \\
+    81581 & 1.059 & 0.0604 & 4.064 & 517 & 2445 \\
+    81583 & 0.993 & 0.0034 & 0.228 & 485 & 134 \\
+    81584 & 0.363 & 0.0930 & 6.313 & 467 & 3655 \\
+    81585 & 0.405 & 0.1038 & 7.050 & 455 & 3974 \\
+    81609 & 0.505 & 0.0970 & 6.567 & 483 & 3810 \\
+    \midrule[0.2pt]
+    Total & 9.556 & 1.4326 & 81.30 & -- & 53641 \\
+    \bottomrule[1pt]
+  \end{tabular}
+		\caption{sPHENIX runs used in this analysis (17 runs of the run-3 \pp tracking golden run
+      list, \texttt{macros/runlist\_trackCaloQA\_data\_ana581\_golden.list}, 3632 jobs). Recorded:
+      ``Jet 10 GeV + MBD NS $\geq1$'' scaled counts from the GL1 scalers (the trigger was not
+      prescaled). Processed: triggered events read by \texttt{trackCaloQA} in v16, i.e.\ the
+      track segments that have a matching \texttt{DST\_JETCALO} segment, after the
+      \texttt{TpcConditionsReco} aborts. Analyzed luminosity: MBD N\&S $\geq1$ live counts
+      scaled by processed/recorded, divided by an assumed $\sigma_\mathrm{MBD}=25.2$~mb.
+      Average MBD rate: raw MBD N\&S $\geq1$ counts over the run duration. Selected events:
+      events with a selected jet in v16 ($\ptraw\geq10$~GeV).}
+		\label{tb:run_list}
+\end{table}
+
+
+\subsubsection{Final nTuple Locations}
+\label{sec:ntuples}
+The final files used to make the measurements in data and simulation are hosted in the relevant topical group area, under the specific PPG subfolder, so they can be accessed by any collaborator.
+
+\textbf{Top folder}:
+
+\url{/sphenix/tg/tg01/jets/bkimelman/track_EEC/}
+
+Within this folder, each version \texttt{<v>} (see Appendix~\ref{app:versions}) has its own
+directory \texttt{trackCaloQA\_<v>/}, which contains the per-job outputs in sample sub-directories
+and, in \texttt{merged/}, the merged histogram files used for every figure. From v12 onwards, the
+merge and provenance logs are kept next to each merged file.
+
+\textbf{Simulation files}:
+
+\texttt{trackCaloQA\_<v>/merged/simPoly\_jet\{10,12,20,30,40,50\}\_nopileup.root}\\
+\texttt{trackCaloQA\_<v>/merged/simPoly\_mb\_nopileup.root} (v15 on)\\
+\texttt{trackCaloQA\_v16/merged/simPoly\_mb200\_pileup200khz.root}\\
+\texttt{trackCaloQA\_v4/merged/sim\_jet\{12,20,30,40,50\}\_nopileup.root} (CA simulation)\\
+\texttt{trackCaloQA\_v15/\{pass,fail\}/merged/...} (v15 single-tower cut instances)\\
+\texttt{singlePion\_v1/\{pip,pim\}.root}, \texttt{singlePion\_v2\_tile/\{pip,pim\}.root} (single pions)
+
+\textbf{Data files}:
+
+\texttt{trackCaloQA\_<v>/merged/data\_Jet10MBD\_ana581.root}\\
+\texttt{trackCaloQA\_v5/merged/data\_Jet10MBD\_ana538.root} (CA seeding, runs 795xx)\\
+\texttt{trackCaloQA\_v5/merged/data\_Jet10MBD\_ana581\_run795xx.root} (poly seeding, runs 795xx)
+
+\subsubsection{Final Plot Macros}
+
+Every figure has a ROOT macro that reproduces it, named after the figure file. They will move to the sPHENIX Gitea together with the analysis code.
+
+For this note, every figure \texttt{fig\_X.pdf} is made by \texttt{note/macros/fig\_X.C} (run as
+\texttt{root -l -b -q 'fig\_X.C+'}), which reads the merged files described above and uses the
+official sPHENIX style through \texttt{note/macros/noteStyle.h}; the correspondence between each
+figure and its macro is given in Table~\ref{tb:fig_macros}.
+
+\begin{table}[htp]
+  \centering
+  \small
+  \begin{tabular}{llll}
+    \toprule[1pt]
+    Figure & File & Macro (\texttt{note/macros/}) & Inputs (version) \\
+    \midrule[0.2pt]
+    Fig.~\ref{fig:cutflow} & \texttt{fig\_cutflow.pdf} & \texttt{fig\_cutflow.C} & v5 \\
+    Fig.~\ref{fig:seeding} & \texttt{fig\_seeding\_jetpt.pdf} & \texttt{fig\_seeding\_jetpt.C} & v4, v5 \\
+    Fig.~\ref{fig:seeding} & \texttt{fig\_seeding\_radial.pdf} & \texttt{fig\_seeding\_radial.C} & v4, v5 \\
+    Fig.~\ref{fig:gem} & \texttt{fig\_gem.pdf} & \texttt{fig\_gem.C} & v5 \\
+    Fig.~\ref{fig:timingcalib} & \texttt{fig\_timing\_calib.pdf} & \texttt{fig\_timing\_calib.C} & jetTimingCalib \texttt{fit\_final} \\
+    Fig.~\ref{fig:jetsample} & \texttt{fig\_jetsample\_ratio.pdf} & \texttt{fig\_jetsample\_ratio.C} & v5, v6, v8 \\
+    Fig.~\ref{fig:calofrac} & \texttt{fig\_calofrac.pdf} & \texttt{fig\_calofrac.C} & v8 \\
+    Fig.~\ref{fig:timing} & \texttt{fig\_timing.pdf} & \texttt{fig\_timing.C} & v8 \\
+    Fig.~\ref{fig:nosimap} & \texttt{fig\_nosi\_map.pdf} & \texttt{fig\_nosi\_map.C} & v9, v10 \\
+    Fig.~\ref{fig:nosicalo} & \texttt{fig\_nosi\_calo.pdf} & \texttt{fig\_nosi\_calo.C} & v10 \\
+    Fig.~\ref{fig:nosixing} & \texttt{fig\_nosi\_xing.pdf} & \texttt{fig\_nosi\_xing.C} & v10 \\
+    Fig.~\ref{fig:halo} & \texttt{fig\_halo.pdf} & \texttt{fig\_halo.C} & v11 \\
+    Fig.~\ref{fig:dphi} & \texttt{fig\_dphi\_charge.pdf} & \texttt{fig\_dphi\_charge.C} & v13 \\
+    Fig.~\ref{fig:isocentroid} & \texttt{fig\_iso\_centroid.pdf} & \texttt{fig\_iso\_centroid.C} & v13 \\
+    Fig.~\ref{fig:rawspec} & \texttt{fig\_raw\_spectrum.pdf} & \texttt{fig\_raw\_spectrum.C} & v13 \\
+    Fig.~\ref{fig:tile} & \texttt{fig\_tile\_a.pdf} & \texttt{fig\_tile.C} & v14 \\
+    Fig.~\ref{fig:tile} & \texttt{fig\_tile\_b.pdf} & \texttt{fig\_tile.C} & v13 \\
+    Fig.~\ref{fig:spirate} & \texttt{fig\_spi\_rate.pdf} & \texttt{fig\_spi\_rate.C} & singlePion v1 \\
+    Fig.~\ref{fig:spitile} & \texttt{fig\_spi\_tile.pdf} & \texttt{fig\_spi\_tile.C} & singlePion v2 \\
+    Fig.~\ref{fig:mbspec} & \texttt{fig\_mb\_spectrum.pdf} & \texttt{fig\_mb\_spectrum.C} & v15 \\
+    Fig.~\ref{fig:nosiraw} & \texttt{fig\_nosi\_raw.pdf} & \texttt{fig\_nosi\_raw.C} & v15 \\
+    Fig.~\ref{fig:nositpc} & \texttt{fig\_nosi\_tpc.pdf} & \texttt{fig\_nosi\_tpc.C} & v16 \\
+    Fig.~\ref{fig:nosirate} & \texttt{fig\_nosi\_rate.pdf} & \texttt{fig\_nosi\_rate.C} & v16 \\
+    Fig.~\ref{fig:nosiclasses} & \texttt{fig\_nosi\_classes.pdf} & \texttt{fig\_nosi\_classes.C} & v18 \\
+    Fig.~\ref{fig:fch} & \texttt{fig\_fch.pdf} & \texttt{fig\_fch.C} & v18 \\
+    Fig.~\ref{fig:intt} & \texttt{fig\_intt.pdf} & \texttt{fig\_intt.C} & v18 \\
+    Fig.~\ref{fig:inttmap} & \texttt{fig\_intt\_map.pdf} & \texttt{fig\_intt.C} & v18 \\
+    Fig.~\ref{fig:nocharged} & \texttt{fig\_nocharged\_origin.pdf} & \texttt{fig\_nocharged\_origin.C} & v18 \\
+    Fig.~\ref{fig:trkmb} & \texttt{fig\_trk\_mb.pdf} & \texttt{fig\_trk\_mb.C} & v18 \\
+    \bottomrule[1pt]
+  \end{tabular}
+  \caption{Figures of this note and the macros that make them.}
+  \label{tb:fig_macros}
+\end{table}
+

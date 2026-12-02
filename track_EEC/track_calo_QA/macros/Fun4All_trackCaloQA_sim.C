@@ -105,7 +105,8 @@ void Fun4All_trackCaloQA_sim(
     const float truthLo = -1,
     const float truthHi = -1,
     const float recoMax = -1,
-    const double xsec = 0)
+    const double xsec = 0,
+    const bool requireJetSiSeed = false)  // true: only calo jets with a crossing-0 Si seed pT > 0.5 in the cone
 {
   auto *se = Fun4AllServer::instance();
   se->Verbosity(1);
@@ -218,6 +219,7 @@ void Fun4All_trackCaloQA_sim(
   // calo-jet cleaning on the FastJetAlgoSub fractions: OHCal fraction < 0.8 and 0.1 < EMCal fraction < 0.9
   qa->setJetOhFracMax(0.8);
   qa->setJetEmFracRange(0.1, 0.9);
+  qa->setRequireJetSiSeed(requireJetSiSeed);
   qa->setVertexCut(10.0);
   qa->setMbdVertexCut(10.0);
   // track vertex: merge crossing-0 vertices within 1 cm, take the one closest to the MBD z (within 6 cm),

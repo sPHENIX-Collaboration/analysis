@@ -1,0 +1,8 @@
+Universe = vanilla
+Executable = /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v22/truthq/run.sh
+Output = /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v22/truthq/log/$(samp)_$(f).out
+Error = /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v22/truthq/log/$(samp)_$(f).err
+Log = /tmp/condor_bkimelman_truthq.log
+request_memory = 2000MB
+Arguments = $(samp) $(sampcap) $(f) 5 $(lo) $(hi)
+Queue samp, sampcap, f, lo, hi from /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v22/truthq/list.txt

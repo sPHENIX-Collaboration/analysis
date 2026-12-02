@@ -1,0 +1,13 @@
+Universe	= vanilla
+Executable	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/trackCaloQA_sim.sh
+notification	= Never
+Output		= /sphenix/user/bkimelman/logs/trackCaloQA/ohtest_sim_$(sample)_$(first)_$(clusterId).$(process).txt
+Error		= /sphenix/user/bkimelman/logs/trackCaloQA/ohtest_sim_$(sample)_$(first)_$(clusterId).$(process).err
+Log		= /tmp/condor_bkimelman_$(clusterId).$(process).log
+Initialdir	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros
+# OHCal-fraction / FastJetAlgoSub test: every 20th jet12 and jet20 job, output in /sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_ohtest
+Arguments	= $(first) $(nseg) -1 $(sample) /sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_ohtest/sim_$(sample)_nopileup
+request_memory	= 3000MB
+retry_request_memory_increase = RequestMemory + 2000
+PeriodicHold = (NumJobStarts>=1 && JobStatus == 1)
+Queue first, nseg, sample from /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/ohtest/runlist_sim_ohtest.list

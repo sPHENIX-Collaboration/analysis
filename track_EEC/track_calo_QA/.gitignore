@@ -1,0 +1,40 @@
+# Track only source-like files; everything else here is generated.
+*
+!*/
+!.gitignore
+!*.C
+!*.h
+!*.cc
+!*.md
+!*.tex
+!*.sh
+!*.job
+!Makefile.am
+!configure.ac
+!autogen.sh
+!macros/Golden_run3pp_tracking.list
+!macros/runlist_trackCaloQA_data_ana581_golden.list
+!macros/runlist_trackJetEEC_sim_v22.list
+!macros/full_v22/goldenOverlap/*.txt
+
+# old source copies and build directories (their history is in the git log, see README.md)
+src_backup_*/
+src_v5_ca538/
+build/
+build_*/
+src/ltmain.sh
+
+# per-version job snapshots; full_v22 is the current production setup
+macros/full_*/
+!macros/full_v22/
+
+# talk figure macros and old copies of the note sources
+talk/
+macros/full_v22/talk*/
+macros/full_v22/v22_talk*.C
+note/macros/talk_*.C
+note/macros/bak_*/
+note/tex/*_pre_*.tex
+
+# holds only file lists; excluded so that git does not scan its ~730k files
+filelists/
