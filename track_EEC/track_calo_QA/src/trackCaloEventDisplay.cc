@@ -333,6 +333,18 @@ int trackCaloEventDisplay::process_event(PHCompositeNode *topNode)
     return -1;
   };
 
+  // track -> vertex from the vertices' own track lists. SvtxTrack::get_vertex_id() cannot be used here:
+  // GlobalVertexReco with setVertexType(MBD) re-associates every track to the MBD global vertex (id 0)
+  std::map<unsigned int, SvtxVertex *> trkVtx;
+  if (vertexmap)
+  {
+    for (const auto &[vk, v] : *vertexmap)
+    {
+      if (!v) continue;
+      for (auto it = v->begin_tracks(); it != v->end_tracks(); ++it) trkVtx[*it] = v;
+    }
+  }
+
   // tracks first, so their clusters get the track crossing for the display
   for (const auto &[key, track] : *trackmap)
   {
@@ -359,11 +371,18 @@ int trackCaloEventDisplay::process_event(PHCompositeNode *topNode)
     k_ntpc.push_back(nt);
     k_ntpot.push_back(np);
     k_quality.push_back(track->get_quality());
-    k_vtxid.push_back(track->get_vertex_id());
+    // vertex id from the track lists, -1 if the track is in no vertex; DCA to that vertex, else to the MBD z
     Acts::Vector3 vref(0, 0, std::isfinite(mbdZ) ? mbdZ : 0);
-    if (vertexmap)
+    const auto itv = trkVtx.find(key);
+    if (itv != trkVtx.end())
     {
-      if (auto *v = vertexmap->get(track->get_vertex_id())) vref = Acts::Vector3(v->get_x(), v->get_y(), v->get_z());
+      SvtxVertex *v = itv->second;
+      k_vtxid.push_back(v->get_id());
+      vref = Acts::Vector3(v->get_x(), v->get_y(), v->get_z());
+    }
+    else
+    {
+      k_vtxid.push_back(-1);
     }
     const auto dca = TrackAnalysisUtils::get_dca(track, vref);
     k_dcaxy.push_back(dca.first.first);

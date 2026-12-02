@@ -462,12 +462,17 @@ void Fun4All_trackCaloQA_simPoly(
   TrackingInit();
   PolySeeding_MC();
 
+  // DST track vertex ids, saved after the tracking and before GlobalVertexReco(MBD) resets every track's vertex id to 0
+  auto *vidCache = new TrackVertexIdCache();
+  se->registerSubsystem(vidCache);
+
   if (jetPrefilterPt <= 0) caloJets();
 
   // ---- trackCaloQA, configuration identical to Fun4All_trackCaloQA_sim.C; v15: one instance per jet set
   auto makeQA = [&](const std::string &name, const std::string &file, int cutMode)
   {
     auto *qa = new trackCaloQA(name);
+    qa->setVertexIdCache(vidCache);
     qa->SetOutfileName(file);
     qa->setJetNodeName("AntiKt_Tower_r04_calib");
     // v13: raw jet pT >= 10 GeV selection as in data; calibrated pT from the data-JES cross-check node; no phi offsets

@@ -170,6 +170,9 @@ void Fun4All_trackCaloQA_sim(
   // --- MBD vertex into GlobalVertexMap, so TowerJetInput (and through it JetCalib) uses it (as in data).
   // The SVTX vertex used before was the first one in the map, often not from crossing 0 in data
   // (only 37% of events); the MBD vertex always comes from the triggered crossing.
+  // DST track vertex ids, saved before GlobalVertexReco(MBD) resets every track's vertex id to 0
+  auto *vidCache = new TrackVertexIdCache();
+  se->registerSubsystem(vidCache);
   auto *gvertex = new GlobalVertexReco();
   gvertex->setVertexType(GlobalVertex::MBD);
   se->registerSubsystem(gvertex);
@@ -213,6 +216,7 @@ void Fun4All_trackCaloQA_sim(
   se->registerSubsystem(jetCalib04);
 
   auto *qa = new trackCaloQA("trackCaloQA");
+  qa->setVertexIdCache(vidCache);
   qa->SetOutfileName(outfile);
   qa->setJetNodeName("AntiKt_Tower_r04_calib");
   qa->setJetPtMin(15.0);  // calibrated calo jets; sim stitching starts at Jet12

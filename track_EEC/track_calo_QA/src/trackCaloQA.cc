@@ -240,6 +240,18 @@ void trackCaloQA::labelLevels(TH1 *h, int obj, char axis)
 }
 
 //____________________________________________________________________________..
+int TrackVertexIdCache::process_event(PHCompositeNode *topNode)
+{
+  m_ids.clear();
+  auto *trackmap = findNode::getClass<SvtxTrackMap>(topNode, "SvtxTrackMap");
+  if (!trackmap) return Fun4AllReturnCodes::EVENT_OK;
+  for (const auto &[key, track] : *trackmap)
+  {
+    if (track) m_ids[key] = track->get_vertex_id();
+  }
+  return Fun4AllReturnCodes::EVENT_OK;
+}
+
 int trackCaloQA::Init(PHCompositeNode * /*topNode*/)
 {
   outfile = new TFile(m_outfileName.c_str(), "RECREATE");
@@ -1968,7 +1980,13 @@ int trackCaloQA::process_event(PHCompositeNode *topNode)
       int grpById = -1;
       int grpByDca = -1;
       float bestDz = std::numeric_limits<float>::max();
-      const unsigned int tvid = track->get_vertex_id();
+      if (!m_vidCache && !m_vidWarned)
+      {
+        std::cout << "trackCaloQA: no TrackVertexIdCache set, using SvtxTrack::get_vertex_id(), which GlobalVertexReco"
+                  << " overwrites (h_trkAssoc_id_dca and kAssocId are then wrong)" << std::endl;
+        m_vidWarned = true;
+      }
+      const unsigned int tvid = m_vidCache ? m_vidCache->get(key) : track->get_vertex_id();
       for (int g = 0; g < (int) groups.size(); g++)
       {
         if (std::find(groups[g].ids.begin(), groups[g].ids.end(), tvid) != groups[g].ids.end()) grpById = g;

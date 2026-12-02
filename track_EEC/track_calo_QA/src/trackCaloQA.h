@@ -38,6 +38,29 @@ class PHG4TruthInfoContainer;
 class Jet;
 class TowerInfoContainer;
 
+// Snapshot of SvtxTrack::get_vertex_id() as read from the DST. GlobalVertexReco re-associates every
+// track whose vertex id is not a GlobalVertexMap key; with setVertexType(GlobalVertex::MBD) that map
+// holds only the MBD vertex (id 0), so afterwards every track reads 0. Register this module BEFORE
+// GlobalVertexReco and pass it to trackCaloQA::setVertexIdCache().
+class TrackVertexIdCache : public SubsysReco
+{
+ public:
+  explicit TrackVertexIdCache(const std::string &name = "TrackVertexIdCache")
+    : SubsysReco(name)
+  {
+  }
+  int process_event(PHCompositeNode *topNode) override;
+  // DST vertex id of the track, UINT_MAX if the track was not in the SvtxTrackMap this event
+  unsigned int get(unsigned int trackKey) const
+  {
+    const auto it = m_ids.find(trackKey);
+    return it == m_ids.end() ? UINT_MAX : it->second;
+  }
+
+ private:
+  std::map<unsigned int, unsigned int> m_ids;
+};
+
 class trackCaloQA : public SubsysReco
 {
  public:
@@ -119,7 +142,9 @@ class trackCaloQA : public SubsysReco
   //   kAssocDca: the merged vertex with the smallest |DCA_z| is the track's, if |DCA_z| < assocDz
   //   kAssocId:  SvtxTrack::get_vertex_id() is one of the merged vertex's ids. Unreliable with
   //              more than one crossing-0 vertex: PHSimpleVertexFinder gives tracks outside any
-  //              vertex fit (e.g. < 3 MVTX clusters) a vertex with a signed-dz comparison bug
+  //              vertex fit (e.g. < 3 MVTX clusters) a vertex with a signed-dz comparison bug.
+  //              The id is overwritten by GlobalVertexReco; it is read from the DST through a
+  //              TrackVertexIdCache (setVertexIdCache), without one kAssocId and h_trkAssoc_id_dca are wrong
   enum VtxAssoc
   {
     kAssocDca = 0,
@@ -142,6 +167,8 @@ class trackCaloQA : public SubsysReco
   // track projection to the calorimeters: solenoid field and the radius where it ends (straight line beyond)
   void setFieldProjection(float bTesla, float coilR) { m_bField = bTesla; m_coilR = coilR; }
   void setVertexAssocDz(float dz) { m_vtxAssocDz = dz; }
+  // DST track vertex ids saved before GlobalVertexReco (see TrackVertexIdCache)
+  void setVertexIdCache(const TrackVertexIdCache *c) { m_vidCache = c; }
   // ---- v13 options (macros/v13_plan.md)
   // select calo jets by the matched raw (uncalibrated) jet pT >= setJetPtMin; every jet-pT axis then uses raw pT
   void setJetSelectRaw(bool b) { m_selectRaw = b; }
@@ -587,6 +614,8 @@ class trackCaloQA : public SubsysReco
   float m_bField{1.4};
   float m_coilR{1.5};
   bool m_dedxWarned{false};
+  const TrackVertexIdCache *m_vidCache{nullptr};
+  bool m_vidWarned{false};
   void bookV12();
   // section 1: per-jet QA by category
   TH2D *h12_jetPt{nullptr};       // x jet pT, y cat
