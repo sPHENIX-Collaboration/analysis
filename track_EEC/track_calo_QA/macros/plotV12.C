@@ -1,0 +1,1787 @@
+// plotV12.C: pages for the trackCaloQA v12 histograms (h12_*, h_xVtx_*; docs/v12_plan.md).
+// Data (Jet10MBD ana581) vs sim (simPoly jet12-50, PYTHIA no pile-up). Jet classes: inclusive, with a crossing-0 Si seed
+// in the cone ("Si"), without one ("no Si"); roles all / tag / probe / untagged. Tracks are at the all-cuts level unless
+// the page says otherwise (the cut-tracing page shows every level). Sim reco jets are not JES calibrated (data are).
+// root -l -b -q 'plotV12.C+("<merged dir>", "v12_plots.pdf")'
+#include <TFile.h>
+#include <TH1D.h>
+#include <TH2D.h>
+#include <TH3D.h>
+#include <TProfile.h>
+#include <TCanvas.h>
+#include <TStyle.h>
+#include <TLegend.h>
+#include <TLatex.h>
+#include <TLine.h>
+#include <TGraphErrors.h>
+#include <TF1.h>
+#include <TMath.h>
+#include <vector>
+#include <string>
+#include <map>
+#include <algorithm>
+#include <cstdio>
+#include <cmath>
+
+namespace
+{
+  TFile *gD = nullptr;
+  std::vector<std::pair<TFile *, double>> gS;  // sim file, 1 / N
+  TCanvas *gC = nullptr;
+  std::string gPdf;
+  double gNevD = 1, gNevS = 1;  // selected events (cutflow last bin)
+  int uid = 0;
+  std::vector<TObject *> keep;  // objects drawn on the current page
+
+  TH1 *getD(const char *n)
+  {
+    auto *h = (TH1 *) gD->Get(n);
+    if (!h) printf("missing data %s\n", n);
+    return h;
+  }
+  TH1 *getS(const char *n)
+  {
+    TH1 *sum = nullptr;
+    for (auto &[f, w] : gS)
+    {
+      auto *h = (TH1 *) f->Get(n);
+      if (!h)
+      {
+        printf("missing sim %s\n", n);
+        return nullptr;
+      }
+      if (!sum)
+      {
+        sum = (TH1 *) h->Clone(Form("%s_sim%d", n, uid++));
+        sum->SetDirectory(nullptr);
+        sum->Reset();
+      }
+      sum->Add(h, w);
+    }
+    return sum;
+  }
+  TH1 *get(bool sim, const char *n) { return sim ? getS(n) : getD(n); }
+
+  template <class T>
+  T *K(T *o)
+  {
+    keep.push_back(o);
+    return o;
+  }
+
+  // 1D projection on axis ax ('x' or 'y') of a TH3, summing the z classes zs (values, bin = v + 1) and restricting the
+  // other of x/y to bins [lo, hi] (hi < 0: all, including under/overflow). For a TH2 the class is on y and ax must be 'x'.
+  TH1D *P(TH1 *h, std::vector<int> zs, char ax = 'x', int lo = 0, int hi = -1)
+  {
+    TH1D *out = nullptr;
+    if (auto *h3 = dynamic_cast<TH3 *>(h))
+    {
+      TAxis *o = ax == 'x' ? h3->GetYaxis() : h3->GetXaxis();
+      if (hi >= 0) o->SetRange(lo, hi);
+      for (int z : zs)
+      {
+        h3->GetZaxis()->SetRange(z + 1, z + 1);
+        auto *p = (TH1D *) h3->Project3D(ax == 'x' ? "xe" : "ye");
+        if (!out)
+        {
+          out = (TH1D *) p->Clone(Form("p_%d", uid++));
+          out->SetDirectory(nullptr);
+        }
+        else
+          out->Add(p);
+      }
+      h3->GetZaxis()->SetRange(0, 0);
+      o->SetRange(0, 0);
+    }
+    else
+    {
+      auto *h2 = (TH2 *) h;
+      for (int z : zs)
+      {
+        auto *p = h2->ProjectionX(Form("px_%d", uid++), z + 1, z + 1, "e");
+        if (!out)
+        {
+          out = p;
+          out->SetDirectory(nullptr);
+        }
+        else
+        {
+          out->Add(p);
+          delete p;
+        }
+      }
+    }
+    return out;
+  }
+  // 2D map (vertical = vy, horizontal = vx axis letters) of a TH3 summed over z classes
+  TH2D *P2(TH3 *h, std::vector<int> zs, const char *opt = "yx")
+  {
+    TH2D *out = nullptr;
+    for (int z : zs)
+    {
+      h->GetZaxis()->SetRange(z + 1, z + 1);
+      auto *p = (TH2D *) h->Project3D(opt);
+      if (!out)
+      {
+        out = (TH2D *) p->Clone(Form("p2_%d", uid++));
+        out->SetDirectory(nullptr);
+      }
+      else
+        out->Add(p);
+    }
+    h->GetZaxis()->SetRange(0, 0);
+    return out;
+  }
+  // integral of a TH3 over z classes zs and x bins [x1,x2], y bins [y1,y2] (-1: all)
+  double I3(TH3 *h, std::vector<int> zs, int x1 = 0, int x2 = -1, int y1 = 0, int y2 = -1)
+  {
+    if (x2 < 0) x2 = h->GetNbinsX() + 1;
+    if (y2 < 0) y2 = h->GetNbinsY() + 1;
+    double s = 0;
+    for (int z : zs) s += h->Integral(x1, x2, y1, y2, z + 1, z + 1);
+    return s;
+  }
+
+  void style(TH1 *h, int col, int ms = 20, int ls = 1)
+  {
+    h->SetLineColor(col);
+    h->SetMarkerColor(col);
+    h->SetLineStyle(ls);
+    h->SetLineWidth(2);
+    h->SetMarkerStyle(ms);
+    h->SetMarkerSize(0.7);
+  }
+  void norm(TH1 *h, double n = -1)
+  {
+    if (n < 0) n = h->Integral(0, h->GetNbinsX() + 1);
+    if (n > 0) h->Scale(1.0 / n);
+  }
+  void binw(TH1 *h)
+  {
+    for (int i = 1; i <= h->GetNbinsX(); i++)
+    {
+      const double w = h->GetBinWidth(i);
+      h->SetBinContent(i, h->GetBinContent(i) / w);
+      h->SetBinError(i, h->GetBinError(i) / w);
+    }
+  }
+  TH1D *hRatio(TH1 *a, TH1 *b, const char *yt = "")
+  {
+    auto *r = (TH1D *) a->Clone(Form("r_%d", uid++));
+    r->SetDirectory(nullptr);
+    r->Divide(b);
+    r->GetYaxis()->SetTitle(yt);
+    return r;
+  }
+  // mean of x vs y for a TH3 restricted to z classes (x is the variable, y the binning variable)
+  TH1D *meanVsY(TH3 *h, std::vector<int> zs, int minN = 20)
+  {
+    TH2D *m = P2(h, zs, "xy");  // horizontal y, vertical x
+    auto *pr = m->ProfileX(Form("pf_%d", uid++));
+    auto *out = pr->ProjectionX(Form("pm_%d", uid++), "e");
+    out->SetDirectory(nullptr);
+    for (int i = 1; i <= out->GetNbinsX(); i++)
+      if (pr->GetBinEntries(i) < minN)
+      {
+        out->SetBinContent(i, 0);
+        out->SetBinError(i, 0);
+      }
+    delete pr;
+    delete m;
+    return out;
+  }
+
+  void page(int nx, int ny)
+  {
+    for (auto *o : keep) delete o;
+    keep.clear();
+    gC->Clear();
+    gC->Divide(nx, ny, 0.004, 0.004);
+  }
+  std::string gPng;  // if set, also write each page as <gPng>/pNN.png
+  int gPage = 0;
+  void flush()
+  {
+    gC->Print(gPdf.c_str());
+    gPage++;
+    if (!gPng.empty()) gC->Print(Form("%s/p%02d.png", gPng.c_str(), gPage));
+  }
+  TLegend *leg(double x1 = 0.55, double y1 = 0.6, double x2 = 0.88, double y2 = 0.88)
+  {
+    auto *l = K(new TLegend(x1, y1, x2, y2));
+    l->SetBorderSize(0);
+    l->SetFillStyle(0);
+    l->SetTextSize(0.04);
+    return l;
+  }
+  void label(const char *t, double x = 0.13, double y = 0.92, double sz = 0.045)
+  {
+    auto *l = K(new TLatex(x, y, t));
+    l->SetNDC();
+    l->SetTextSize(sz);
+    l->Draw();
+  }
+  void hline(double y, double x1, double x2, int st = 2)
+  {
+    auto *l = K(new TLine(x1, y, x2, y));
+    l->SetLineStyle(st);
+    l->SetLineColor(kGray + 1);
+    l->Draw();
+  }
+  // draw a list of histograms with common y range
+  void drawAll(std::vector<TH1 *> hs, const char *opt, double ylo, double yhi, bool logy = false)
+  {
+    bool first = true;
+    for (auto *h : hs)
+    {
+      if (!h) continue;
+      K(h);
+      if (first)
+      {
+        h->SetMinimum(ylo);
+        h->SetMaximum(yhi);
+        h->Draw(opt);
+        first = false;
+      }
+      else
+        h->Draw(Form("%s same", opt));
+    }
+    gPad->SetLogy(logy);
+  }
+  double maxOf(std::vector<TH1 *> hs)
+  {
+    double m = 0;
+    for (auto *h : hs)
+      if (h) m = std::max(m, h->GetMaximum());
+    return m;
+  }
+
+  // Jet classes c = si + 2 role. cls(k, role): k 0 inclusive, 1 Si, 2 no Si
+  std::vector<int> cls(int k, int role = 0)
+  {
+    if (k == 0) return {2 * role, 2 * role + 1};
+    if (k == 1) return {2 * role + 1};
+    return {2 * role};
+  }
+  const char *kClsName[3] = {"inclusive", "with xing-0 Si seed", "no xing-0 Si seed"};
+  const char *kRoleName[4] = {"all", "tag", "probe", "untagged"};
+  const int kClsCol[3] = {kBlack, kAzure + 2, kRed + 1};
+  // jet pT bins of the jb5 axes: 1 15-20, 2 20-25, 3 25-30, 4 30-40, 5 40-60 (+overflow 6)
+  struct JB
+  {
+    int lo, hi;
+    const char *t;
+  };
+  const JB kJB[3] = {{1, 1, "15-20 GeV"}, {2, 3, "20-30 GeV"}, {4, 6, "30+ GeV"}};
+
+  // number of jets of class list zs in jet pT bins [b1,b2] (from h12_chFrac, filled once per jet per class)
+  double nJets(TH3 *chFrac, std::vector<int> zs, int b1, int b2) { return I3(chFrac, zs, 0, -1, b1, b2); }
+  // classes list for z = (c * 2 + q) * 2 + s
+  std::vector<int> zcq(std::vector<int> cs, int q, int s)
+  {
+    std::vector<int> o;
+    for (int c : cs) o.push_back((c * 2 + q) * 2 + s);
+    return o;
+  }
+  std::vector<int> zc1(std::vector<int> cs, int q)
+  {
+    std::vector<int> o;
+    for (int c : cs) o.push_back(c * 2 + q);
+    return o;
+  }
+  int bin(TAxis *a, double v) { return a->FindFixBin(v); }
+}  // namespace
+
+// ------------------------------------------------------------------------------------------------------------------
+void pageText(const std::vector<std::string> &lines)
+{
+  page(1, 1);
+  gC->cd(1);
+  double y = 0.93;
+  for (const auto &s : lines)
+  {
+    label(s.c_str(), 0.05, y, 0.028);
+    y -= 0.042;
+  }
+  flush();
+}
+
+// ---- section 1: jet QA by Si class
+void secJets()
+{
+  // jet spectra and no-Si fraction
+  page(3, 1);
+  for (int sim = 0; sim < 2; sim++)
+  {
+    gC->cd(1 + sim);
+    auto *h = (TH2 *) get(sim, "h12_jetPt");
+    std::vector<TH1 *> hs;
+    for (int k = 0; k < 3; k++)
+    {
+      auto *p = P(h, cls(k));
+      p->Rebin(2);
+      norm(p, sim ? gNevS : gNevD);
+      binw(p);
+      style(p, kClsCol[k], 20 + 4 * sim);
+      p->SetTitle(Form("%s selected calo jets;p_{T}^{jet} [GeV];jets / event / GeV", sim ? "sim" : "data"));
+      hs.push_back(p);
+    }
+    hs[0]->GetXaxis()->SetRangeUser(10, 80);
+    drawAll(hs, "e", maxOf(hs) * 1e-5, maxOf(hs) * 3, true);
+    auto *l = leg();
+    for (int k = 0; k < 3; k++) l->AddEntry(hs[k], kClsName[k], "lp");
+    l->Draw();
+  }
+  gC->cd(3);
+  std::vector<TH1 *> fr;
+  auto *l = leg(0.15, 0.62, 0.6, 0.88);
+  for (int sim = 0; sim < 2; sim++)
+  {
+    auto *h = (TH2 *) get(sim, "h12_jetPt");
+    for (int r = 0; r < (sim ? 1 : 4); r++)
+    {
+      auto *a = P(h, cls(2, r)), *b = P(h, cls(0, r));
+      a->Rebin(5);
+      b->Rebin(5);
+      auto *f = hRatio(a, b, "fraction without a xing-0 Si seed");
+      f->SetTitle(";p_{T}^{jet} [GeV];fraction without a xing-0 Si seed");
+      style(f, sim ? kGray + 2 : (r == 0 ? kBlack : (r == 1 ? kRed + 1 : (r == 2 ? kAzure + 2 : kGreen + 2))), sim ? 24 : 20);
+      f->GetXaxis()->SetRangeUser(10, 60);
+      fr.push_back(f);
+      l->AddEntry(f, Form("%s %s", sim ? "sim" : "data", kRoleName[r]), "lp");
+    }
+  }
+  drawAll(fr, "e", 0, 0.7);
+  l->Draw();
+  flush();
+
+  // eta-phi maps: no-Si fraction
+  page(2, 2);
+  for (int sim = 0; sim < 2; sim++)
+  {
+    auto *h = (TH3 *) get(sim, "h12_jetEtaPhi");
+    auto *a = P2(h, cls(2)), *b = P2(h, cls(0));
+    a->Divide(b);
+    a->SetTitle(Form("%s: fraction of jets without a xing-0 Si seed;#eta;#phi", sim ? "sim" : "data"));
+    gC->cd(1 + sim);
+    K(a)->SetMinimum(0);
+    a->SetMaximum(sim ? 0.2 : 0.6);
+    a->Draw("colz");
+  }
+  for (int ax = 0; ax < 2; ax++)
+  {
+    gC->cd(3 + ax);
+    std::vector<TH1 *> hs;
+    auto *l2 = leg(0.15, 0.7, 0.5, 0.88);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_jetEtaPhi");
+      auto *a = P(h, cls(2), ax ? 'y' : 'x'), *b = P(h, cls(0), ax ? 'y' : 'x');
+      auto *f = hRatio(a, b);
+      f->SetTitle(Form(";%s;fraction without a xing-0 Si seed", ax ? "jet #phi" : "jet #eta"));
+      style(f, sim ? kGray + 2 : kBlack, sim ? 24 : 20);
+      hs.push_back(f);
+      l2->AddEntry(f, sim ? "sim" : "data", "lp");
+    }
+    drawAll(hs, "e", 0, 0.6);
+    l2->Draw();
+  }
+  flush();
+
+  // OHCal / EMCal fraction and charged fraction, per jet pT bin
+  const char *hn[3] = {"h12_ohFrac", "h12_emFrac", "h12_chFrac"};
+  const char *xt[3] = {"OHCal fraction", "EMCal fraction", "#Sigma p_{T}^{trk} / p_{T}^{jet} (all cuts, p_{T}>0.2)"};
+  page(3, 2);
+  for (int b = 0; b < 2; b++)
+    for (int v = 0; v < 3; v++)
+    {
+      gC->cd(1 + v + 3 * b);
+      std::vector<TH1 *> hs;
+      auto *l2 = leg(0.5, 0.6, 0.88, 0.88);
+      for (int sim = 0; sim < 2; sim++)
+        for (int k = 1; k < 3; k++)
+        {
+          auto *h = (TH3 *) get(sim, hn[v]);
+          auto *p = P(h, cls(k), 'x', kJB[b].lo, kJB[b].hi);
+          if (v == 2) p->Rebin(2);
+          norm(p);
+          style(p, kClsCol[k], sim ? 24 : 20, sim ? 2 : 1);
+          p->SetTitle(Form("jets %s;%s;normalized", kJB[b].t, xt[v]));
+          hs.push_back(p);
+          l2->AddEntry(p, Form("%s %s", sim ? "sim" : "data", k == 1 ? "Si" : "no Si"), "lp");
+          printf("[jets] %s %s %s %s mean %.3f\n", hn[v], kJB[b].t, sim ? "sim" : "data", k == 1 ? "Si" : "noSi", p->GetMean());
+        }
+      drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+      l2->Draw();
+    }
+  flush();
+}
+
+// track pT spectra per jet, by charge, cone and perp cone
+void secTrkPt()
+{
+  for (int b = 0; b < 2; b++)
+  {
+    page(3, 2);
+    for (int k = 0; k < 3; k++)
+    {
+      std::vector<TH1 *> sp, rr;
+      auto *l = leg(0.5, 0.55, 0.88, 0.88);
+      auto *l2 = leg(0.15, 0.65, 0.6, 0.88);
+      for (int sim = 0; sim < 2; sim++)
+      {
+        auto *h = (TH3 *) get(sim, "h12_trkPt");
+        auto *cf = (TH3 *) get(sim, "h12_chFrac");
+        const double nj = nJets(cf, cls(k), kJB[b].lo, kJB[b].hi);
+        TH1D *q[2][2];
+        for (int qq = 0; qq < 2; qq++)
+          for (int s = 0; s < 2; s++)
+          {
+            q[qq][s] = P(h, zcq(cls(k), qq, s), 'x', kJB[b].lo, kJB[b].hi);
+            norm(q[qq][s], nj);
+            binw(q[qq][s]);
+          }
+        for (int qq = 0; qq < 2; qq++)
+        {
+          style(q[qq][0], qq ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+          q[qq][0]->SetTitle(Form("%s, jets %s;p_{T} [GeV];tracks in cone / jet / GeV", kClsName[k], kJB[b].t));
+          sp.push_back(q[qq][0]);
+          l->AddEntry(q[qq][0], Form("%s %s", sim ? "sim" : "data", qq ? "+" : "-"), "lp");
+        }
+        for (int s = 0; s < 2; s++)
+        {
+          auto *r = hRatio(q[1][s], q[0][s]);
+          r->SetTitle(Form("%s, jets %s;p_{T} [GeV];N_{+} / N_{-}", kClsName[k], kJB[b].t));
+          style(r, s ? kGray + 2 : kBlack, sim ? 24 : 20, sim ? 2 : 1);
+          if (s) r->SetMarkerColor(kGreen + 2), r->SetLineColor(kGreen + 2);
+          rr.push_back(r);
+          l2->AddEntry(r, Form("%s %s", sim ? "sim" : "data", s ? "perp cone" : "cone"), "lp");
+        }
+        delete q[0][1];
+        delete q[1][1];
+      }
+      gC->cd(1 + k);
+      gPad->SetLogx();
+      drawAll(sp, "e", 1e-4, maxOf(sp) * 3, true);
+      l->Draw();
+      gC->cd(4 + k);
+      gPad->SetLogx();
+      drawAll(rr, "e", 0.6, 1.8);
+      hline(1, 0.2, 20);
+      l2->Draw();
+    }
+    flush();
+  }
+}
+
+// dphi / deta to the jet axis by charge, low-pT jets (15-25), per jet
+void secDPhi(const char *hn, const char *xt)
+{
+  const double ptE[4] = {0.5, 1, 2, 5};
+  page(3, 2);
+  for (int row = 0; row < 2; row++)
+    for (int pb = 0; pb < 3; pb++)
+    {
+      gC->cd(1 + pb + 3 * row);
+      const int k = row ? 2 : 1;
+      std::vector<TH1 *> hs;
+      auto *l = leg(0.6, 0.65, 0.89, 0.89);
+      for (int sim = 0; sim < 2; sim++)
+      {
+        auto *h = (TH3 *) get(sim, hn);
+        auto *cf = (TH3 *) get(sim, "h12_chFrac");
+        const double nj = nJets(cf, cls(k), 0, 2);
+        const int y1 = bin(h->GetYaxis(), ptE[pb] + 1e-3), y2 = bin(h->GetYaxis(), ptE[pb + 1] - 1e-3);
+        for (int q = 0; q < 2; q++)
+        {
+          auto *p = P(h, zcq(cls(k), q, 0), 'x', y1, y2);
+          p->Rebin(2);
+          norm(p, nj);
+          binw(p);
+          style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+          p->SetTitle(Form("%s, jets 15-25 GeV, p_{T} %.1f-%.0f;%s;tracks / jet / rad", kClsName[k], ptE[pb], ptE[pb + 1], xt));
+          hs.push_back(p);
+          l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "lp");
+        }
+      }
+      drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+      l->Draw();
+    }
+  flush();
+}
+
+// radial profile around the calo axis and the charged axis, per charge; data/sim ratio
+void secDR()
+{
+  page(3, 2);
+  const char *hn[2] = {"h12_dR", "h12_dRch"};
+  for (int a = 0; a < 2; a++)
+    for (int k = 1; k < 3; k++)
+    {
+      gC->cd(k + 3 * a);
+      std::vector<TH1 *> hs;
+      auto *l = leg(0.55, 0.65, 0.89, 0.89);
+      TH1D *pp[2][2];
+      for (int sim = 0; sim < 2; sim++)
+      {
+        auto *h = (TH3 *) get(sim, hn[a]);
+        for (int q = 0; q < 2; q++)
+        {
+          auto *p = P(h, zc1(cls(k), q), 'x', bin(h->GetYaxis(), 0.51), h->GetNbinsY() + 1);
+          norm(p);
+          // divide by annulus area
+          for (int i = 1; i <= p->GetNbinsX(); i++)
+          {
+            const double ar = M_PI * (std::pow(p->GetXaxis()->GetBinUpEdge(i), 2) - std::pow(p->GetXaxis()->GetBinLowEdge(i), 2));
+            p->SetBinContent(i, p->GetBinContent(i) / ar);
+            p->SetBinError(i, p->GetBinError(i) / ar);
+          }
+          style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+          p->SetTitle(Form("%s, %s axis, p_{T} > 0.5;#DeltaR;normalized dN / dA", kClsName[k], a ? "charged" : "calo"));
+          hs.push_back(p);
+          pp[sim][q] = p;
+          l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "lp");
+        }
+      }
+      drawAll(hs, "e", 0, maxOf(hs) * 1.3);
+      l->Draw();
+      // ratio data/sim per charge on pad 3 / 6
+      gC->cd(3 + 3 * a);
+      for (int q = 0; q < 2; q++)
+      {
+        auto *r = hRatio(pp[0][q], pp[1][q]);
+        r->SetTitle(Form("data / sim, %s axis;#DeltaR;data / sim (shape)", a ? "charged" : "calo"));
+        style(r, q ? kRed + 1 : kAzure + 2, k == 1 ? 20 : 24, k == 1 ? 1 : 2);
+        K(r);
+        r->SetMinimum(0.4);
+        r->SetMaximum(1.6);
+        r->Draw(k == 1 && q == 0 ? "e" : "e same");
+        for (int i = 1; i <= 4; i++)
+          printf("[dR] %s %s q%d dR %.2f data/sim %.3f\n", hn[a], kClsName[k], q, r->GetBinCenter(i), r->GetBinContent(i));
+      }
+      if (k == 2)
+      {
+        auto *l2 = leg(0.5, 0.15, 0.89, 0.35);
+        l2->AddEntry((TObject *) nullptr, "full: Si, open: no Si", "");
+        l2->AddEntry((TObject *) nullptr, "blue -, red +", "");
+        l2->Draw();
+        hline(1, 0, 1);
+      }
+    }
+  flush();
+}
+
+// ---- section 2: tag and probe
+void secTagProbe()
+{
+  const char *pcN[4] = {"neither Si", "tag Si only", "probe Si only", "both Si"};
+  const int pcC[4] = {kRed + 1, kOrange + 1, kGreen + 2, kAzure + 2};
+  page(3, 2);
+  // pair category fractions vs tag pT
+  for (int sim = 0; sim < 2; sim++)
+  {
+    gC->cd(1 + sim);
+    auto *h = (TH3 *) get(sim, "h12_tpPair");
+    auto *all = P(h, {0, 1, 2, 3}, 'x');
+    all->Rebin(5);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.6, 0.5, 0.88);
+    for (int pc = 0; pc < 4; pc++)
+    {
+      auto *p = P(h, {pc}, 'x');
+      p->Rebin(5);
+      auto *f = hRatio(p, all);
+      f->SetTitle(Form("%s back-to-back tag-probe pairs;p_{T}^{tag} [GeV];fraction of pairs", sim ? "sim" : "data"));
+      style(f, pcC[pc], sim ? 24 : 20);
+      hs.push_back(f);
+      l->AddEntry(f, pcN[pc], "lp");
+      printf("[tp] %s %s fraction %.4f (N %.0f)\n", sim ? "sim" : "data", pcN[pc], p->Integral() / all->Integral(), p->Integral());
+    }
+    drawAll(hs, "e", 0, 1.05);
+    l->Draw();
+  }
+  // balance by category, tag 15-25 GeV
+  for (int sim = 0; sim < 2; sim++)
+  {
+    gC->cd(4 + sim);
+    auto *h = (TH3 *) get(sim, "h12_tpBal");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.55, 0.6, 0.89, 0.88);
+    for (int pc = 0; pc < 4; pc++)
+    {
+      auto *p = P(h, {pc}, 'x', 1, 2);
+      p->Rebin(2);
+      norm(p);
+      style(p, pcC[pc], sim ? 24 : 20);
+      p->SetTitle(Form("%s pairs, p_{T}^{tag} 15-25 GeV;p_{T}^{probe} / p_{T}^{tag};normalized", sim ? "sim" : "data"));
+      hs.push_back(p);
+      l->AddEntry(p, Form("%s (mean %.2f)", pcN[pc], p->GetMean()), "l");
+    }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+    l->Draw();
+  }
+  // dphi by category
+  gC->cd(3);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.6, 0.5, 0.88);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH2 *) get(sim, "h12_tpDphi");
+      for (int pc : {0, 3})
+      {
+        auto *p = P(h, {pc});
+        norm(p);
+        style(p, pcC[pc], sim ? 24 : 20, sim ? 2 : 1);
+        p->SetTitle("tag-probe pairs;|#Delta#phi|;normalized");
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", pcN[pc]), "l");
+      }
+    }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+    l->Draw();
+  }
+  // probe pT / tag pT 2D for neither-Si, data
+  gC->cd(6);
+  {
+    auto *h = (TH3 *) getD("h12_tpPair");
+    auto *m = P2(h, {0});
+    m->SetTitle("data, neither Si;p_{T}^{tag} [GeV];p_{T}^{probe} [GeV]");
+    K(m)->Draw("colz");
+    gPad->SetLogz();
+  }
+  flush();
+
+  // per-role QA: no-Si fraction by role (done on the jet page); charged fraction and OHCal fraction by role x Si
+  page(3, 2);
+  const char *hn[2] = {"h12_chFrac", "h12_ohFrac"};
+  for (int v = 0; v < 2; v++)
+    for (int k = 1; k < 3; k++)
+    {
+      gC->cd(k + 3 * v);
+      std::vector<TH1 *> hs;
+      auto *l = leg(0.5, 0.6, 0.89, 0.89);
+      for (int sim = 0; sim < 2; sim++)
+        for (int r = 1; r < 4; r++)
+        {
+          auto *h = (TH3 *) get(sim, hn[v]);
+          auto *p = P(h, cls(k, r), 'x', 1, 1);
+          if (v == 0) p->Rebin(2);
+          norm(p);
+          style(p, r == 1 ? kRed + 1 : (r == 2 ? kAzure + 2 : kGreen + 2), sim ? 24 : 20, sim ? 2 : 1);
+          p->SetTitle(Form("%s, jets 15-20 GeV;%s;normalized", kClsName[k], v ? "OHCal fraction" : "#Sigma p_{T}^{trk} / p_{T}^{jet}"));
+          hs.push_back(p);
+          l->AddEntry(p, Form("%s %s (%.2f)", sim ? "sim" : "data", kRoleName[r], p->GetMean()), "l");
+          printf("[role] %s %s %s %s mean %.3f N %.0f\n", hn[v], kClsName[k], sim ? "sim" : "data", kRoleName[r], p->GetMean(), I3(h, cls(k, r), 0, -1, 1, 1));
+        }
+      drawAll(hs, "hist", 0, maxOf(hs) * 1.35);
+      l->Draw();
+    }
+  // tracks per jet in cone (pT>0.5) vs role
+  for (int v = 0; v < 2; v++)
+  {
+    gC->cd(3 + 3 * v);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.5, 0.6, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_trkPt");
+      auto *cf = (TH3 *) get(sim, "h12_chFrac");
+      auto *out = new TH1D(Form("nrole_%d", uid++), Form("tracks p_{T}>0.5 in cone / jet, jets 15-20, %s;role;tracks / jet", v ? "no Si" : "Si"), 4, -0.5, 3.5);
+      out->SetDirectory(nullptr);
+      for (int r = 0; r < 4; r++)
+      {
+        const int k = v ? 2 : 1;
+        double n = 0;
+        for (int q = 0; q < 2; q++) n += I3(h, zcq(cls(k, r), q, 0), bin(h->GetXaxis(), 0.51), -1, 1, 1);
+        const double nj = nJets(cf, cls(k, r), 1, 1);
+        out->SetBinContent(r + 1, nj > 0 ? n / nj : 0);
+        out->GetXaxis()->SetBinLabel(r + 1, kRoleName[r]);
+      }
+      style(out, sim ? kGray + 2 : kBlack, sim ? 24 : 20);
+      hs.push_back(out);
+      l->AddEntry(out, sim ? "sim" : "data", "lp");
+    }
+    drawAll(hs, "p", 0, maxOf(hs) * 1.4);
+    l->Draw();
+  }
+  flush();
+}
+
+// ---- section 3: positive-track excess
+TH1D *qRatio(TH3 *h, int zNeg, int zPos, char ax, int lo = 0, int hi = -1, int rb = 1)
+{
+  auto *p = P(h, {zPos}, ax, lo, hi), *n = P(h, {zNeg}, ax, lo, hi);
+  p->Rebin(rb);
+  n->Rebin(rb);
+  auto *r = hRatio(p, n, "N_{+} / N_{-}");
+  delete p;
+  delete n;
+  return r;
+}
+void secCharge()
+{
+  // vs pT: event, cone, transverse; sim truth
+  page(3, 2);
+  gC->cd(1);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.62, 0.6, 0.89);
+    const char *gN[3] = {"event", "jet cone", "transverse"};
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_qPtEta");
+      for (int g = 0; g < 3; g++)
+      {
+        auto *r = qRatio(h, g, 3 + g, 'x');
+        r->SetTitle("tracks all cuts;p_{T} [GeV];N_{+} / N_{-}");
+        style(r, g == 0 ? kBlack : (g == 1 ? kRed + 1 : kAzure + 2), sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(r);
+        l->AddEntry(r, Form("%s %s", sim ? "sim" : "data", gN[g]), "lp");
+        for (int i = 2; i <= 9; i++) printf("[q] %s %s pT %.2f +/- %.3f\n", sim ? "sim" : "data", gN[g], r->GetBinCenter(i), r->GetBinContent(i));
+      }
+    }
+    auto *t = (TH3 *) getS("h12_tQ");
+    for (int j = 0; j < 2; j++)
+    {
+      auto *r = j ? qRatio(t, 1, 3, 'x') : hRatio(P(t, {2, 3}, 'x'), P(t, {0, 1}, 'x'));
+      style(r, kMagenta + 1, 25 + j, 3);
+      r->SetTitle(";p_{T} [GeV];N_{+} / N_{-}");
+      hs.push_back(r);
+      l->AddEntry(r, j ? "sim truth in jet" : "sim truth all", "lp");
+    }
+    gPad->SetLogx();
+    drawAll(hs, "e", 0.7, 1.7);
+    hline(1, 0.2, 20);
+    l->Draw();
+  }
+  // vs eta, pT bins
+  const double ptE[5] = {0.2, 0.5, 1, 2, 5};
+  gC->cd(2);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.65, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_qPtEta");
+      for (int pb = 0; pb < 4; pb++)
+      {
+        auto *r = qRatio(h, 0, 3, 'y', bin(h->GetXaxis(), ptE[pb] + 1e-3), bin(h->GetXaxis(), ptE[pb + 1] - 1e-3));
+        r->SetTitle("tracks all cuts, event;#eta;N_{+} / N_{-}");
+        style(r, kBlack + pb + (pb ? 1 : 0), sim ? 24 : 20, sim ? 2 : 1);
+        r->SetLineColor(std::vector<int>{kBlack, kRed + 1, kAzure + 2, kGreen + 2}[pb]);
+        r->SetMarkerColor(r->GetLineColor());
+        hs.push_back(r);
+        if (!sim) l->AddEntry(r, Form("p_{T} %.1f-%.0f (open: sim)", ptE[pb], ptE[pb + 1]), "lp");
+      }
+    }
+    drawAll(hs, "e", 0.7, 1.9);
+    hline(1, -1.1, 1.1);
+    l->Draw();
+  }
+  // vs phi (pT bins of ptC: 0.2,0.5,1,2,5,20)
+  gC->cd(3);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.7, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_qPhi");
+      for (int pb = 0; pb < 3; pb++)
+      {
+        auto *r = qRatio(h, 0, 3, 'x', pb + 1, pb + 1, 2);
+        r->SetTitle("tracks all cuts, event;#phi;N_{+} / N_{-}");
+        const int col = std::vector<int>{kBlack, kRed + 1, kAzure + 2}[pb];
+        style(r, col, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(r);
+        if (!sim) l->AddEntry(r, Form("p_{T} %.1f-%.0f (open: sim)", ptE[pb], ptE[pb + 1]), "lp");
+      }
+    }
+    drawAll(hs, "e", 0.6, 2.0);
+    hline(1, -M_PI, M_PI);
+    l->Draw();
+  }
+  // vs vz, vs GEM
+  const char *vn[2] = {"h12_qVz", "h12_qGem"};
+  for (int v = 0; v < 2; v++)
+  {
+    gC->cd(4 + v);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.7, 0.6, 0.89);
+    for (int sim = 0; sim < (v ? 1 : 2); sim++)
+    {
+      auto *h = (TH3 *) get(sim, vn[v]);
+      for (int pb = 0; pb < 3; pb++)
+      {
+        auto *r = qRatio(h, 0, 1, 'x', pb + 1, pb + 1);
+        r->SetTitle(Form("tracks all cuts;%s;N_{+} / N_{-}", v ? "GEM load current" : "vertex z [cm]"));
+        const int col = std::vector<int>{kBlack, kRed + 1, kAzure + 2}[pb];
+        style(r, col, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(r);
+        if (!sim) l->AddEntry(r, Form("p_{T} %.1f-%.0f", ptE[pb], ptE[pb + 1]), "lp");
+      }
+    }
+    drawAll(hs, "e", 0.7, 1.9);
+    l->Draw();
+  }
+  // vs run (data)
+  gC->cd(6);
+  {
+    auto *h = (TH3 *) getD("h12_qRun");
+    auto *g = K(new TGraphErrors());
+    auto *g2 = K(new TGraphErrors());
+    for (int i = 1; i <= h->GetNbinsX(); i++)
+    {
+      for (int pb = 0; pb < 2; pb++)
+      {
+        const double n = h->Integral(i, i, pb + 2, pb + 2, 1, 1), p = h->Integral(i, i, pb + 2, pb + 2, 2, 2);
+        if (n < 2000) continue;
+        auto *gg = pb ? g2 : g;
+        const int k = gg->GetN();
+        gg->SetPoint(k, h->GetXaxis()->GetBinCenter(i), p / n);
+        gg->SetPointError(k, 0, p / n * std::sqrt(1 / p + 1 / n));
+      }
+    }
+    g->SetTitle("data, tracks all cuts;run;N_{+} / N_{-}");
+    g->SetMarkerStyle(20);
+    g->SetMarkerSize(0.4);
+    g2->SetMarkerStyle(20);
+    g2->SetMarkerSize(0.4);
+    g2->SetMarkerColor(kAzure + 2);
+    g2->SetLineColor(kAzure + 2);
+    g->SetMinimum(0.9);
+    g->SetMaximum(1.8);
+    g->Draw("ap");
+    g2->Draw("p");
+    auto *l = leg(0.15, 0.75, 0.6, 0.89);
+    l->AddEntry(g, "p_{T} 0.5-1", "p");
+    l->AddEntry(g2, "p_{T} 1-2", "p");
+    l->Draw();
+  }
+  flush();
+
+  // cut tracing: +/- at every level
+  page(3, 1);
+  const double ptL[4] = {0.2, 0.5, 1, 2};
+  for (int pb = 0; pb < 3; pb++)
+  {
+    gC->cd(1 + pb);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.7, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_qLvl");
+      const int y1 = bin(h->GetYaxis(), ptL[pb] + 1e-3), y2 = bin(h->GetYaxis(), (pb == 2 ? 5.0 : ptL[pb + 1]) - 1e-3);
+      for (int c = 0; c < 2; c++)
+      {
+        auto *r = hRatio(P(h, {2 + c}, 'x', y1, y2), P(h, {c}, 'x', y1, y2));
+        r->SetTitle(Form("cut tracing, p_{T} %.1f-%.0f;;N_{+} / N_{-}", ptL[pb], pb == 2 ? 5.0 : ptL[pb + 1]));
+        style(r, c ? kRed + 1 : kBlack, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(r);
+        l->AddEntry(r, Form("%s %s", sim ? "sim" : "data", c ? "in jet cone" : "outside cones"), "lp");
+        for (int i = 1; i <= r->GetNbinsX(); i++) printf("[lvl] %s pT%d %s %s %.3f\n", sim ? "sim" : "data", pb, c ? "cone" : "out", h->GetXaxis()->GetBinLabel(i), r->GetBinContent(i));
+      }
+    }
+    drawAll(hs, "e", 0.8, 1.8);
+    l->Draw();
+  }
+  flush();
+
+  // seed type
+  page(3, 2);
+  const char *sN[3] = {"TPC+Si", "TPC only", "Si only"};
+  for (int s = 0; s < 3; s++)
+  {
+    gC->cd(1 + s);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.7, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_qSeed");
+      for (int c = 0; c < 2; c++)
+      {
+        auto *r = hRatio(P(h, {2 + c}, 'x', s + 1, s + 1), P(h, {c}, 'x', s + 1, s + 1));
+        r->SetTitle(Form("all tracks (no cuts), %s;p_{T} [GeV];N_{+} / N_{-}", sN[s]));
+        style(r, c ? kRed + 1 : kBlack, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(r);
+        l->AddEntry(r, Form("%s %s", sim ? "sim" : "data", c ? "in cone" : "outside"), "lp");
+      }
+      printf("[seed] %s %s fraction %.3f +/- %.3f\n", sim ? "sim" : "data", sN[s], I3(h, {0, 1, 2, 3}, 0, -1, s + 1, s + 1) / I3(h, {0, 1, 2, 3}),
+             I3(h, {2, 3}, 0, -1, s + 1, s + 1) / I3(h, {0, 1}, 0, -1, s + 1, s + 1));
+    }
+    gPad->SetLogx();
+    drawAll(hs, "e", 0.5, 2.5);
+    hline(1, 0.2, 20);
+    l->Draw();
+  }
+  // track/seed pT ratio and q/pT shift
+  const char *rn[2] = {"h12_ratTpc", "h12_ratSi"};
+  for (int v = 0; v < 2; v++)
+  {
+    gC->cd(4 + v);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.55, 0.65, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, rn[v]);
+      for (int q = 0; q < 2; q++)
+      {
+        auto *p = P(h, {2 * q, 2 * q + 1}, 'x', bin(h->GetYaxis(), 0.76), bin(h->GetYaxis(), 1.99));
+        norm(p);
+        style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        p->SetTitle(Form("tracks all cuts, p_{T} 0.75-2;p_{T}^{track} / p_{T}^{%s seed};normalized", v ? "Si" : "TPC"));
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s %s (%.3f)", sim ? "sim" : "data", q ? "+" : "-", p->GetMean()), "l");
+      }
+    }
+    if (v) gPad->SetLogy();
+    drawAll(hs, "hist", v ? 1e-4 : 0, maxOf(hs) * (v ? 5 : 1.3), v);
+    l->Draw();
+  }
+  gC->cd(6);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.65, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_dqpt");
+      for (int q = 0; q < 2; q++)
+        for (int s = 0; s < 2; s++)
+        {
+          auto *m = meanVsY(h, {q * 2 + s});
+          m->SetTitle("tracks all cuts;p_{T} [GeV];#LT q/p_{T}^{track} - q/p_{T}^{seed} #GT [1/GeV]");
+          style(m, q ? kRed + 1 : kAzure + 2, sim ? 24 : (s ? 21 : 20), s ? 2 : 1);
+          hs.push_back(m);
+          l->AddEntry(m, Form("%s %s %s seed", sim ? "sim" : "data", q ? "+" : "-", s ? "Si" : "TPC"), "lp");
+        }
+    }
+    gPad->SetLogx();
+    drawAll(hs, "e", -0.05, 0.05);
+    hline(0, 0.2, 20);
+    l->Draw();
+  }
+  flush();
+
+  // Si-TPC matching dphi by charge
+  page(2, 1);
+  for (int sim = 0; sim < 2; sim++)
+  {
+    gC->cd(1 + sim);
+    auto *h = (TH3 *) get(sim, "h12_candDPhi");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.55, 0.65, 0.89, 0.89);
+    for (int q = 0; q < 2; q++)
+      for (int pb = 0; pb < 2; pb++)
+      {
+        auto *p = P(h, {q}, 'y', bin(h->GetXaxis(), pb ? 1.01 : 0.51), bin(h->GetXaxis(), pb ? 2.99 : 0.99));
+        norm(p);
+        style(p, q ? kRed + 1 : kAzure + 2, pb ? 24 : 20, pb ? 2 : 1);
+        p->SetTitle(Form("%s Si candidates of TPC seeds;#phi_{TPC} - #phi_{Si};normalized", sim ? "sim" : "data"));
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s p_{T} %s (%.4f)", q ? "+" : "-", pb ? "1-3" : "0.5-1", p->GetMean()), "l");
+      }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+    l->Draw();
+  }
+  flush();
+}
+
+// ---- section 4: bending variable dphi x pT
+void secBend()
+{
+  const double ptB[8] = {0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5};
+  page(4, 2);
+  for (int pb = 0; pb < 7; pb++)
+  {
+    gC->cd(1 + pb);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.12, 0.68, 0.5, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_bend");
+      for (int q = 0; q < 2; q++)
+      {
+        auto *p = P(h, {q * 17 + 0, q * 17 + 1, q * 17 + 2, q * 17 + 3}, 'x', pb + 1, pb + 1);
+        if (!q)  // mirror negatives: x -> -x
+        {
+          auto *m = (TH1D *) p->Clone(Form("mir_%d", uid++));
+          m->SetDirectory(nullptr);
+          const int n = p->GetNbinsX();
+          for (int i = 1; i <= n; i++)
+          {
+            m->SetBinContent(i, p->GetBinContent(n + 1 - i));
+            m->SetBinError(i, p->GetBinError(n + 1 - i));
+          }
+          delete p;
+          p = m;
+        }
+        p->Rebin(2);
+        norm(p);
+        style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        p->SetTitle(Form("jets 15-30, p_{T} %.2f-%.2f;q #Delta#phi #times p_{T} [GeV];normalized", ptB[pb], ptB[pb + 1]));
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", q ? "+" : "- (mirrored)"), "l");
+      }
+    }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+    l->Draw();
+    auto *ln = K(new TLine(0.47, 0, 0.47, maxOf(hs) * 1.3));
+    ln->SetLineStyle(3);
+    ln->Draw();
+  }
+  gC->cd(8);
+  label("x = q #Delta#phi p_{T}; OHCal bending expects x #approx +0.47 GeV", 0.05, 0.6, 0.05);
+  label("for both charges after mirroring", 0.05, 0.52, 0.05);
+  flush();
+
+  // window fraction vs split: f = N(q x in 0.3-0.65) / N(|x|<1.2), pT 0.75-2, for +, - ; data vs sim
+  page(3, 1);
+  const char *spN[3] = {"jet #eta bin (-0.7..0.7 / 0.35)", "jet #phi octant", "jet OHCal fraction bin (/0.2)"};
+  const int sp0[3] = {0, 4, 12}, spN_[3] = {4, 8, 5};
+  for (int s = 0; s < 3; s++)
+  {
+    gC->cd(1 + s);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.68, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_bend");
+      const int y1 = 2, y2 = 5;  // pT 0.75-2
+      for (int q = 0; q < 2; q++)
+      {
+        auto *g = new TH1D(Form("w_%d", uid++), Form(";%s;fraction of tracks with q#Delta#phi p_{T} in 0.3-0.65", spN[s]), spN_[s], -0.5, spN_[s] - 0.5);
+        g->SetDirectory(nullptr);
+        for (int i = 0; i < spN_[s]; i++)
+        {
+          const int z = q * 17 + sp0[s] + i;
+          const double all = I3(h, {z}, 0, -1, y1, y2);
+          const double w = q ? I3(h, {z}, bin(h->GetXaxis(), 0.301), bin(h->GetXaxis(), 0.649), y1, y2) : I3(h, {z}, bin(h->GetXaxis(), -0.649), bin(h->GetXaxis(), -0.301), y1, y2);
+          if (all > 0)
+          {
+            g->SetBinContent(i + 1, w / all);
+            g->SetBinError(i + 1, std::sqrt(w * (1 - w / all)) / all);
+          }
+          printf("[bendw] %s split%d bin%d q%d frac %.4f N %.0f\n", sim ? "sim" : "data", s, i, q, all > 0 ? w / all : 0, all);
+        }
+        style(g, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(g);
+        l->AddEntry(g, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "lp");
+      }
+    }
+    drawAll(hs, "e", 0, maxOf(hs) * 1.5);
+    l->Draw();
+  }
+  flush();
+}
+
+// ---- section 5: axis offset and two-track separation
+void secAxis()
+{
+  page(3, 2);
+  // mean phi offset vs net charge
+  for (int a = 0; a < 2; a++)
+  {
+    gC->cd(1 + a);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.7, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, a ? "h12_axisOffEta" : "h12_axisOff");
+      for (int si = 0; si < 2; si++)
+      {
+        auto *m = meanVsY(h, {si, si + 2});
+        m->SetTitle(Form("jets #geq 2 tracks p_{T}>0.5;net track charge in cone;#LT %s_{calo} - %s_{charged} #GT", a ? "#eta" : "#phi", a ? "#eta" : "#phi"));
+        style(m, si ? kAzure + 2 : kRed + 1, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(m);
+        l->AddEntry(m, Form("%s %s", sim ? "sim" : "data", si ? "Si" : "no Si"), "lp");
+        if (!a)
+          for (int i = 4; i <= 10; i++) printf("[axis] %s si%d netQ %+.0f <dphi> %.4f\n", sim ? "sim" : "data", si, m->GetBinCenter(i), m->GetBinContent(i));
+      }
+    }
+    drawAll(hs, "e", -0.06, 0.06);
+    hline(0, -6.5, 6.5);
+    l->Draw();
+  }
+  // offset distributions for netQ = 0
+  gC->cd(3);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.55, 0.65, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_axisOff");
+      for (int nq : {-2, 2})
+      {
+        auto *p = P(h, {1, 3}, 'x', bin(h->GetYaxis(), nq), bin(h->GetYaxis(), nq));
+        norm(p);
+        style(p, nq > 0 ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        p->SetTitle("Si jets;#phi_{calo} - #phi_{charged};normalized");
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s net q %+d", sim ? "sim" : "data", nq), "l");
+      }
+    }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+    l->Draw();
+  }
+  // sim: truth radial profile around truth axis vs reco calo axis
+  gC->cd(4);
+  {
+    auto *t = (TH2 *) getS("h_t_dR_pt"), *tc = (TH2 *) getS("h_tc_dR_pt");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.45, 0.65, 0.89, 0.89);
+    for (int j = 0; j < 2; j++)
+    {
+      auto *h = j ? tc : t;
+      auto *p = h->ProjectionX(Form("tdr_%d", uid++), h->GetYaxis()->FindFixBin(0.51), h->GetNbinsY() + 1, "e");
+      p->SetDirectory(nullptr);
+      norm(p);
+      for (int i = 1; i <= p->GetNbinsX(); i++)
+      {
+        const double ar = M_PI * (std::pow(p->GetXaxis()->GetBinUpEdge(i), 2) - std::pow(p->GetXaxis()->GetBinLowEdge(i), 2));
+        p->SetBinContent(i, p->GetBinContent(i) / ar);
+        p->SetBinError(i, p->GetBinError(i) / ar);
+      }
+      style(p, j ? kRed + 1 : kBlack, 20 + j * 4);
+      p->SetTitle("sim truth charged p_{T}>0.5;#DeltaR;normalized dN / dA");
+      hs.push_back(p);
+      l->AddEntry(p, j ? "around reco calo axis" : "around truth jet axis", "lp");
+    }
+    drawAll(hs, "e", 0, maxOf(hs) * 1.3);
+    l->Draw();
+  }
+  // efficiency vs nearest-neighbour distance
+  gC->cd(5);
+  {
+    auto *h = (TH3 *) getS("h12_effNN");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.35, 0.15, 0.89, 0.4);
+    const double ptE[4] = {0.2, 0.5, 1, 3};
+    for (int pb = 0; pb < 3; pb++)
+      for (int j = 0; j < 2; j++)
+      {
+        const int y1 = bin(h->GetYaxis(), ptE[pb] + 1e-3), y2 = bin(h->GetYaxis(), ptE[pb + 1] - 1e-3);
+        auto *n = P(h, {2 + j}, 'x', y1, y2), *d = P(h, {j}, 'x', y1, y2);
+        n->Rebin(2);
+        d->Rebin(2);
+        auto *e = hRatio(n, d);
+        e->SetTitle("sim truth charged primaries;#DeltaR to the nearest other charged (p_{T}>0.2);efficiency (all cuts)");
+        style(e, std::vector<int>{kBlack, kRed + 1, kAzure + 2}[pb], j ? 24 : 20, j ? 2 : 1);
+        hs.push_back(e);
+        l->AddEntry(e, Form("p_{T} %.1f-%.0f %s", ptE[pb], ptE[pb + 1], j ? "in jet" : "outside jets"), "lp");
+        printf("[effNN] pT%d %s eff dR<0.01 %.3f, 0.01-0.02 %.3f, >0.1 %.3f\n", pb, j ? "jet" : "out", e->GetBinContent(1), e->GetBinContent(2), e->GetBinContent(12));
+      }
+    drawAll(hs, "e", 0, 1.05);
+    l->Draw();
+  }
+  // data vs sim deta profile (no Si vs Si) at pT>0.5 for the deficit
+  gC->cd(6);
+  label("Deficit near the axis: see the dR and charged-axis page;", 0.05, 0.6, 0.045);
+  label("this page: axis offset vs net charge and sim efficiency", 0.05, 0.53, 0.045);
+  flush();
+}
+
+// ---- A / G: isolated-track calorimeter response
+void secIso()
+{
+  const double ptB[8] = {0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5};
+  page(3, 2);
+  const char *cN[4] = {"EMCal", "IHCal", "OHCal", "sum"};
+  for (int c = 0; c < 4; c++)
+  {
+    gC->cd(1 + c);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.68, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_isoE");
+      for (int q = 0; q < 2; q++)
+      {
+        auto *m = meanVsY(h, {c * 2 + q});
+        m->SetTitle(Form("isolated tracks;p_{T} [GeV];#LT E_{3#times3}^{%s} / p #GT", cN[c]));
+        style(m, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(m);
+        l->AddEntry(m, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "lp");
+        for (int i = 1; i <= 7; i++) printf("[iso] %s %s q%d pT %.2f <E/p> %.3f\n", sim ? "sim" : "data", cN[c], q, m->GetBinCenter(i), m->GetBinContent(i));
+      }
+    }
+    drawAll(hs, "e", 0, c == 3 ? 1.2 : 0.7);
+    l->Draw();
+  }
+  // OHCal E/p distribution at pT 1-1.25
+  gC->cd(5);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.5, 0.65, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_isoE");
+      for (int q = 0; q < 2; q++)
+      {
+        auto *p = P(h, {2 * 2 + q}, 'x', 3, 4);
+        norm(p);
+        style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        p->SetTitle("isolated tracks p_{T} 1-1.5;OHCal E_{3#times3} / p;normalized");
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "l");
+      }
+    }
+    drawAll(hs, "hist", 1e-4, maxOf(hs) * 5, true);
+    l->Draw();
+  }
+  // sum E/p distribution
+  gC->cd(6);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.5, 0.65, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_isoE");
+      for (int q = 0; q < 2; q++)
+      {
+        auto *p = P(h, {3 * 2 + q}, 'x', 3, 4);
+        norm(p);
+        style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        p->SetTitle("isolated tracks p_{T} 1-1.5;(EM+IH+OH) E_{3#times3} / p;normalized");
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "l");
+      }
+    }
+    drawAll(hs, "hist", 1e-4, maxOf(hs) * 5, true);
+    l->Draw();
+  }
+  flush();
+
+  // vs tile angle, eta, position in tower: mean OHCal E/p and fraction with E/p > 0.3
+  page(3, 2);
+  const char *vn[3] = {"h12_isoAng", "h12_isoEta", "h12_isoPos"};
+  const char *vt[3] = {"angle between track and tile plane [deg]", "track #eta", "impact position in OHCal tower #phi"};
+  const char *pbN[4] = {"0.5-0.8", "0.8-1.1", "1.1-1.5", "1.5-3"};
+  for (int v = 0; v < 3; v++)
+    for (int st = 0; st < 2; st++)
+    {
+      gC->cd(1 + v + 3 * st);
+      std::vector<TH1 *> hs;
+      auto *l = leg(0.15, 0.62, 0.6, 0.89);
+      for (int sim = 0; sim < 2; sim++)
+      {
+        auto *h = (TH3 *) get(sim, vn[v]);
+        for (int q = 0; q < 2; q++)
+          for (int pb : {1, 2})
+          {
+            TH1D *m;
+            if (st == 0)
+            {
+              m = meanVsY(h, {q * 4 + pb});
+              m->SetTitle(Form("isolated tracks;%s;#LT OHCal E_{3#times3} / p #GT", vt[v]));
+            }
+            else
+            {
+              auto *mm = P2(h, {q * 4 + pb}, "xy");
+              auto *all = mm->ProjectionX(Form("a_%d", uid++), 0, -1, "e");
+              auto *hi = mm->ProjectionX(Form("b_%d", uid++), mm->GetYaxis()->FindFixBin(0.301), mm->GetNbinsY() + 1, "e");
+              m = hRatio(hi, all);
+              m->SetTitle(Form("isolated tracks;%s;fraction with OHCal E/p > 0.3", vt[v]));
+              delete all;
+              delete hi;
+              delete mm;
+            }
+            if (v == 0) m->Rebin(1);
+            style(m, q ? (pb == 1 ? kRed + 1 : kOrange + 1) : (pb == 1 ? kAzure + 2 : kCyan + 2), sim ? 24 : 20, sim ? 2 : 1);
+            hs.push_back(m);
+            l->AddEntry(m, Form("%s %s p_{T} %s", sim ? "sim" : "data", q ? "+" : "-", pbN[pb]), "lp");
+          }
+      }
+      drawAll(hs, "e", 0, st ? 0.6 : 0.5);
+      if (v == 0)
+      {
+        auto *ln = K(new TLine(0, 0, 0, st ? 0.6 : 0.5));
+        ln->SetLineStyle(3);
+        ln->Draw();
+      }
+      l->Draw();
+    }
+  flush();
+}
+
+// ---- B: jets dominated by one particle
+void secSingle()
+{
+  page(3, 1);
+  const char *yN[4] = {"lead not OHCal", "no track", "- track", "+ track"};
+  for (int k = 1; k < 3; k++)
+  {
+    gC->cd(k);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.65, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_spFrac");
+      auto *all = P(h, cls(k), 'x');
+      for (int y : {2, 3})
+      {
+        auto *p = P(h, cls(k), 'x', y + 1, y + 1);
+        auto *f = hRatio(p, all);
+        f->SetTitle(Form("%s;p_{T}^{jet} [GeV];fraction: track at the OHCal lead tower", kClsName[k]));
+        style(f, y == 3 ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(f);
+        l->AddEntry(f, Form("%s %s", sim ? "sim" : "data", yN[y]), "lp");
+        printf("[sp] %s %s %s frac15-20 %.3f\n", sim ? "sim" : "data", kClsName[k], yN[y], f->GetBinContent(1));
+      }
+      printf("[sp] %s %s lead-OHCal frac15-20 %.3f\n", sim ? "sim" : "data", kClsName[k], 1 - P(h, cls(k), 'x', 1, 1)->GetBinContent(1) / all->GetBinContent(1));
+    }
+    drawAll(hs, "e", 0, 0.5);
+    l->Draw();
+  }
+  gC->cd(3);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.45, 0.65, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_spEp");
+      for (int si = 0; si < 2; si++)
+        for (int q = 0; q < 2; q++)
+        {
+          auto *p = P(h, {si * 2 + q}, 'x', 2, 3);
+          norm(p);
+          style(p, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, si ? 1 : 2);
+          p->SetTitle("track p_{T} 0.75-1.5 at the OHCal lead tower;lead tower E / p;normalized");
+          hs.push_back(p);
+          l->AddEntry(p, Form("%s %s %s", sim ? "sim" : "data", si ? "Si" : "no Si", q ? "+" : "-"), "l");
+        }
+    }
+    drawAll(hs, "hist", 1e-4, maxOf(hs) * 5, true);
+    l->Draw();
+  }
+  flush();
+}
+
+// ---- D: charged-only jets
+void secChJet()
+{
+  page(2, 1);
+  gC->cd(1);
+  std::vector<TH1 *> hs;
+  TH1D *s[2][3];
+  auto *l = leg(0.5, 0.6, 0.89, 0.89);
+  for (int sim = 0; sim < 2; sim++)
+  {
+    auto *h = (TH3 *) get(sim, "h12_chJet");
+    for (int z = 0; z < (sim ? 3 : 2); z++)
+    {
+      auto *p = P(h, {z}, 'x');
+      p->Rebin(2);
+      norm(p, sim ? gNevS : gNevD);
+      binw(p);
+      style(p, z == 0 ? kBlack : (z == 1 ? kRed + 1 : kMagenta + 1), sim ? 24 : 20, sim ? 2 : 1);
+      p->SetTitle("anti-k_{T} R=0.4 charged jets |#eta|<0.7;p_{T}^{ch jet} [GeV];jets / selected event / GeV");
+      hs.push_back(p);
+      s[sim][z] = p;
+      l->AddEntry(p, Form("%s %s", sim ? "sim" : "data", z == 0 ? "xing-0 tracks" : (z == 1 ? "all-cuts tracks" : "truth charged")), "lp");
+    }
+  }
+  drawAll(hs, "e", 1e-7, maxOf(hs) * 3, true);
+  l->Draw();
+  gC->cd(2);
+  for (int z = 0; z < 2; z++)
+  {
+    auto *r = hRatio(s[0][z], s[1][z]);
+    r->SetTitle(";p_{T}^{ch jet} [GeV];data / sim (per selected event)");
+    style(r, z ? kRed + 1 : kBlack, 20);
+    K(r);
+    r->SetMinimum(0);
+    r->SetMaximum(3);
+    r->Draw(z ? "e same" : "e");
+    for (int i = 3; i <= 15; i += 2) printf("[chjet] z%d pT %.0f data/sim %.3f\n", z, r->GetBinCenter(i), r->GetBinContent(i));
+  }
+  {
+    auto *r = hRatio(s[1][1], s[1][2]);
+    style(r, kMagenta + 1, 24, 2);
+    K(r)->Draw("e same");
+  }
+  auto *l2 = leg(0.15, 0.7, 0.6, 0.89);
+  l2->AddEntry((TObject *) nullptr, "black xing-0, red all cuts", "");
+  l2->AddEntry((TObject *) nullptr, "magenta: sim reco (all cuts) / sim truth", "");
+  l2->Draw();
+  hline(1, 0, 60);
+  flush();
+}
+
+// ---- E: raw jet pT
+void secRaw()
+{
+  page(3, 1);
+  gC->cd(1);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.65, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_rawSi");
+      for (int ob = 0; ob < 3; ob++)
+      {
+        const int y1 = ob == 0 ? 1 : (ob == 1 ? 5 : 8), y2 = ob == 0 ? 4 : (ob == 1 ? 7 : 10);
+        auto *a = P(h, {0}, 'x', y1, y2), *b = P(h, {0, 1}, 'x', y1, y2);
+        a->Rebin(2);
+        b->Rebin(2);
+        auto *f = hRatio(a, b);
+        f->SetTitle(";raw jet p_{T} [GeV];fraction without a xing-0 Si seed");
+        style(f, std::vector<int>{kAzure + 2, kGreen + 2, kRed + 1}[ob], sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(f);
+        l->AddEntry(f, Form("%s OHCal frac %s", sim ? "sim" : "data", ob == 0 ? "<0.4" : (ob == 1 ? "0.4-0.7" : ">0.7")), "lp");
+      }
+    }
+    drawAll(hs, "e", 0, 1.0);
+    l->Draw();
+  }
+  gC->cd(2);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.65, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_rawQ");
+      for (int q = 0; q < 2; q++)
+      {
+        auto *w = P(h, {q}, 'x', 1, 1), *m = P(h, {q}, 'x', 2, 2);
+        w->Rebin(2);
+        m->Rebin(2);
+        auto *r = hRatio(w, m);
+        r->SetTitle("tracks 0.75-2 GeV;raw jet p_{T} [GeV];N(bent window) / N(mirrored window)");
+        style(r, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(r);
+        l->AddEntry(r, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "lp");
+        for (int i = 4; i <= 14; i++) printf("[rawQ] %s q%d raw %.0f bent/mirror %.3f +- %.3f\n", sim ? "sim" : "data", q, r->GetBinCenter(i), r->GetBinContent(i), r->GetBinError(i));
+      }
+    }
+    drawAll(hs, "e", 0.5, 6);
+    hline(1, 0, 40);
+    l->Draw();
+  }
+  gC->cd(3);
+  {
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.15, 0.7, 0.6, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_rawNTrk");
+      for (int si = 0; si < 2; si++)
+      {
+        auto *mm = P2(h, {si}, "yx");
+        auto *pf = mm->ProfileX(Form("pfr_%d", uid++));
+        auto *o = pf->ProjectionX(Form("pro_%d", uid++), "e");
+        o->SetDirectory(nullptr);
+        delete pf;
+        delete mm;
+        o->SetTitle(";raw jet p_{T} [GeV];#LT tracks p_{T}>0.5 in cone #GT");
+        style(o, si ? kAzure + 2 : kRed + 1, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(o);
+        l->AddEntry(o, Form("%s %s", sim ? "sim" : "data", si ? "Si" : "no Si"), "lp");
+      }
+    }
+    drawAll(hs, "e", 0, 8);
+    l->Draw();
+  }
+  flush();
+}
+
+// ---- F: dE/dx
+double mipPeak(TH3 *h, int zNeg)
+{
+  auto *p = P(h, {zNeg}, 'y', h->GetXaxis()->FindFixBin(0.41), h->GetXaxis()->FindFixBin(0.59));
+  const double pk = p->GetBinCenter(p->GetMaximumBin());
+  TF1 f("g", "gaus", pk * 0.8, pk * 1.2);
+  p->Fit(&f, "QRN0");
+  delete p;
+  return f.GetParameter(1);
+}
+void secDedx()
+{
+  page(4, 2);
+  double mip[2];
+  for (int sim = 0; sim < 2; sim++)
+  {
+    auto *h = (TH3 *) get(sim, "h12_dedx");
+    mip[sim] = mipPeak(h, 0);
+    printf("[dedx] %s MIP %.1f\n", sim ? "sim" : "data", mip[sim]);
+    for (int q = 0; q < 2; q++)
+    {
+      gC->cd(1 + q + 2 * sim);
+      auto *m = P2(h, {q * 4 + 0});
+      m->SetTitle(Form("%s %s, event, all cuts;p [GeV];dE/dx [ADC/cm]", sim ? "sim" : "data", q ? "+" : "-"));
+      m->GetYaxis()->SetRangeUser(0, 2000);
+      K(m)->Draw("colz");
+      gPad->SetLogz();
+    }
+  }
+  // proton-band fraction vs p: dE/dx/MIP above a band cut, for regions
+  const char *rN[4] = {"event", "jet cone", "bent window", "|DCA_{xy}|>0.1"};
+  for (int rg = 0; rg < 4; rg++)
+  {
+    gC->cd(5 + rg);
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.4, 0.65, 0.89, 0.89);
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH3 *) get(sim, "h12_dedx");
+      for (int q = 0; q < 2; q++)
+      {
+        auto *m = P2(h, {q * 4 + rg});
+        auto *g = new TH1D(Form("pf_%d", uid++), Form("%s;p [GeV];fraction above the proton cut", rN[rg]), 12, 0.1, 1.3);
+        g->SetDirectory(nullptr);
+        for (int i = 1; i <= 12; i++)
+        {
+          const double p = g->GetBinCenter(i);
+          // proton cut: dE/dx/MIP > max(2.0, 0.6 * BB_p(p)) with BB_p ~ (1/beta^2 normalized at minimum ~ p/m 3.5)
+          const double mp = 0.938, b2 = p * p / (p * p + mp * mp);
+          const double bbp = 1.0 / b2 / (1.0 / (3.5 * 3.5 / (1 + 3.5 * 3.5)));
+          const double cut = std::max(1.8, 0.55 * bbp) * mip[sim];
+          const int x1 = m->GetXaxis()->FindFixBin(p - 0.049), x2 = m->GetXaxis()->FindFixBin(p + 0.049);
+          const double all = m->Integral(x1, x2, 0, -1), hi = m->Integral(x1, x2, m->GetYaxis()->FindFixBin(cut), m->GetNbinsY() + 1);
+          if (all > 20)
+          {
+            g->SetBinContent(i, hi / all);
+            g->SetBinError(i, std::sqrt(hi + 1) / all);
+          }
+          if (rg < 4 && (i == 5 || i == 8)) printf("[dedx] %s %s q%d p %.2f frac %.4f N %.0f\n", sim ? "sim" : "data", rN[rg], q, p, all > 0 ? hi / all : 0, all);
+        }
+        delete m;
+        style(g, q ? kRed + 1 : kAzure + 2, sim ? 24 : 20, sim ? 2 : 1);
+        hs.push_back(g);
+        l->AddEntry(g, Form("%s %s", sim ? "sim" : "data", q ? "+" : "-"), "lp");
+      }
+    }
+    drawAll(hs, "e", 0, std::min(1.0, maxOf(hs) * 1.4));
+    l->Draw();
+  }
+  flush();
+
+  // MIP vs run
+  page(1, 1);
+  gC->cd(1);
+  {
+    auto *h = (TH2 *) getD("h12_dedxRun");
+    auto *g = K(new TGraphErrors());
+    for (int i = 1; i <= h->GetNbinsX(); i++)
+    {
+      auto *p = h->ProjectionY(Form("dr_%d", uid++), i, i);
+      if (p->GetEntries() > 500)
+      {
+        const int k = g->GetN();
+        g->SetPoint(k, h->GetXaxis()->GetBinCenter(i), p->GetMean());
+        g->SetPointError(k, 0, p->GetMeanError());
+      }
+      delete p;
+    }
+    g->SetTitle("data negative tracks p 0.4-0.6;run;#LT dE/dx #GT [ADC/cm]");
+    g->SetMarkerStyle(20);
+    g->SetMarkerSize(0.5);
+    g->Draw("ap");
+  }
+  flush();
+}
+
+// ---- I: vertex association and busiest vs MBD-closest
+void secVtx()
+{
+  page(3, 2);
+  gC->cd(1);
+  {
+    for (int sim = 0; sim < 2; sim++)
+    {
+      auto *h = (TH2 *) get(sim, "h12_assoc");
+      const double in = h->GetBinContent(2, 1), out = h->GetBinContent(1, 1);
+      printf("[assoc] %s in-list fraction %.4f\n", sim ? "sim" : "data", in / (in + out));
+      label(Form("%s: all-cut tracks in the vertex list: %.2f%%", sim ? "sim" : "data", 100 * in / (in + out)), 0.05, 0.8 - 0.1 * sim, 0.05);
+    }
+    auto *h = (TH1 *) getD("h_xVtx_dz");
+    auto *h2 = (TH2 *) h;
+    const double n0 = h2->Integral(0, -1, 1, 1), n1 = h2->Integral(0, -1, 2, 2);
+    auto *cf = getD("h_evtCutflow");
+    const double nev = cf->GetBinContent(4);
+    label(Form("data events with #geq2 xing-0 vertices: %.1f%% of vtx-selected", 100 * (n0 + n1) / nev), 0.05, 0.55, 0.045);
+    label(Form("  MBD-closest is not the busiest: %.1f%% of vtx-selected", 100 * n1 / nev), 0.05, 0.47, 0.045);
+    printf("[xvtx] multi %.4f busiest-other %.4f of %.0f\n", (n0 + n1) / nev, n1 / nev, nev);
+  }
+  gC->cd(2);
+  {
+    auto *h = (TH2 *) getD("h12_assocMiss");
+    K((TH2 *) h->Clone("am"))->Draw("colz text");
+    h->SetTitle("data: all-cut tracks not in the vertex list;MVTX clusters;INTT clusters");
+  }
+  gC->cd(3);
+  {
+    auto *h = (TH2 *) getD("h_xVtx_dz");
+    std::vector<TH1 *> hs;
+    for (int c = 0; c < 2; c++)
+    {
+      auto *p = P(h, {c});
+      style(p, c ? kRed + 1 : kBlack, 20);
+      p->SetTitle("data events with #geq 2 xing-0 vertices;z_{B} - z_{A} [cm];events");
+      hs.push_back(p);
+    }
+    drawAll(hs, "hist", 0.5, maxOf(hs) * 3, true);
+    auto *l = leg(0.12, 0.75, 0.6, 0.89);
+    l->AddEntry(hs[0], "A (MBD-closest) is the busiest", "l");
+    l->AddEntry(hs[1], "B (other) is the busiest", "l");
+    l->Draw();
+  }
+  gC->cd(4);
+  {
+    auto *h = (TH3 *) getD("h_xVtx_mbdDz");
+    auto *m = P2(h, {1});
+    m->SetTitle("data, B busiest;|z_{A} - z_{MBD}| [cm];|z_{B} - z_{MBD}| [cm]");
+    K(m)->Draw("colz");
+    gPad->SetLogz();
+  }
+  gC->cd(5);
+  {
+    auto *h = (TH3 *) getD("h_xVtx_ntrk");
+    auto *m = P2(h, {1});
+    m->SetTitle("data, B busiest;tracks in A's list;tracks in B's list");
+    K(m)->Draw("colz");
+    gPad->SetLogz();
+  }
+  gC->cd(6);
+  {
+    auto *h = (TH1 *) getD("h12_vtxNearDz");
+    auto *c = K((TH1 *) h->Clone("vnd"));
+    c->SetTitle("data events with #geq 2 xing-0 vertices;z_{lead} - z_{nearest other} [cm];events");
+    c->Draw("hist");
+  }
+  flush();
+
+  // choice A vs B in those events
+  page(3, 2);
+  gC->cd(1);
+  {
+    auto *h = (TH3 *) getD("h_xVtx_nCone");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.45, 0.65, 0.89, 0.89);
+    for (int si = 0; si < 2; si++)
+      for (int v = 0; v < 2; v++)
+      {
+        auto *p = P(h, {si * 2 + v}, 'y', 1, 5);  // jets 15-20
+        auto *cone = new TH1D(Form("nc_%d", uid++), "B-busiest events, jets 15-20;tracks p_{T}>0.5 in cone;normalized", 20, -0.5, 19.5);
+        cone->SetDirectory(nullptr);
+        for (int i = 1; i <= 20; i++) cone->SetBinContent(i, p->GetBinContent(i));
+        delete p;
+        norm(cone);
+        style(cone, v ? kRed + 1 : kBlack, 20, si ? 1 : 2);
+        hs.push_back(cone);
+        l->AddEntry(cone, Form("%s, vertex %s (mean %.2f)", si ? "Si" : "no Si", v ? "B busiest" : "A MBD", cone->GetMean()), "l");
+      }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.4);
+    l->Draw();
+  }
+  gC->cd(2);
+  {
+    auto *h = (TH3 *) getD("h_xVtx_chFrac");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.45, 0.65, 0.89, 0.89);
+    for (int si = 0; si < 2; si++)
+      for (int v = 0; v < 2; v++)
+      {
+        auto *p = P(h, {si * 2 + v}, 'y', 1, 5);
+        norm(p);
+        style(p, v ? kRed + 1 : kBlack, 20, si ? 1 : 2);
+        p->SetTitle("B-busiest events, jets 15-20;#Sigma p_{T}^{trk} / p_{T}^{jet};normalized");
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s, %s (mean %.2f)", si ? "Si" : "no Si", v ? "B" : "A", p->GetMean()), "l");
+      }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.4);
+    l->Draw();
+  }
+  for (int v = 0; v < 2; v++)
+  {
+    gC->cd(3 + v);
+    auto *h = (TH3 *) getD("h_xVtx_dEtaDPhi");
+    auto *m = P2(h, {v});
+    m->SetTitle(Form("B-busiest events, tracks of vertex %s;#Delta#phi;#Delta#eta", v ? "B" : "A"));
+    K(m)->Draw("colz");
+  }
+  gC->cd(5);
+  {
+    auto *h = (TH3 *) getD("h_xVtx_dPhi");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.6, 0.65, 0.89, 0.89);
+    for (int q = 0; q < 2; q++)
+      for (int v = 0; v < 2; v++)
+      {
+        auto *p = P(h, {q * 2 + v}, 'x', bin(h->GetYaxis(), 1.01), bin(h->GetYaxis(), 1.99));
+        p->Rebin(4);
+        style(p, q ? kRed + 1 : kAzure + 2, v ? 24 : 20, v ? 2 : 1);
+        p->SetTitle("B-busiest events, p_{T} 1-2, |#Delta#eta|<R;#Delta#phi;tracks");
+        hs.push_back(p);
+        l->AddEntry(p, Form("%s vertex %s", q ? "+" : "-", v ? "B" : "A"), "l");
+      }
+    drawAll(hs, "hist", 0, maxOf(hs) * 1.3);
+    l->Draw();
+  }
+  gC->cd(6);
+  {
+    auto *h = (TH3 *) getD("h_xVtx_dca");
+    std::vector<TH1 *> hs;
+    auto *l = leg(0.6, 0.7, 0.89, 0.89);
+    for (int v = 0; v < 2; v++)
+    {
+      auto *p = P(h, {v}, 'y');
+      style(p, v ? kRed + 1 : kBlack, 20);
+      p->SetTitle("B-busiest events, listed xing-0 tracks;DCA_{z} [cm];tracks");
+      hs.push_back(p);
+      l->AddEntry(p, Form("vertex %s", v ? "B" : "A"), "l");
+    }
+    drawAll(hs, "hist", 1, maxOf(hs) * 3, true);
+    l->Draw();
+  }
+  flush();
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+void plotV12(const char *dir = "/sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v12/merged", const char *pdf = "v12_plots.pdf", const char *pngDir = "")
+{
+  gPng = pngDir;
+  gStyle->SetOptStat(0);
+  gStyle->SetPalette(kBird);
+  gStyle->SetPadRightMargin(0.12);
+  gStyle->SetPadLeftMargin(0.13);
+  gStyle->SetTitleFontSize(0.05);
+  TH1::AddDirectory(false);
+  gD = TFile::Open(Form("%s/data_Jet10MBD_ana581.root", dir));
+  for (int pt : {12, 20, 30, 40, 50})
+  {
+    auto *f = TFile::Open(Form("%s/simPoly_jet%d_nopileup.root", dir, pt));
+    gS.push_back({f, 1.0 / ((TH1 *) f->Get("h_sampleNorm"))->GetBinContent(1)});
+  }
+  gNevD = getD("h_evtCutflow")->GetBinContent(5);
+  gNevS = getS("h_evtCutflow")->GetBinContent(5);
+  printf("[evt] data selected %.0f, sim selected (weighted) %.4g\n", gNevD, gNevS);
+
+  gPdf = pdf;
+  gC = new TCanvas("c", "", 1500, 800);
+  gC->Print(Form("%s[", pdf));
+  pageText({"trackCaloQA v12: data Jet10MBD ana581 vs sim (PYTHIA jet12-50, no pile-up)",
+            "Jet classes: inclusive, with a crossing-0 Si seed (p_{T}>0.5) in the cone, without one. Roles: all, tag, probe, untagged.",
+            "Tracks: all cuts (xing 0, track-list vertex association, |DCA_{xy}|<0.5, |DCA_{z}|<0.2, INTT#geq1, MVTX#geq2, TPC>24, quality<10).",
+            "Exception: the cut-tracing page shows every level. Marker convention: full = data, open/dashed = sim.",
+            "Sim reco jets are not JES calibrated (data are): compare at equal raw jet p_{T} on the raw-jet page.",
+            "Sections: 1 jet QA | track spectra | #Delta#phi, #Delta#eta | radial profiles | 2 tag & probe | 3 charge ratio |",
+            "  cut tracing | seed type | 4 bending | 5 axis offset, efficiency | A isolated tracks | B single-particle jets |",
+            "  D charged jets | E raw jet p_{T} | F dE/dx | I vertex choice"});
+  secJets();
+  secTrkPt();
+  secDPhi("h12_dPhi", "#Delta#phi (track - jet)");
+  secDPhi("h12_dEta", "#Delta#eta (track - jet)");
+  secDR();
+  secTagProbe();
+  secCharge();
+  secBend();
+  secAxis();
+  secIso();
+  secSingle();
+  secChJet();
+  secRaw();
+  secDedx();
+  secVtx();
+  gC->Print(Form("%s]", pdf));
+}

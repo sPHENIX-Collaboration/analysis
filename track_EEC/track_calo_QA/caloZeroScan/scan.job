@@ -1,0 +1,10 @@
+Universe       = vanilla
+Executable     = scan.sh
+Arguments      = $(chunk)
+Initialdir     = /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/caloZeroScan
+Output         = logs/scan_$(chunk).txt
+Error          = logs/scan_$(chunk).err
+Log            = /tmp/condor_bkimelman_caloscan_$(Cluster).$(Process).log
+request_memory = 2000MB
+notification   = Never
+Queue chunk from seq -f %03g 0 249 |

@@ -1,0 +1,47 @@
+\section{Version history of the trackCaloQA study}
+\label{app:versions}
+
+In order to keep track of the many productions made during this study, Table~\ref{tab:versions}
+lists every production of the \vv{trackCaloQA} module discussed in this note. Each
+\vv{trackCaloQA} version is a full pass over the 17 data runs (3632 jobs) and, where listed, over
+the simulation. The outputs are in
+\texttt{/sphenix/tg/tg01/jets/bkimelman/track\_EEC/trackCaloQA\_<version>/} (with merged files in
+\texttt{merged/}), while the single-pion outputs are in \texttt{singlePion\_v1/} and
+\texttt{singlePion\_v2\_tile/} in the same area, with the macros and a README in
+\texttt{track\_calo\_QA/macros/singlePion/}. The condor setup of each version, including a header
+describing what changed, is in \texttt{track\_calo\_QA/macros/full\_<version>/}, and a source
+snapshot taken before each change is in \texttt{track\_calo\_QA/src\_backup\_<date>\_pre<version>/}.
+Additionally, each version has a planning and results file, \texttt{macros/v<N>\_plan.md}.
+
+\begin{table}[htp]
+  \centering
+  \small
+  \begin{tabular}{p{1.9cm}p{1.3cm}p{8.2cm}p{3.0cm}}
+    \toprule
+    Version & Date (2026) & Change and purpose & Condor clusters (data / sim) \\
+    \midrule
+    v1--v3 & Nov 11--16 & First passes; MBD vertex for tower jets, eight track cut levels,
+      MBD-matched crossing-0 vertex; positive-track excess at the OHCal found (v3) & 548827 / 548826, 570412 / 570413, 647258 / 647259 \\
+    ohtest & Nov 16 & 8\% of data, jet OHCal-fraction study & 676986 / 676987 \\
+    v4 & Nov 16 & Full golden-run list; CA (MDC2) simulation & 625624 / 625625 \\
+    v5 & Nov 17 & TPC GEM current; CA data (\vv{ana573}, later found to be poly seeded, rerun on \vv{ana538} on Dec 1); poly re-tracked simulation & 625632, 634278, 712167 / 634277 \\
+    v6\_siJet & Nov 17 & Jets required to have a crossing-0 Si seed & 634279--80 / 634281--82 \\
+    v7\_trig & Nov 18 & Offline trigger patches, tag-and-probe & 634302 / 634303 \\
+    v8\_fracTime & Nov 19 & Tower-based calorimeter-fraction cuts and Run~2025 \vv{TimingCut} & 634325 / 634326 \\
+    v9\_noSiMap & Nov 19 & Jet $\eta$--$\phi$ by Si class (data only) & 640200 / -- \\
+    v10\_noSiQA & Nov 19 & Calorimeter, MBD, crossing and event QA of \noSi jets & 640205 / 640206 \\
+    v11\_halo & Nov 20 & Beam-halo tests (tower strips, shape, time gradient) & 640207 / 640208 \\
+    v12 & Nov 20 & Si class $\times$ tag/probe role; positive-track, isolated-track, $dE/dx$ and vertex studies; vertex-list association, tight DCA, provenance trees & 640219 / 640220 \\
+    v13 & Nov 21 & Raw-\pt jet selection, jet10 sample, data JES on simulation, isolated-track calorimeter centroids & 648865 / 648866 \\
+    v14 & Nov 21 & QA of OHCal-lead jets by matched-track charge & 648867 / 648868 \\
+    v15 & Nov 22 & OHCal single-tower cut (pass/fail instances); \textsc{Pythia8} MB & 648872 / 648873 \\
+    v16 & Nov 22 & \noSi jet origin: TPC seeds by $z_0$ and Si status, MBD timing, GL1 rate and bunch, 200~kHz pile-up simulation & 648875 / 648876 \\
+    v17 & Nov 23 & Si partner of vertex TPC seeds, four jet Si tests (Si seed, paired TPC seed, MVTX track, Si seed without \pt cut), charged fraction, recoil, trigger patch, EMCal clusters and deep OHCal energy, per-jet tree for a calorimeter likelihood, spectra vs truth & 648880 / 648881 \\
+    v18 & Nov 23 & Cut tracing and N$-$1 counts by jet Si class, Si seed of in-cone tracks, event-level INTT and Si-crossing rates, parton-level origin, full MB sample with a raw-jet pre-filter & 648885 / 648886 \\
+    singlePion v1 & Nov 23 & Single $\pi^\pm$ (run 17), calorimeter response and lead OHCal tower (standalone macro, no \vv{trackCaloQA}) & -- / 658127 \\
+    singlePion v2 & Nov 23 & Single $\pi^\pm$, OHCal G4 hits per tile & -- / 658128 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Versions of the \vv{trackCaloQA} production.}
+  \label{tab:versions}
+\end{table}

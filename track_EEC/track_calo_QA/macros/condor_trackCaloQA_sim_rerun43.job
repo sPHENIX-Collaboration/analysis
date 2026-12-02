@@ -1,0 +1,13 @@
+Universe	= vanilla
+Executable	= trackCaloQA_sim.sh
+notification	= Never
+Output		= /sphenix/user/bkimelman/logs/trackCaloQA/trackCaloQA_sim_$(sample)_$(first)_$(clusterId).$(process).txt
+Error		= /sphenix/user/bkimelman/logs/trackCaloQA/trackCaloQA_sim_$(sample)_$(first)_$(clusterId).$(process).err
+Log		= /tmp/condor_bkimelman_$(clusterId).$(process).log
+Initialdir	= /sphenix/u/bkimelman/analysis/track_EEC/track_calo_QA/macros
+# firstSegment nSegments nEvents (-1 = all) sample; 1000 events per segment
+Arguments	= $(first) $(nseg) -1 $(sample)
+request_memory	= 3000MB
+retry_request_memory_increase = RequestMemory + 2000
+PeriodicHold = (NumJobStarts>=1 && JobStatus == 1)
+Queue first, nseg, sample from runlist_trackCaloQA_sim_rerun43.list
