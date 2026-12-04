@@ -728,7 +728,7 @@ int Collect::process_event(PHCompositeNode *topNode){
 	NfoundAL = GetKFP( topNode, ALambda_PDGID, "KFPrecoAL_KFParticle_Container", "KFPrecoAL_SvtxTrackMap" );
 	//
 	sumNfoundKS+=NfoundKS;  sumNfoundLA+=NfoundLA;  sumNfoundAL+=NfoundAL;
-	if (ievtSeen%10==0) std::cout << "processing event " << fEvtSeq << " (" << ievtSeen << ") from run " << fRunNum
+	if (ievtSeen%25==0) std::cout << "processing event " << fEvtSeq << " (" << ievtSeen << ") from run " << fRunNum
 					<< ".  SUM Nk,l,a: " << sumNfoundKS << " " << sumNfoundLA << " " << sumNfoundAL << std::endl;
 	bool v0found	= false;
 	if (NfoundKS||NfoundLA||NfoundAL) v0found = true;

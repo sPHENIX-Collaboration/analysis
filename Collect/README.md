@@ -102,6 +102,14 @@ myCollect->outfileName(collFile.c_str());
 se->registerSubsystem(myCollect);
 ```
 
+A complete example macro is in
+[`macros/Fun4All_PolySeedsAndTracks_ana585.C`](macros/Fun4All_PolySeedsAndTracks_ana585.C):
+the one we use for our V0 production on the ana585 DSTs (run3pp and run3oo).
+It shows reading the DST_TRKR_TRACKS + DST_TRKR_SEED pair, the KFParticle
+setup and cuts for KS, Lambda and anti-Lambda, the Collect setup, and the job
+provenance tree (CDB tag and payloads, input files) written into the Collect
+output file. See the note at its top about the KFParticle version.
+
 - `setSegment()` records the input segment number in the output tree, for
   bookkeeping across batch jobs.
 - `setRequireXingZero()` restricts output to bunch-crossing-zero vertices.
