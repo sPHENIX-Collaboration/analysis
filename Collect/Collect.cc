@@ -426,6 +426,10 @@ int Collect::Init(PHCompositeNode *topNode){
 	ntpcmin	= 20;	// LL
 	nmvtmin	=  2;	// LL
 	nintmin	=  1;	// LL
+	if (fNmvtxMinOverride>=0) nmvtmin = fNmvtxMinOverride;	// setSiliconFloors()
+	if (fNinttMinOverride>=0) nintmin = fNinttMinOverride;
+	cout<<"Collect::Init -- track map = "<<fTrackMapName<<endl;
+	cout<<"Collect::Init -- vertex map = "<<fVertexMapName<<endl;
 	cout<<"Collect::Init -- Ntpc  lower limit = "<<ntpcmin<<endl;
 	cout<<"Collect::Init -- Nmvtx lower limit = "<<nmvtmin<<endl;
 	cout<<"Collect::Init -- Nintt lower limit = "<<nintmin<<endl;
@@ -645,11 +649,11 @@ int Collect::process_event(PHCompositeNode *topNode){
 
 	//---- get some collections...
 	//
- 	auto trackmap 		= findNode::getClass<SvtxTrackMap>(topNode, "SvtxTrackMap");
+ 	auto trackmap 		= findNode::getClass<SvtxTrackMap>(topNode, fTrackMapName);	// "SvtxTrackMap" unless setTrackMapName()
 	auto clustermap 	= findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER");
 	if (!clustermap) clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");	// ana573 seed/track DSTs - same fallback as KFParticle_Tools.cc
 //?	auto globvertexmap	= findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
-	auto svtxvertexmap	= findNode::getClass<SvtxVertexMap>(topNode, "SvtxVertexMap");
+	auto svtxvertexmap	= findNode::getClass<SvtxVertexMap>(topNode, fVertexMapName);	// "SvtxVertexMap" unless setVertexMapName()
 	auto siliconSeedMap	= findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");	// v5 seed-id lookup
 	auto tpcSeedMap		= findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
 	auto tpcGeom		= findNode::getClass<PHG4TpcGeomContainer>(topNode, "TPCGEOMCONTAINER");

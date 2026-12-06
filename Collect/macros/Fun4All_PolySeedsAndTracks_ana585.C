@@ -3,7 +3,7 @@
  * Example Fun4All macro for Collect (analysis repo Collect/macros/), as used
  * for our KS/Lambda/anti-Lambda production on ana585_2026p006_v001 DSTs
  * (run3pp and run3oo), release ana.585:
- *   root -b -q 'Fun4All_PolySeedsAndTracks_ana585.C("<DST_TRKR_TRACKS .root or list>", <nEvents>, "<outDir>/", <saveKFPtrees>)'
+ *   root -b -q 'Fun4All_PolySeedsAndTracks_ana585.C("<DST_TRKR_TRACKS .root or list>", <nEvents>, "<outDir>/", <saveKFPtrees>, <TpcOnlyTracks>)'
  * It shows how we read TRACKS + SEED DSTs, how we configure the three
  * KFParticle_sPHENIX instances (all our cuts), how Collect is set up, and how
  * the job provenance (CDB tag/payloads, input files) is written into the
@@ -20,6 +20,23 @@
  * in O+O, 3.7x in pp). Contact the Collect authors for the patch.
  * The README_*.md files named in the comments are the authors' local notes.
  * ---------------------------------------------------------------------------
+ *
+ * TpcOnlyTracks (5th argument, default false):
+ *   false: DEFAULT. Fully reconstructed Si+TPC production tracks and
+ *      vertices (SvtxTrackMap/SvtxVertexMap from DST_TRKR_TRACKS). V0 decay
+ *      radius reach ~3-4 cm (daughters need MVTX hits).
+ *   true: TPC-only tracking. Every TPC seed becomes a track with no silicon
+ *      (Collect's TpcSeedsAsTracks), fitted with PHActsTrkFitter
+ *      forceTpcOnlyFit; vertices are found from these tracks
+ *      (PHSimpleVertexFinder) into their own map; KFP (useTPConlyTracks) and
+ *      Collect (silicon floors 0) read the new track and vertex maps. Extends
+ *      the V0 decay radius reach to ~30 cm. Output file names get
+ *      "_tpconly". Needs coresoftware PR 4505 (TPC-seed crossing in the
+ *      fitter, PHActsVertexPropagator::setVertexMapName): until it is in a
+ *      release, run with a build of it first in LD_LIBRARY_PATH and
+ *      ROOT_INCLUDE_PATH. The macro stops if it isn't. ~10x slower.
+ * KFP cut set: chosen from TpcOnlyTracks and the input path (run3pp /
+ * run3oo), printed as "CUT MODE" - see applyCutSet() below.
  *
  * Fun4All_PolySeedsAndTracks_ana585.C (2026-11-20): ana585 copy of
  * Fun4All_PolySeedingNoCalo_ana581.C for ana585_2026p006_v001 DSTs, run
@@ -103,6 +120,15 @@
 #include <kfparticle_sphenix/KFParticle_sPHENIX.h>
 
 #include <collect/Collect.h>
+#include <collect/TpcSeedsAsTracks.h>
+
+#include <trackreco/PHActsTrkFitter.h>
+#include <trackreco/PHActsVertexPropagator.h>
+#include <trackreco/PHSimpleVertexFinder.h>
+#include <trackreco/PHTpcDeltaZCorrection.h>
+
+#include <TInterpreter.h>
+#include <TNamed.h>
 
 #include <metadata/MetaDataTree.h>
 
@@ -186,6 +212,95 @@ namespace
     if (n == 0 || !std::filesystem::exists(p)) return "";
     return p;
   }
+
+  // KFP cut sets (2026-12-06), applied on top of the baseline set in the
+  // macro. species: 0 KS, 1 LA, 2 AL. The pp Si+TPC set (e-cuts, from ana581)
+  // stays in the UseEcuts blocks of the macro. Derivation names in the
+  // authors' notes: OO_SiTPC = "oo1", pp_TPConly = "tpcppE",
+  // OO_TPConly = "tpcoo1", pp_SiTPC = "ana581e".
+  //   OO_SiTPC   : O+O, Si+TPC tracks. S/sqrt(N) optimum, incl. the preselection
+  //                it was evaluated with (KS pair DCA <= 0.1, vertex chi2/nDoF <= 30)
+  //   pp_TPConly : pp, TPC-only tracks. Efficiency first ("e-cuts"): stacked
+  //                efficiency 0.93 (KS) / ~1.0 (LA) / 0.95 (AL) vs DIRA >= 0.97
+  //   OO_TPConly : O+O, TPC-only tracks. S/sqrt(N) optimum (no e-cut set
+  //                exists for O+O TPC-only: no narrow peak at loose cuts)
+  // setMinTPChits counts TPC fit states; the offline cut was on TPC seed
+  // clusters (26 = offline ">= 25.5").
+  void applyCutSet(KFParticle_sPHENIX *k, const std::string &set, int species)
+  {
+    const bool ks = (species == 0);
+    if (set == "OO_SiTPC")
+    {
+      k->setDecayLengthRange_XY(0, 30);
+      k->setMaximumVertexchi2nDOF(30);
+      if (ks)
+      {
+        k->setMinDIRA(0.98);
+        k->setDecayLengthRange(0.08, FLT_MAX);
+        k->setMotherPV_DCA(0.065);
+        k->setMaximumTrackchi2nDOF(8);
+        k->setMaximumDaughterDCA(0.1);
+        k->setMinimumTrackPV_DCA_StdDev(36);
+        k->setMinimumTrackPV_DCA(0.025);
+      }
+      else
+      {
+        k->setMinDIRA(0.996);
+        k->setMotherPV_DCA(0.08);
+        k->setMaximumTrackchi2nDOF(6.5);
+        k->setMaximumDaughterDCA(0.02);
+        k->setMinimumTrackPV_DCA_StdDev(24);
+        k->setMinimumTrackPV_DCA(0.022);
+      }
+    }
+    else if (set == "pp_TPConly")
+    {
+      k->setMinDIRA(0.97);
+      if (ks)
+      {
+        k->setDecayLengthRange_XY(0.5, 30);
+        k->setMotherPV_DCA(2.6);
+        k->setMaximumTrackchi2nDOF(9);
+        k->setMaximumDaughterDCA(0.4);
+        k->setMinimumTrackPT(0.11);
+        k->setMinimumTrackPV_DCA(0.1);
+        k->setMaximumVertexchi2nDOF(50);
+      }
+      else
+      {
+        k->setDecayLengthRange_XY(1.2, 30);
+        k->setMaximumTrackchi2nDOF(40);
+        k->setMinimumTrackPT(0.14);
+      }
+    }
+    else if (set == "OO_TPConly")
+    {
+      k->setMinTPChits(26);
+      if (ks)
+      {
+        k->setMinDIRA(0.98);
+        k->setDecayLengthRange_XY(2.5, 30);
+        k->setMotherPV_DCA(1.0);
+        k->setMaximumTrackchi2nDOF(9);
+        k->setMaximumDaughterDCA(0.3);
+        k->setMinimumTrackPT(0.17);
+        k->setMinimumTrackPV_DCA_StdDev(40);
+        k->setMinimumTrackPV_DCA(1.5);
+      }
+      else
+      {
+        k->setMinDIRA(0.988);
+        k->setDecayLengthRange_XY(4, 30);
+        k->setMotherPV_DCA(1.0);
+        k->setMaximumTrackchi2nDOF(20);
+        k->setMaximumDaughterDCA(0.2);
+        k->setMinimumTrackPT(0.14);
+        k->setMinimumTrackPV_DCA_StdDev(20);
+        k->setMinimumTrackPV_DCA(1.0);
+        k->setMaximumVertexchi2nDOF(30);
+      }
+    }
+  }
 }
 
 void Fun4All_PolySeedsAndTracks_ana585(
@@ -196,7 +311,10 @@ void Fun4All_PolySeedsAndTracks_ana585(
     // write the standalone outputKFParticle{KS,LA,AL}_*.root trees too
     // (false for pp production; true for the first O+O passes, where the
     // KFP cuts still have to be set - 2026-12-04)
-    const bool SaveKFPRootfiles = false)
+    const bool SaveKFPRootfiles = false,
+    // false (default): Si+TPC production tracks; true: TPC-only tracking
+    // (all TPC seeds, own vertices; V0s out to ~30 cm) - see top
+    const bool TpcOnlyTracks = false)
 {
   const std::vector<std::string> tracksDsts = tracksFiles(tracksInput);
   if (tracksDsts.empty())
@@ -262,10 +380,16 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // equivalent segment number - they collide at label 0, and mixing the
   // two pipelines' output in one directory would make them impossible
   // to tell apart anyway.
+  // output-name tag (see top)
+  const std::string modeTag = TpcOnlyTracks ? "_tpconly" : "";
+  // track and vertex maps that KFP and Collect read
+  const std::string trackMapName = TpcOnlyTracks ? "SvtxTrackMapTpcOnly" : "SvtxTrackMap";
+  const std::string vertexMapName = TpcOnlyTracks ? "SvtxVertexMapTpcOnly" : "SvtxVertexMap";
+  std::cout << "TpcOnlyTracks = " << TpcOnlyTracks << " (track map " << trackMapName << ", vertex map " << vertexMapName << ")" << std::endl;
   std::string outputRecoDir = outDir + "inReconstruction/";
-  std::string outputRecoFile_ks = outputRecoDir + "outputKFParticleKS_" + std::to_string(runnumber) + "_" + segLabel + ".root";
-  std::string outputRecoFile_la = outputRecoDir + "outputKFParticleLA_" + std::to_string(runnumber) + "_" + segLabel + ".root";
-  std::string outputRecoFile_al = outputRecoDir + "outputKFParticleAL_" + std::to_string(runnumber) + "_" + segLabel + ".root";
+  std::string outputRecoFile_ks = outputRecoDir + "outputKFParticleKS" + modeTag + "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
+  std::string outputRecoFile_la = outputRecoDir + "outputKFParticleLA" + modeTag + "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
+  std::string outputRecoFile_al = outputRecoDir + "outputKFParticleAL" + modeTag + "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
 
   std::string makeMainDirectory = "mkdir -p " + outDir;
   system(makeMainDirectory.c_str());
@@ -321,18 +445,135 @@ void Fun4All_PolySeedsAndTracks_ana585(
   //run KFParticle
   // ReqXing0 is also used by Collect, registered further below.
   const bool ReqXing0 = false;
-  // UseEcuts: false = baseline DIRA>=0.99 only (cut-derivation samples) -
+  // UseEcuts: false = baseline DIRA only (cut-derivation samples) -
   // everything else left open for downstream cut-tuning.
   // true = additionally apply the ana581 "e-cuts" per species (derived
   // 2026-10-31, README_settingKFPcuts_ana581.md) directly at
   // KFParticle_sPHENIX reconstruction time, layered on top of the
   // DIRA>=0.99 baseline below. Not a macro parameter (need not be settable externally per
   // author request 2026-09-18) - edit this line directly to switch modes.
-  const bool UseEcuts = true;
+  // 2026-12-05: chosen from the input path, so pp and O+O jobs can run at the
+  // same time from this one file and pp data never gets O+O cuts (or vice
+  // versa) - the first O+O pass went out with pp e-cuts:
+  //   run3pp: UseEcuts = true,  baseline DIRA 0.99 (= pp wave 1, ana581 e-cuts)
+  //   run3oo: UseEcuts = false, baseline DIRA 0.98 (= the ana585oo passes;
+  //           O+O cut sets added 2026-12-06, see below)
+  // Anything else is a fatal error.
+  const bool isOO = tracksDsts.front().find("run3oo") != std::string::npos;
+  const bool isPP = tracksDsts.front().find("run3pp") != std::string::npos;
+  if (isOO == isPP)
+  {
+    std::cout << "ERROR: cannot tell pp from O+O from the input path " << tracksDsts.front() << std::endl;
+    gSystem->Exit(1);
+  }
+  // TPC-only tracks: baseline DIRA 0.97 (TPC-only pointing is worse). The
+  // pp e-cuts were derived on silicon tracks (~50 um pointing) and remove
+  // almost every TPC-only V0, so TPC-only tracks have their own sets.
+  // Cut set per (system, tracks), 2026-12-06 (applyCutSet above):
+  //   pp  + Si+TPC  : pp_SiTPC   (UseEcuts blocks), baseline DIRA 0.99
+  //   O+O + Si+TPC  : OO_SiTPC,   baseline DIRA 0.98
+  //   pp  + TPC-only: pp_TPConly, baseline DIRA 0.97
+  //   O+O + TPC-only: OO_TPConly, baseline DIRA 0.97
+  // ApplyCutSets = false: baseline DIRA only, everything else open (cut-
+  // derivation samples). Not a macro argument (author request 2026-09-18):
+  // edit this line to switch.
+  const bool ApplyCutSets = true;
+  std::string cutSet = "baseline";
+  if (ApplyCutSets)
+  {
+    if (!TpcOnlyTracks) cutSet = isPP ? "pp_SiTPC" : "OO_SiTPC";
+    else cutSet = isPP ? "pp_TPConly" : "OO_TPConly";
+  }
+  const bool UseEcuts = (cutSet == "pp_SiTPC");
+  const double baselineDIRA = TpcOnlyTracks ? 0.97 : (isPP ? 0.99 : 0.98);
+  std::cout << "CUT MODE: " << (isPP ? "pp (run3pp)" : "O+O (run3oo)") << ", TpcOnlyTracks " << TpcOnlyTracks
+            << ", cut set " << cutSet << ", baseline DIRA " << baselineDIRA << std::endl;
   // No setAddTowersToTrackTree() here: the tower grids need calo input,
   // which this macro doesn't read (see Fun4All_PolySeeding_ana573.C).
 
   Global_Reco();
+
+
+
+  // TPC-only tracking (TpcOnlyTracks). Only library modules plus
+  // TpcSeedsAsTracks (Collect), which does for every TPC seed what
+  // PHSiliconTpcTrackMatching does for the unmatched ones. Needs coresoftware
+  // PR 4505 (checked below).
+  if (TpcOnlyTracks)
+  {
+    const std::string clusterNode = "TRKR_CLUSTER_SEED";  // clusters live in DST_TRKR_SEED
+    const std::string seedMapName = "SvtxTrackSeedContainerTpcOnly";
+
+    // as in Tracking_Reco_TrackFit_run2pp(): not stored in the SEED DST
+    auto *deltazcorr = new PHTpcDeltaZCorrection("PHTpcDeltaZCorrectionTpcOnly");
+    deltazcorr->Verbosity(0);
+    deltazcorr->setTrkrClusterContainerName(clusterNode);
+    se->registerSubsystem(deltazcorr);
+
+    // one SvtxTrackSeed per TPC seed, no silicon seed, no seed cleaning
+    auto *seedMaker = new TpcSeedsAsTracks;
+    seedMaker->setOutputSeedMapName(seedMapName);
+    se->registerSubsystem(seedMaker);
+
+    // production fit settings (Tracking_Reco_TrackFit_run2pp) +
+    // forceTpcOnlyFit: start point and direction from the TPC seed, only TPC
+    // source links. With no silicon seed, PR 4505 takes the crossing from
+    // the TPC seed (otherwise 0) and corrects the start z for it.
+    auto *fit = new PHActsTrkFitter("PHActsTrkFitterTpcOnly");
+    fit->Verbosity(0);
+    fit->commissioning(G4TRACKING::use_alignment);
+    fit->setTrkrClusterContainerName(clusterNode);
+    fit->set_svtx_seed_map_name(seedMapName);
+    fit->fitSiliconMMs(false);
+    fit->setUseMicromegas(false);
+    fit->forceTpcOnlyFit(true);
+    fit->set_pp_mode(TRACKING::streaming_mode);
+    fit->set_use_clustermover(true);
+    fit->useActsEvaluator(false);
+    fit->useOutlierFinder(false);
+    fit->setFieldMap(G4MAGNET::magfield_tracking);
+    fit->set_track_map_name(trackMapName);
+    se->registerSubsystem(fit);
+
+    // vertices from the TPC-only tracks (settings from Mariia Mitrankova,
+    // 2026-12-05). In pp mode the finder skips crossing-0 tracks with no
+    // silicon seed (library behaviour).
+    auto *finder = new PHSimpleVertexFinder("PHSimpleVertexFinderTpcOnly");
+    finder->Verbosity(0);
+    finder->setBeamLineCut(1);
+    finder->setDcaCut(1.0);
+    finder->setTrackPtCut(0.2);
+    finder->setBeamSpotCutX(-2, 2);
+    finder->setBeamSpotCutY(-2, 2);
+    finder->setTrackQualityCut(3000);
+    finder->setRequireMVTX(false);
+    finder->setOutlierPairCut(1.0);
+    finder->set_pp_mode(TRACKING::streaming_mode);
+    finder->setTrkrClusterContainerName(clusterNode);
+    finder->setTrackMapName(trackMapName);
+    finder->setVertexMapName(vertexMapName);
+    se->registerSubsystem(finder);
+
+    auto *prop = new PHActsVertexPropagator("PHActsVertexPropagatorTpcOnly");
+    prop->Verbosity(0);
+    prop->fieldMap(G4MAGNET::magfield_tracking);
+    prop->setTrackMapName(trackMapName);
+    // setVertexMapName() comes with PR 4505. Called through the interpreter
+    // so that the default mode still runs with the release headers; if the setter
+    // is missing, the PR build isn't in ROOT_INCLUDE_PATH -> stop.
+    int perr = 0;
+    gInterpreter->ProcessLine(Form("((PHActsVertexPropagator*)%p)->setVertexMapName(\"%s\");", (void *) prop, vertexMapName.c_str()), (TInterpreter::EErrorCode *) &perr);
+    const std::string trkLib = gSystem->DynamicPathName("libtrack_reco.so", true) ? gSystem->DynamicPathName("libtrack_reco.so", true) : "";
+    std::cout << "TpcOnlyTracks: libtrack_reco = " << trkLib << std::endl;
+    // perr != 0: the setter isn't in the headers -> not a PR 4505 build
+    if (perr != 0)
+    {
+      std::cout << "ERROR: TpcOnlyTracks needs coresoftware PR 4505 (or a release that has it): put a build of it first in"
+                << " LD_LIBRARY_PATH and ROOT_INCLUDE_PATH" << std::endl;
+      gSystem->Exit(1);
+    }
+    se->registerSubsystem(prop);
+  }
 
   //KFParticle setup - K0_S, Lambda, AntiLambda
   // Same cuts as Fun4All_TrackSeeding.C - see README_myFastDecayReco.md and
@@ -354,7 +595,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_ks->Verbosity(0);
   kfparticle_ks->setDecayDescriptor("K_S0 -> pi^+ pi^-");
   kfparticle_ks->setContainerName("KFPrecoKS");
-  kfparticle_ks->saveDST();
+  kfparticle_ks->saveDST();  // the DST containers only feed Collect
   kfparticle_ks->saveOutput(SaveKFPRootfiles);
   kfparticle_ks->setOutputName(outputRecoFile_ks);
   kfparticle_ks->magFieldFile("FIELDMAP_TRACKING");
@@ -364,6 +605,9 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_ks->useFakePrimaryVertex(false);
   kfparticle_ks->dontUseGlobalVertex(true);
   kfparticle_ks->useMbdVertex(false);
+  kfparticle_ks->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
+  kfparticle_ks->setVertexMapNodeName(vertexMapName);  // SvtxVertexMapTpcOnly for TpcOnlyTracks
+  kfparticle_ks->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
   kfparticle_ks->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
   kfparticle_ks->bunchCrossingZeroOnly(ReqXing0);
   kfparticle_ks->requireBunchCrossingMatch(true);
@@ -379,7 +623,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // production's real cluster-charge dE/dx (see README_localKFPchanges.md,
   // 2026-09-18 dE/dx scale hack entry) - that result doesn't hold now that
   // the scale is fixed, so re-testing with PID on for KS too.
-  kfparticle_ks->setMinDIRA(0.99);
+  kfparticle_ks->setMinDIRA(baselineDIRA);  // 0.99 pp, 0.98 O+O, 0.97 TPC-only (see CUT MODE above)
   kfparticle_ks->setMinimumTrackPV_DCA(-1.);
   kfparticle_ks->usePID(true);
   kfparticle_ks->setPIDacceptFraction(0.4);
@@ -388,8 +632,8 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_ks->setDecayLengthRange(0, FLT_MAX);
   kfparticle_ks->setDecayLengthRange_XY(0, FLT_MAX);
   kfparticle_ks->setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
-  kfparticle_ks->setMinMVTXhits(2);  // MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
-  kfparticle_ks->setMinINTThits(1);
+  kfparticle_ks->setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
+  kfparticle_ks->setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
   kfparticle_ks->setMinTPChits(20);
   kfparticle_ks->setMinimumTrackPT(-1.);
   kfparticle_ks->setMaximumTrackPTchi2(FLT_MAX);
@@ -424,6 +668,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     kfparticle_ks->setMaximumDaughterDCA(0.0133);
     kfparticle_ks->setMinimumTrackPV_DCA_StdDev(66.67);
   }
+  applyCutSet(kfparticle_ks, cutSet, 0);  // O+O and TPC-only sets (2026-12-06)
 
   if (KFPlooseMassCut)
   {
@@ -441,7 +686,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_la->Verbosity(0);
   kfparticle_la->setDecayDescriptor("Lambda0 -> proton^+ pi^-");
   kfparticle_la->setContainerName("KFPrecoLA");
-  kfparticle_la->saveDST();
+  kfparticle_la->saveDST();  // the DST containers only feed Collect
   kfparticle_la->saveOutput(SaveKFPRootfiles);
   kfparticle_la->setOutputName(outputRecoFile_la);
   kfparticle_la->magFieldFile("FIELDMAP_TRACKING");
@@ -451,6 +696,9 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_la->useFakePrimaryVertex(false);
   kfparticle_la->dontUseGlobalVertex(true);
   kfparticle_la->useMbdVertex(false);
+  kfparticle_la->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
+  kfparticle_la->setVertexMapNodeName(vertexMapName);  // SvtxVertexMapTpcOnly for TpcOnlyTracks
+  kfparticle_la->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
   kfparticle_la->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
   kfparticle_la->bunchCrossingZeroOnly(ReqXing0);
   kfparticle_la->requireBunchCrossingMatch(true);
@@ -461,7 +709,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // KS block above for why. usePID stays true - no-PID Lambda purity was
   // very poor (README_settingKFPcuts.md), not something this is meant to
   // re-derive.
-  kfparticle_la->setMinDIRA(0.99);
+  kfparticle_la->setMinDIRA(baselineDIRA);
   kfparticle_la->setMinimumTrackPV_DCA(-1.);
   kfparticle_la->usePID(true);
   kfparticle_la->setPIDacceptFraction(0.4);
@@ -471,8 +719,8 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_la->setDecayLengthRange(0, FLT_MAX);
   kfparticle_la->setDecayLengthRange_XY(0, FLT_MAX);
   kfparticle_la->setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
-  kfparticle_la->setMinMVTXhits(2);  // MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
-  kfparticle_la->setMinINTThits(1);
+  kfparticle_la->setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
+  kfparticle_la->setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
   kfparticle_la->setMinTPChits(20);
   kfparticle_la->setMinimumTrackPT(-1.);
   kfparticle_la->setMaximumTrackPTchi2(FLT_MAX);
@@ -502,6 +750,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     kfparticle_la->setMaximumTrackchi2nDOF(33.33);
     kfparticle_la->setMinimumTrackPV_DCA_StdDev(5.333);
   }
+  applyCutSet(kfparticle_la, cutSet, 1);
 
   if (KFPlooseMassCut)
   {
@@ -519,7 +768,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_al->Verbosity(0);
   kfparticle_al->setDecayDescriptor("Lambda0_bar -> pi^+ antiproton^-");
   kfparticle_al->setContainerName("KFPrecoAL");
-  kfparticle_al->saveDST();
+  kfparticle_al->saveDST();  // the DST containers only feed Collect
   kfparticle_al->saveOutput(SaveKFPRootfiles);
   kfparticle_al->setOutputName(outputRecoFile_al);
   kfparticle_al->magFieldFile("FIELDMAP_TRACKING");
@@ -529,6 +778,9 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_al->useFakePrimaryVertex(false);
   kfparticle_al->dontUseGlobalVertex(true);
   kfparticle_al->useMbdVertex(false);
+  kfparticle_al->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
+  kfparticle_al->setVertexMapNodeName(vertexMapName);  // SvtxVertexMapTpcOnly for TpcOnlyTracks
+  kfparticle_al->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
   kfparticle_al->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
   kfparticle_al->bunchCrossingZeroOnly(ReqXing0);
   kfparticle_al->requireBunchCrossingMatch(true);
@@ -541,7 +793,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // to re-derive. Unlike the old locked e-cuts/p-cuts (which used DIRA_xy
   // for AL, not plain DIRA), the DIRA99 baseline is plain DIRA for all 3
   // species uniformly.
-  kfparticle_al->setMinDIRA(0.99);
+  kfparticle_al->setMinDIRA(baselineDIRA);
   kfparticle_al->setMinimumTrackPV_DCA(-1.);
   kfparticle_al->usePID(true);
   kfparticle_al->setPIDacceptFraction(0.4);
@@ -551,8 +803,8 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_al->setDecayLengthRange(0, FLT_MAX);
   kfparticle_al->setDecayLengthRange_XY(0, FLT_MAX);
   kfparticle_al->setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
-  kfparticle_al->setMinMVTXhits(2);  // MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
-  kfparticle_al->setMinINTThits(1);
+  kfparticle_al->setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
+  kfparticle_al->setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
   kfparticle_al->setMinTPChits(20);
   kfparticle_al->setMinimumTrackPT(-1.);
   kfparticle_al->setMaximumTrackPTchi2(FLT_MAX);
@@ -582,6 +834,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     kfparticle_al->setMaximumTrackchi2nDOF(33.33);
     kfparticle_al->setMinimumTrackPV_DCA_StdDev(5.333);
   }
+  applyCutSet(kfparticle_al, cutSet, 2);
 
   if (KFPlooseMassCut)
   {
@@ -604,7 +857,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // Collect: single-pass track + KFParticle-v0 analysis tree, reading the
   // KFPreco{KS,LA,AL} containers/track maps registered above - see
   // README_CollectFirstLook.md.
-  std::string collFile = outDir + "outputCollect";
+  std::string collFile = outDir + "outputCollect" + modeTag;
   if (ReqXing0) collFile += "_xing0";
   collFile += "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
 
@@ -615,6 +868,12 @@ void Fun4All_PolySeedsAndTracks_ana585(
   myCollect->setRequireXingZero(ReqXing0);
   myCollect->setAddTowersToTrackTree(false);
   myCollect->setAddCaloSums(false);  // no etot* branches - no calo input
+  myCollect->setTrackMapName(trackMapName);
+  myCollect->setVertexMapName(vertexMapName);
+  if (TpcOnlyTracks)
+  {
+    myCollect->setSiliconFloors(0, 0);  // no silicon seed on any track
+  }
   myCollect->outfileName(collFile.c_str());
   se->registerSubsystem(myCollect);
 
@@ -630,14 +889,20 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // MetaDataTree::Make() the module calls (needs the input managers, so
   // before `delete se`). 2026-12-04.
   {
-    TFile *fcoll = TFile::Open(collFile.c_str(), "UPDATE");
+    const std::string provFile = collFile;
+    TFile *fcoll = TFile::Open(provFile.c_str(), "UPDATE");
     if (fcoll && !fcoll->IsZombie())
     {
+      // tracks used for this file
+      TNamed trkmode("Tracks", TpcOnlyTracks ? "TPC-only: all TPC seeds, TPC-only vertices (SvtxTrackMapTpcOnly, SvtxVertexMapTpcOnly; coresoftware PR 4505)" : "Si+TPC: production tracks and vertices (SvtxTrackMap, SvtxVertexMap)");
+      trkmode.Write();
+      TNamed cutset("KFPcutSet", cutSet.c_str());
+      cutset.Write();
       TTree *prov = MetaDataTree::Make(fcoll);
       if (prov)
       {
         prov->Write();
-        std::cout << "provenance tree written to " << collFile << std::endl;
+        std::cout << "provenance tree written to " << provFile << std::endl;
       }
       else
       {
@@ -647,7 +912,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     }
     else
     {
-      std::cout << "WARNING: cannot reopen " << collFile << " for provenance" << std::endl;
+      std::cout << "WARNING: cannot open " << provFile << " for provenance" << std::endl;
     }
     delete fcoll;
   }

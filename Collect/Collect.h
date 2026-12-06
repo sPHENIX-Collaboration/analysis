@@ -93,6 +93,27 @@ class Collect : public SubsysReco
 	void setSegmentFromInputManager(const std::string &name){
 						fSegmentInputManager = name;
 					}
+	// Track map read by Collect (default "SvtxTrackMap"). Set to the TPC-only
+	// track map (e.g. "SvtxTrackMapTpcOnly") for TPC-only tracking; KFP must
+	// then read the same map (setTrackMapNodeName), so v0 daughter ids index
+	// into the same tracks.
+	void setTrackMapName(const std::string &name){
+						fTrackMapName = name;
+						std::cout<<"Collect::setTrackMapName -- "<<fTrackMapName<<std::endl;
+					}
+	// Vertex map read by Collect (default "SvtxVertexMap"). Set to the
+	// TPC-only vertex map for TPC-only tracking, where the tracks' vertex ids
+	// point into that map; KFP must read the same map (setVertexMapNodeName).
+	void setVertexMapName(const std::string &name){
+						fVertexMapName = name;
+						std::cout<<"Collect::setVertexMapName -- "<<fVertexMapName<<std::endl;
+					}
+	// Override the silicon floors of the track-row selection (defaults set in
+	// Init: Nmvtx>=2, Nintt>=1). A negative value keeps the default.
+	void setSiliconFloors(int nmvtx, int nintt){
+						fNmvtxMinOverride = nmvtx;
+						fNinttMinOverride = nintt;
+					}
 	void setKillSplitTracks(bool value){
 						fKillSplitTracks	= value;
 						if ( fKillSplitTracks){ std::cout<<"Collect::fKillSplitTracks is TRUE "<<std::endl; } else
@@ -211,6 +232,10 @@ class Collect : public SubsysReco
  	int		fRunNum;
  	int		fSegment;
  	std::string	fSegmentInputManager;	// see setSegmentFromInputManager()
+	std::string	fTrackMapName = "SvtxTrackMap";	// see setTrackMapName()
+	std::string	fVertexMapName = "SvtxVertexMap";	// see setVertexMapName()
+	int		fNmvtxMinOverride = -1;	// see setSiliconFloors()
+	int		fNinttMinOverride = -1;
  	int		fEvtSeq;
  	int		fEvtSeqFirst;
  	int		ievtSeen;
