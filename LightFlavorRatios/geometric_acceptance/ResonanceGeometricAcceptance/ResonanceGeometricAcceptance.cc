@@ -250,6 +250,14 @@ int ResonanceGeometricAcceptance::process_event([[maybe_unused]] PHCompositeNode
         if(Verbosity()>5)
         {
           std::cout << "is a daughter of a primary mother" << std::endl;
+          PHG4Particle* mother = m_truth->GetParticle(parent->get_track_id());
+          ROOT::Math::PxPyPzEVector mother_lorentzvector(mother->get_px(),mother->get_py(),mother->get_pz(),mother->get_e());
+          std::cout << "mother (pT, eta, phi, rapidity) = (" << mother_lorentzvector.Pt() << ", " << mother_lorentzvector.Eta() << ", " << mother_lorentzvector.Phi() << ", " << mother_lorentzvector.Rapidity() << ")" << std::endl;
+          PHG4VtxPoint* gvertex = m_truth->GetVtx(mother->get_vtx_id());
+          std::cout << "mother PV = (" << gvertex->get_x() << ", " << gvertex->get_y() << ", " << gvertex->get_z() << ")" << std::endl;
+          PHG4VtxPoint* gsvertex = m_truth->GetVtx(particle->get_vtx_id());
+          std::cout << "mother SV = (" << gsvertex->get_x() << ", " << gsvertex->get_y() << ", " << gsvertex->get_z() << ")" << std::endl;
+          std::cout << "mother decay length: " << sqrt(pow(gvertex->get_x()-gsvertex->get_x(),2)+pow(gvertex->get_y()-gsvertex->get_y(),2)+pow(gvertex->get_z()-gsvertex->get_z(),2)) << std::endl;
         }
 
         all_daughter_map[parent->get_track_id()].push_back(particle);
@@ -276,6 +284,11 @@ int ResonanceGeometricAcceptance::process_event([[maybe_unused]] PHCompositeNode
     std::cout << "passing daughter pass complete" << std::endl;
   }
 
+  if(Verbosity()>5)
+  {
+    std::cout << "filling mother truth histogram" << std::endl;
+  }
+
   // fill denominator with primary mothers which decayed in the correct channel and satisfy fiducial cuts given by HistogramInfo variables
   for(const auto& [mother_track_id, daughters] : all_daughter_map)
   {
@@ -284,16 +297,39 @@ int ResonanceGeometricAcceptance::process_event([[maybe_unused]] PHCompositeNode
 
     PHG4VtxPoint* gvertex = m_truth->GetVtx(mother->get_vtx_id());
 
+    if(Verbosity()>5)
+    {
+      std::cout << "mother ID " << mother_track_id << ", (pT, eta, phi, rapidity) = (" << mother_lorentzvector.Pt() << ", " << mother_lorentzvector.Eta() << ", " << mother_lorentzvector.Phi() << ", " << mother_lorentzvector.Rapidity() << ")" << std::endl;
+      std::cout << "gvz = " << gvertex->get_z() << std::endl;
+    }
+
     bool correct_decay_channel = has_all_daughters(daughters);
     bool within_zvertex_limits = (gvertex->get_z()>=zvertex_limits.first && gvertex->get_z()<=zvertex_limits.second);
 
+    if(Verbosity()>5)
+    {
+      if(correct_decay_channel)
+      {
+        std::cout << "decayed to correct channel" << std::endl;
+      }
+      else
+      {
+        std::cout << "did NOT decay to correct channel" << std::endl;
+      }
+      std::cout << "vertex Z: " << gvertex->get_z() << std::endl;
+    }
+
     bool within_pt_limits = (mother_lorentzvector.Pt()>=pt_limits.first && mother_lorentzvector.Pt()<=pt_limits.second);
-    bool within_eta_limits = (mother_lorentzvector.Eta()>=eta_limits.first && mother_lorentzvector.Eta()<=eta_limits.second);
+    bool within_eta_limits = !use_eta_fiducial_window || (mother_lorentzvector.Eta()>=eta_limits.first && mother_lorentzvector.Eta()<=eta_limits.second);
     bool within_phi_limits = (mother_lorentzvector.Phi()>=phi_limits.first && mother_lorentzvector.Phi()<=phi_limits.second);
-    bool within_rapidity_limits = (mother_lorentzvector.Rapidity()>=rapidity_limits.first && mother_lorentzvector.Rapidity()<=rapidity_limits.second);
+    bool within_rapidity_limits = use_eta_fiducial_window || (mother_lorentzvector.Rapidity()>=rapidity_limits.first && mother_lorentzvector.Rapidity()<=rapidity_limits.second);
 
     if(correct_decay_channel && within_zvertex_limits && (within_pt_limits && within_eta_limits && within_phi_limits && within_rapidity_limits))
     {
+      if(Verbosity()>5)
+      {
+        std::cout << "within fiducial and vertex Z limits, adding to truth histogram" << std::endl;
+      }
       all_candidates_vspt->Fill(mother_lorentzvector.Pt());
       all_candidates_vseta->Fill(mother_lorentzvector.Eta());
       all_candidates_vsphi->Fill(mother_lorentzvector.Phi());
@@ -325,6 +361,11 @@ int ResonanceGeometricAcceptance::process_event([[maybe_unused]] PHCompositeNode
         continue;
       }
       std::vector<std::vector<SvtxTrack*>> reco_combinations = get_all_reco_combinations(daughters);
+
+      std::vector<float> passing_pt;
+      std::vector<float> passing_eta;
+      std::vector<float> passing_phi;
+      std::vector<float> passing_rapidity;
 
       for(std::vector<SvtxTrack*> combination : reco_combinations)
       {
@@ -391,15 +432,24 @@ int ResonanceGeometricAcceptance::process_event([[maybe_unused]] PHCompositeNode
           kfp_reco_mother.GetPhi(reco_mother_phi,reco_mother_phierr);
           float reco_mother_rapidity = kfp_reco_mother.GetRapidity();
 
+          if(Verbosity()>5)
+          {
+            std::cout << "mother (pT, eta, phi, rapidity) = (" << reco_mother_pt << ", " << reco_mother_eta << ", " << reco_mother_phi << ", " << reco_mother_rapidity << ")" << std::endl;
+            for(SvtxTrack* track : combination)
+            {
+              std::cout << "daughter pT: " << track->get_pt() << std::endl;
+            }
+          }
+
           bool daughter_pt_above_min = std::all_of(combination.begin(),combination.end(),
             [&](SvtxTrack* track){ return track->get_pt() >= m_daughter_min_pT; });
 
           bool within_zvertex_limits = (kfpv.GetZ()>=zvertex_limits.first && kfpv.GetZ()<=zvertex_limits.second);
 
           bool within_pt_limits = (reco_mother_pt>=pt_limits.first && reco_mother_pt<=pt_limits.second);
-          bool within_eta_limits = (reco_mother_eta>=eta_limits.first && reco_mother_eta<=eta_limits.second);
+          bool within_eta_limits = !use_eta_fiducial_window || (reco_mother_eta>=eta_limits.first && reco_mother_eta<=eta_limits.second);
           bool within_phi_limits = (reco_mother_phi>=phi_limits.first && reco_mother_phi<=phi_limits.second);
-          bool within_rapidity_limits = (reco_mother_rapidity>=rapidity_limits.first && reco_mother_rapidity<=rapidity_limits.second);
+          bool within_rapidity_limits = use_eta_fiducial_window || (reco_mother_rapidity>=rapidity_limits.first && reco_mother_rapidity<=rapidity_limits.second);
 
           if(daughter_pt_above_min && within_zvertex_limits && within_pt_limits && within_eta_limits && within_phi_limits && within_rapidity_limits)
           {
@@ -409,15 +459,32 @@ int ResonanceGeometricAcceptance::process_event([[maybe_unused]] PHCompositeNode
               for(KFParticle& kfpd : kfp_reco_daughters) identify(kfpd);
             }
 
-            // if there are multiple reco combinations for a single truth candidate, scale their contribution down by the number of combinations
-            float fill_weight = 1./reco_combinations.size();
-
-            passing_candidates_vspt->Fill(reco_mother_pt,fill_weight);
-            passing_candidates_vseta->Fill(reco_mother_eta,fill_weight);
-            passing_candidates_vsphi->Fill(reco_mother_phi,fill_weight);
-            passing_candidates_vsrapidity->Fill(reco_mother_rapidity,fill_weight);
+            passing_pt.push_back(reco_mother_pt);
+            passing_eta.push_back(reco_mother_eta);
+            passing_phi.push_back(reco_mother_phi);
+            passing_rapidity.push_back(reco_mother_rapidity);
           }
         }
+      }
+
+      for(float pt : passing_pt)
+      {
+        passing_candidates_vspt->Fill(pt,1.);
+      }
+
+      for(float eta : passing_eta)
+      {
+        passing_candidates_vseta->Fill(eta,1.);
+      }
+
+      for(float phi : passing_phi)
+      {
+        passing_candidates_vsphi->Fill(phi,1.);
+      }
+
+      for(float rapidity : passing_rapidity)
+      {
+        passing_candidates_vsrapidity->Fill(rapidity,1.);
       }
     }
   }
@@ -708,7 +775,20 @@ std::set<SvtxTrack*> ResonanceGeometricAcceptance::get_best_reco_matches(const P
       std::cout << "truth track " << particle->get_track_id() << " pairs with weight " << weight << " on the following reco tracks:" << std::endl;
       for(unsigned int trackID : trackset)
       {
-        std::cout << trackID << ", ";
+        SvtxTrack* track = m_trackmap->get(trackID);
+        int nmaps = 0;
+        int nsi = 0;
+        if(track->get_silicon_seed())
+        {
+          nmaps = get_nmaps(track->get_silicon_seed());
+          nsi = track->get_silicon_seed()->size_cluster_keys();
+        }
+        int ntpc = 0;
+        if(track->get_tpc_seed())
+        {
+          ntpc = track->get_tpc_seed()->size_cluster_keys();
+        }
+        std::cout << trackID << "(" << nmaps << " MVTX hits, " << nsi << " silicon hits, " << ntpc << " TPC hits), ";
       }
       std::cout << std::endl;
     }
