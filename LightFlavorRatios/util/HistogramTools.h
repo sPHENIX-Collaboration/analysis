@@ -3,6 +3,7 @@
 
 #include <TH1F.h>
 #include <TH2F.h>
+#include <TH3F.h>
 #include <TTree.h>
 
 #include <regex>
@@ -164,6 +165,12 @@ TH1F* makeHistogram(const HistogramInfo& hinfo)
   return h;
 }
 
+TH1F* makeHistogram(const HistogramInfo& hinfo, const std::string& newname, const std::string& newtitle)
+{
+  TH1F* h = new TH1F(newname.c_str(),newtitle.c_str(),hinfo.bins.size()-1,hinfo.bins.data());
+  return h;
+}
+
 TH1F* makeHistogram(const std::string& basename, const std::string& basetitle, const HistogramInfo& hinfo)
 {
   TH1F* h = new TH1F((basename+"_vs"+hinfo.name).c_str(),(basetitle+" vs. "+hinfo.title+";"+hinfo.axis_label+";Candidates").c_str(),hinfo.bins.size()-1,hinfo.bins.data());
@@ -178,6 +185,14 @@ TH2F* make2DHistogram(const std::string& basename, const std::string& basetitle,
   return h;
 }
 
+TH3F* make3DHistogram(const std::string& basename, const std::string& basetitle, const HistogramInfo& hinfo_x, const HistogramInfo& hinfo_y, const HistogramInfo& hinfo_z)
+{
+  const std::string name = basename + hinfo_x.name + "_vs" + hinfo_y.name + "_vs" + hinfo_z.name;
+  const std::string title = basetitle + " " + hinfo_x.title + " vs. " + hinfo_y.title + " vs. " + hinfo_z.title + ";" + hinfo_x.axis_label + ";" + hinfo_y.axis_label + ";" + hinfo_z.axis_label;
+  TH3F* h = new TH3F(name.c_str(),title.c_str(),hinfo_x.bins.size()-1,hinfo_x.bins.data(),hinfo_y.bins.size()-1,hinfo_y.bins.data(),hinfo_z.bins.size()-1,hinfo_z.bins.data());
+  return h;
+}
+
 std::vector<TH1F*> makeDifferentialHistograms(const HistogramInfo& hinfo_x, const HistogramInfo& hinfo_y)
 {
   std::vector<TH1F*> h_out;
@@ -185,6 +200,19 @@ std::vector<TH1F*> makeDifferentialHistograms(const HistogramInfo& hinfo_x, cons
   {
     const std::string name = hinfo_x.name + "_vs" + hinfo_y.name + "_" + std::to_string(i);
     const std::string title = hinfo_x.title + " vs. " + hinfo_y.title + 
+      " (bin " + std::to_string(i) + ", " + hinfo_y.get_bin_selection(hinfo_y.name,i) + ");" + hinfo_x.axis_label;
+    h_out.push_back(new TH1F(name.c_str(),title.c_str(),hinfo_x.bins.size()-1,hinfo_x.bins.data()));
+  }
+  return h_out;
+}
+
+std::vector<TH1F*> makeDifferentialHistograms(const std::string& basename, const std::string& basetitle, const HistogramInfo& hinfo_x, const HistogramInfo& hinfo_y)
+{
+  std::vector<TH1F*> h_out;
+  for(size_t i=0; i<=hinfo_y.bins.size(); i++)
+  {
+    const std::string name = basename + "_" + hinfo_x.name + "_vs" + hinfo_y.name + "_" + std::to_string(i);
+    const std::string title = basetitle + " " + hinfo_x.title + " vs. " + hinfo_y.title +
       " (bin " + std::to_string(i) + ", " + hinfo_y.get_bin_selection(hinfo_y.name,i) + ");" + hinfo_x.axis_label;
     h_out.push_back(new TH1F(name.c_str(),title.c_str(),hinfo_x.bins.size()-1,hinfo_x.bins.data()));
   }
