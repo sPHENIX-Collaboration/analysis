@@ -109,7 +109,7 @@ void draw2Dhistogram(TH2 *hist, bool logz, std::string xtitle, std::string ytitl
 
 void cascade_feeddown()
 {
-    const std::string base_dir = "/sphenix/tg/tg01/hf/hjheng/HF-analysis/simulation/Pythia_ppMinBias/"; // <-- change here to your directory
+    const std::string base_dir = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/pythia_MB/"; // <-- change here to your directory
 
     std::vector<TH1 *> v_h_lambda_pt_all;
     std::vector<TH1 *> v_h_lambda_pt_from_xi_all;

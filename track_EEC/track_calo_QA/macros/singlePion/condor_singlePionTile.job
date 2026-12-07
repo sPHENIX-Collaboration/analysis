@@ -1,0 +1,14 @@
+Universe	= vanilla
+Executable	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/singlePion/run_singlePionTile.sh
+notification	= Never
+Output		= /sphenix/user/bkimelman/logs/trackCaloQA/singlePion_v2_tile_$(part)_$(first)_$(clusterId).$(process).txt
+Error		= /sphenix/user/bkimelman/logs/trackCaloQA/singlePion_v2_tile_$(part)_$(first)_$(clusterId).$(process).err
+Log		= /tmp/condor_bkimelman_$(clusterId).$(process).log
+Initialdir	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/singlePion
+# singlePion v2 tile (Nov 23 2026): OHCal G4-hit (tile) level test of the pi+ over-response: does the primary or a secondary run along one tile?
+# Segments 0-399 = 400k events per charge, 5 segments per job. Fun4All_singlePionTile.C (standalone).
+# ~6.5 min per 1000-event segment (~33 min per job), 1.3 GB in tests.
+Arguments	= $(part) $(first) $(nseg)
+request_memory	= 2500MB
+PeriodicHold = (NumJobStarts>=1 && JobStatus == 1)
+Queue part, first, nseg from /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/singlePion/runlist_singlePion_v2_tile.list

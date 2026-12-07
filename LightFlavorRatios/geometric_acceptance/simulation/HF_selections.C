@@ -20,7 +20,9 @@ namespace HeavyFlavorReco
   int VERBOSITY_HF = 0;
 
   bool run_pipi_reco = false;
+  bool run_pipi_likesign_reco = false;
   bool run_ppi_reco = false; // set to true if needed
+  bool run_ppi_likesign_reco = false;
   bool run_anti_ppi_reco = false; // set to true if needed
   bool run_KK_reco = false; // set to true if needed
   bool run_Kpi_reco = false; // set to true if needed
@@ -38,11 +40,21 @@ namespace HeavyFlavorReco
   std::string pipi_output_reco_file;
   std::string pipi_output_dir;
 
+  std::string pipi_likesign_decay_descriptor = "[K_S0 -> pi^+ pi^+]cc";
+  std::string pipi_likesign_reconstruction_name = "pipi_likesign_reco";
+  std::string pipi_likesign_output_reco_file;
+  std::string pipi_likesign_output_dir;
+
   std::string ppi_decay_descriptor = "[Lambda0 -> proton^+ pi^-]cc"; //See twiki on how to set this
   //std::string ppi_decay_descriptor = "Lambda0 -> proton^+ pi^-"; //See twiki on how to set this
   std::string ppi_reconstruction_name = "ppi_reco"; //Used for naming output folder, file and node
   std::string ppi_output_reco_file;
   std::string ppi_output_dir;
+
+  std::string ppi_likesign_decay_descriptor = "[Lambda0 -> proton^+ pi^+]cc";
+  std::string ppi_likesign_reconstruction_name = "ppi_likesign_reco";
+  std::string ppi_likesign_output_reco_file;
+  std::string ppi_likesign_output_dir;
 
   std::string anti_ppi_decay_descriptor = "Lambda0 -> proton^- pi^+"; //See twiki on how to set this
   std::string anti_ppi_reconstruction_name = "anti_ppi_reco"; //Used for naming output folder, file and node
@@ -70,7 +82,7 @@ namespace HeavyFlavorReco
   float pid_frac = 0.4;
   float cemc_proj_radius = 102.9; //Virgile recommendation according to DetailedCalorimeterGeometry
   bool constrain_lambda_mass = true;
-  bool extraolate_tracks_to_secondary_vertex = false; // Set to false to ensure the pT map is accurate for asymmetry study
+  bool extrapolate_tracks_to_secondary_vertex = false; // Set to false to ensure the pT map is accurate for asymmetry study
 
   //Used
   float lf_cuts_setMinDIRA{-FLT_MAX}; // -1.1
@@ -179,7 +191,7 @@ void reconstruct_pipi_mass()
   kfparticle->setDecayDescriptor(pipi_decay_descriptor);
 
   kfparticle->setTrackMapNodeName("SvtxTrackMap");
-  kfparticle->extraolateTracksToSV(extraolate_tracks_to_secondary_vertex);
+  kfparticle->extrapolateTracksToSV(extrapolate_tracks_to_secondary_vertex);
   kfparticle->saveOutput(save_kfpntuple);
 
   kfparticle->doTruthMatching(truthMatch);
@@ -239,6 +251,76 @@ void reconstruct_pipi_mass()
   se->registerSubsystem(kfparticle);
 }
 
+void reconstruct_pipi_likesign_mass()
+{
+  Fun4AllServer *se = Fun4AllServer::instance();
+
+  KFParticle_sPHENIX *kfparticle = new KFParticle_sPHENIX(pipi_likesign_reconstruction_name);
+  kfparticle->Verbosity(VERBOSITY_HF);
+
+  kfparticle->setDecayDescriptor(pipi_likesign_decay_descriptor);
+
+  kfparticle->setTrackMapNodeName("SvtxTrackMap");
+  kfparticle->extrapolateTracksToSV(extrapolate_tracks_to_secondary_vertex);
+  kfparticle->saveOutput(save_kfpntuple);
+
+  kfparticle->doTruthMatching(truthMatch);
+  kfparticle->usePID(use_pid);
+  kfparticle->setPIDacceptFraction(pid_frac);
+  kfparticle->get_dEdx_info();
+  kfparticle->dontUseGlobalVertex(dont_use_global_vertex);
+  kfparticle->requireTrackVertexBunchCrossingMatch(require_track_and_vertex_match);
+  kfparticle->getAllPVInfo(save_all_vtx_info);
+  kfparticle->allowZeroMassTracks();
+  kfparticle->use2Dmatching(use_2D_matching);
+  kfparticle->getTriggerInfo(get_trigger_info);
+  kfparticle->getDetectorInfo(get_detector_info);
+  kfparticle->get_dEdx_info(get_dEdx_info);
+  kfparticle->saveDST(save_tracks_to_DST);
+  kfparticle->setContainerName(pipi_likesign_reconstruction_name);
+  kfparticle->saveParticleContainer(true);
+  kfparticle->magFieldFile("FIELDMAP_TRACKING");
+
+  //PV to SV cuts
+  kfparticle->constrainToPrimaryVertex();
+  kfparticle->setMotherPV_DCA_StdDev(lf_cuts_setMotherPV_DCA_StdDev);
+  kfparticle->setFlightDistancechi2(lf_cuts_setFlightDistancechi2);
+  kfparticle->setMinDIRA(lf_cuts_setMinDIRA);
+  kfparticle->setMinDIRA_XY(lf_cuts_setMinDIRA_XY);
+  kfparticle->setDecayLengthRange(lf_cuts_setDecayLengthRange_min, lf_cuts_setDecayLengthRange_max);
+  kfparticle->setDecayLengthRange_XY(lf_cuts_setDecayLengthRange_XY_min, lf_cuts_setDecayLengthRange_XY_max);
+  kfparticle->setDecayTimeRange_XY(lf_cuts_setDecayTimeRange_XY_min, lf_cuts_setDecayTimeRange_XY_max);
+  kfparticle->setDecayTimeRange(lf_cuts_setDecayTimeRange_min, lf_cuts_setDecayTimeRange_max);
+  kfparticle->setMinDecayTimeSignificance(lf_cuts_setMinDecayTimeSignificance);
+  kfparticle->setMinDecayLengthSignificance(lf_cuts_setMinDecayLengthSignificance);
+  kfparticle->setMinDecayLengthSignificance_XY(lf_cuts_setMinDecayLengthSignificance_XY);
+
+  //Track parameters
+  kfparticle->setMinimumTrackPT(lf_cuts_setMinimumTrackPT);
+  kfparticle->setMinimumTrackPV_DCA_StdDev(lf_cuts_setMinimumTrackPV_DCA_StdDev);
+  kfparticle->setMinimumTrackPV_DCA_StdDev_XY(lf_cuts_setMinimumTrackPV_DCA_StdDev_XY);
+  kfparticle->setMinimumTrackPV_DCA(lf_cuts_setMinimumTrackPV_DCA);
+  kfparticle->setMinimumTrackPV_DCA_XY(lf_cuts_setMinimumTrackPV_DCA_XY);
+  kfparticle->setMaximumTrackchi2nDOF(lf_cuts_setMaximumTrackchi2nDOF);
+  kfparticle->setMinMVTXhits(lf_cuts_setMinMVTXhits);
+  kfparticle->setMinINTThits(lf_cuts_setMinINTThits);
+  kfparticle->setMinTPChits(lf_cuts_setMinTPChits);
+
+  //Vertex parameters
+  kfparticle->setMaximumVertexchi2nDOF(lf_cuts_setMaximumVertexchi2nDOF);
+  kfparticle->setMaximumDaughterDCA(lf_cuts_setMaximumDaughterDCA);
+  kfparticle->setMaximumDaughterDCA_XY(lf_cuts_setMaximumDaughterDCA_XY);
+
+  //Parent parameters
+  kfparticle->setMotherPT(lf_cuts_setMotherPT);
+  kfparticle->setMinimumMass(0.);
+  kfparticle->setMaximumMass(FLT_MAX);
+  kfparticle->setMaximumMotherVertexVolume(lf_cuts_setMaximumMotherVertexVolume);
+  kfparticle->setOutputName(pipi_likesign_output_reco_file);
+
+  se->registerSubsystem(kfparticle);
+}
+
 void reconstruct_ppi_mass()
 {
   Fun4AllServer *se = Fun4AllServer::instance();
@@ -250,7 +332,7 @@ void reconstruct_ppi_mass()
   else kfparticle->setDecayDescriptor(anti_ppi_decay_descriptor);
 
   kfparticle->setTrackMapNodeName("SvtxTrackMap");
-  kfparticle->extraolateTracksToSV(extraolate_tracks_to_secondary_vertex);
+  kfparticle->extrapolateTracksToSV(extrapolate_tracks_to_secondary_vertex);
   kfparticle->saveOutput(save_kfpntuple);
 
   kfparticle->doTruthMatching(truthMatch);
@@ -306,6 +388,76 @@ void reconstruct_ppi_mass()
   kfparticle->setMaximumMass(FLT_MAX);
   kfparticle->setMaximumMotherVertexVolume(lf_cuts_setMaximumMotherVertexVolume);
   kfparticle->setOutputName(ppi_output_reco_file);
+
+  se->registerSubsystem(kfparticle);
+}
+
+void reconstruct_ppi_likesign_mass()
+{
+  Fun4AllServer *se = Fun4AllServer::instance();
+
+  KFParticle_sPHENIX *kfparticle = new KFParticle_sPHENIX(ppi_likesign_reconstruction_name);
+  kfparticle->Verbosity(VERBOSITY_HF);
+
+  kfparticle->setDecayDescriptor(ppi_likesign_decay_descriptor);
+
+  kfparticle->setTrackMapNodeName("SvtxTrackMap");
+  kfparticle->extrapolateTracksToSV(extrapolate_tracks_to_secondary_vertex);
+  kfparticle->saveOutput(save_kfpntuple);
+
+  kfparticle->doTruthMatching(truthMatch);
+  kfparticle->usePID(use_pid);
+  kfparticle->setPIDacceptFraction(pid_frac);
+  kfparticle->get_dEdx_info();
+  kfparticle->dontUseGlobalVertex(dont_use_global_vertex);
+  kfparticle->requireTrackVertexBunchCrossingMatch(require_track_and_vertex_match);
+  kfparticle->getAllPVInfo(save_all_vtx_info);
+  kfparticle->allowZeroMassTracks();
+  kfparticle->use2Dmatching(use_2D_matching);
+  kfparticle->getTriggerInfo(get_trigger_info);
+  kfparticle->getDetectorInfo(get_detector_info);
+  kfparticle->get_dEdx_info(get_dEdx_info);
+  kfparticle->saveDST(save_tracks_to_DST);
+  kfparticle->setContainerName(ppi_likesign_reconstruction_name);
+  kfparticle->saveParticleContainer(true);
+  kfparticle->magFieldFile("FIELDMAP_TRACKING");
+
+  //PV to SV cuts
+  kfparticle->constrainToPrimaryVertex();
+  kfparticle->setMotherPV_DCA_StdDev(lf_cuts_setMotherPV_DCA_StdDev);
+  kfparticle->setFlightDistancechi2(lf_cuts_setFlightDistancechi2);
+  kfparticle->setMinDIRA(lf_cuts_setMinDIRA);
+  kfparticle->setMinDIRA_XY(lf_cuts_setMinDIRA_XY);
+  kfparticle->setDecayLengthRange(lf_cuts_setDecayLengthRange_min, lf_cuts_setDecayLengthRange_max);
+  kfparticle->setDecayLengthRange_XY(lf_cuts_setDecayLengthRange_XY_min, lf_cuts_setDecayLengthRange_XY_max);
+  kfparticle->setDecayTimeRange_XY(lf_cuts_setDecayTimeRange_XY_min, lf_cuts_setDecayTimeRange_XY_max);
+  kfparticle->setDecayTimeRange(lf_cuts_setDecayTimeRange_min, lf_cuts_setDecayTimeRange_max);
+  kfparticle->setMinDecayTimeSignificance(lf_cuts_setMinDecayTimeSignificance);
+  kfparticle->setMinDecayLengthSignificance(lf_cuts_setMinDecayLengthSignificance);
+  kfparticle->setMinDecayLengthSignificance_XY(lf_cuts_setMinDecayLengthSignificance_XY);
+
+  //Track parameters
+  kfparticle->setMinimumTrackPT(lf_cuts_setMinimumTrackPT);
+  kfparticle->setMinimumTrackPV_DCA_StdDev(lf_cuts_setMinimumTrackPV_DCA_StdDev);
+  kfparticle->setMinimumTrackPV_DCA_StdDev_XY(lf_cuts_setMinimumTrackPV_DCA_StdDev_XY);
+  kfparticle->setMinimumTrackPV_DCA(lf_cuts_setMinimumTrackPV_DCA);
+  kfparticle->setMinimumTrackPV_DCA_XY(lf_cuts_setMinimumTrackPV_DCA_XY);
+  kfparticle->setMaximumTrackchi2nDOF(lf_cuts_setMaximumTrackchi2nDOF);
+  kfparticle->setMinMVTXhits(lf_cuts_setMinMVTXhits);
+  kfparticle->setMinINTThits(lf_cuts_setMinINTThits);
+  kfparticle->setMinTPChits(lf_cuts_setMinTPChits);
+
+  //Vertex parameters
+  kfparticle->setMaximumVertexchi2nDOF(lf_cuts_setMaximumVertexchi2nDOF);
+  kfparticle->setMaximumDaughterDCA(lf_cuts_setMaximumDaughterDCA);
+  kfparticle->setMaximumDaughterDCA_XY(lf_cuts_setMaximumDaughterDCA_XY);
+
+  //Parent parameters
+  kfparticle->setMotherPT(lf_cuts_setMotherPT);
+  kfparticle->setMinimumMass(0.);
+  kfparticle->setMaximumMass(FLT_MAX);
+  kfparticle->setMaximumMotherVertexVolume(lf_cuts_setMaximumMotherVertexVolume);
+  kfparticle->setOutputName(ppi_likesign_output_reco_file);
 
   se->registerSubsystem(kfparticle);
 }

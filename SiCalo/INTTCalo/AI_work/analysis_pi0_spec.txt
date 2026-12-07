@@ -1,0 +1,41 @@
+
+evtTreeのzgvtx の分布を示す１Dヒストグラムをつくる。レンジは-50 to 50で、100ビン
+
+evtTreeのscaledtrigでMBD_NS_vtx_10cm (bit 12) のビットが立っている場合に　｛
+  zgvtxの分布を示す１Dヒストグラム。レンジは-50 to 50で、100ビン
+  caloTreeのenergyのサイズの分布を示す１Dヒストグラム.レンジは、-0.5から99.5 で100ビン
+  caloTreeのenergyの分布を示す１Dヒストグラム. レンジは0.0から5.0で100ビン
+
+  caloTreeのenergyが0.4 GeV以上の場合について　｛
+　　caloTreeのprobの１Dヒストグラム。レンジは０から1。ビン数は100。
+　｝
+
+  caloTreeにenergyが0.4 GeV以上で、probが0.3 以上のクラスターが複数あるイベントについて｛
+    zgvtxの分布を示す１Dヒストグラム。レンジは-50 to 50で100ビン    
+    全ての (energyが0.4GeV以上　かつ probが0.3以上)のクラスター iについて｛
+      caloTreeのenergy分布の１Dヒストグラム。レンジは0.0から５.0で100ビン.
+      
+　    (0,0,zgvtx) から(x,y,z)　への単位ベクトルを　u=(ux,uy,uz)とする。
+　    4元運動量 p4g[i]=(energy, energy*ux, energy*uy, energy*uz)を計算する。
+　    すべてのp4g[i],p4g[j] (i\ne j)の組み合わせについて　｛
+　　    ｐ4gg = p4g[i]+p4g[j] を計算する。
+　　    p4gg の不変質量　mgg=sqrt(p4gg \cdot p4gg)を計算する。ここで \cdotは
+        4元ベクトルとしての内積である。つまりp4=(E,px,py,pz)に対して{
+　　      p4 \cdot p4 = E*E – px*px – py*py -pz*pz 
+        }
+        mggの分布の１Ｄヒストグラムをつくる。レンジは0から1GeV.便数は100。
+        (energy ge 0.4GeV, prob ge 0.3) 条件をみたす2光子組み合わせ一つごとにmggヒストグラムをFill する。
+　    ｝
+    ｝
+  }
+}
+INTT_Calo_trkUser_End(void)において、ヒストグラムたちを書きだす前に{
+  mggのヒストグラムの0.05GeV – 0.25 GeVのレンジを、gaus + 2次多項式でFitする。
+　FitのOptionとしては、Lオプションをつかう。gausの中心値の初期値は0.14とし、sigmaの初期値は0.02とする.
+  Fit結果をヒストグラムに表示する。(gStyle->SetOptFit(1111)).
+}
+
+
+
+
+

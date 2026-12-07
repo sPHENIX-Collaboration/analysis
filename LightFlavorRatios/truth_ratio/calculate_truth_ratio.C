@@ -1,4 +1,4 @@
-#include "../util/binning.h"
+#include "../config/binning.h"
 #include <Math/Vector4D.h>
 
 struct Hists
@@ -179,7 +179,7 @@ std::vector<Hists> process_tree(TTree* t, std::string basename, std::string base
       // add to mother histograms and create new daughter map entry
       if(gpt>=0.6 && gpt<=4. && fabs(geta)<=0.8 && fabs(rapidity)<=0.8 && fabs(gvz)<=10.)
       {
-        std::cout << "event " << event << ": adding candidate " << trackID << " with gpt = " << gpt << ", geta = " << geta << ", gphi = " << gphi << ", rapidity = " << rapidity << std::endl;
+        //std::cout << "event " << event << ": adding candidate " << trackID << " with gpt = " << gpt << ", geta = " << geta << ", gphi = " << gphi << ", rapidity = " << rapidity << std::endl;
 
         //vh[0].h_pt->Fill(gpt);
         //vh[0].h_eta->Fill(geta);
