@@ -21,6 +21,9 @@ SEGMENT=$1
 INFILE_LAMBDA=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/ppi_reco/outputKFParticle_ppi_reco_${SEGMENT}.root
 INFILE_KSHORT=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/pipi_reco/outputKFParticle_pipi_reco_${SEGMENT}.root
 
+INFILE_LAMBDA_LIKESIGN=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/ppi_likesign_reco/outputKFParticle_ppi_likesign_reco_${SEGMENT}.root
+INFILE_KSHORT_LIKESIGN=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/pipi_likesign_reco/outputKFParticle_pipi_likesign_reco_${SEGMENT}.root
+
 OUTFILE_LAMBDA=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC/lambda_${SEGMENT}.root
 OUTFILE_KSHORT=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC/Kshort_${SEGMENT}.root
 
@@ -30,6 +33,12 @@ OUTFILE_KSHORT_POS=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histo
 OUTFILE_LAMBDA_NEG=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC_neg/lambda_${SEGMENT}.root
 OUTFILE_KSHORT_NEG=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC_neg/Kshort_${SEGMENT}.root
 
+OUTFILE_LAMBDA_LIKESIGN=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC_likesign/lambda_${SEGMENT}.root
+OUTFILE_KSHORT_LIKESIGN=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC_likesign/Kshort_${SEGMENT}.root
+
+OUTFILE_LAMBDA_LIKESIGN_POS=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC_likesign_pos/lambda_${SEGMENT}.root
+OUTFILE_LAMBDA_LIKESIGN_NEG=/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/MC_likesign_neg/lambda_${SEGMENT}.root
+
 rm $OUTFILE_LAMBDA
 rm $OUTFILE_KSHORT
 rm $OUTFILE_LAMBDA_POS
@@ -37,11 +46,17 @@ rm $OUTFILE_KSHORT_POS
 rm $OUTFILE_LAMBDA_NEG
 rm $OUTFILE_KSHORT_NEG
 
-root -l -q -b plot_mass.C\(\"${INFILE_LAMBDA}\",\"Lambda0\",\"${OUTFILE_LAMBDA}\"\)
-root -l -q -b plot_mass.C\(\"${INFILE_KSHORT}\",\"K_S0\",\"${OUTFILE_KSHORT}\"\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_LAMBDA}\",\"${OUTFILE_LAMBDA}\",StandardCuts::MC_Lambda0_cuts,BinInfo::Lambda0_MC_mass_bins,3122,\{-211,2212\},true\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_KSHORT}\",\"${OUTFILE_KSHORT}\",StandardCuts::MC_K_S0_cuts,BinInfo::K_S0_MC_mass_bins,310,\{211,-211\},true\)
 
-root -l -q -b plot_mass.C\(\"${INFILE_LAMBDA}\",\"Lambda0\",\"${OUTFILE_LAMBDA_POS}\",BinInfo::mass_bins_MC_pos\)
-root -l -q -b plot_mass.C\(\"${INFILE_KSHORT}\",\"K_S0\",\"${OUTFILE_KSHORT_POS}\",BinInfo::mass_bins_MC_pos\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_LAMBDA}\",\"${OUTFILE_LAMBDA_POS}\",StandardCuts::MC_Lambda0_pos_cuts,BinInfo::Lambda0_MC_mass_bins,3122,\{-211,2212\},false\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_KSHORT}\",\"${OUTFILE_KSHORT_POS}\",StandardCuts::MC_K_S0_cuts,BinInfo::K_S0_MC_mass_bins,310,\{211,-211\},true\)
 
-root -l -q -b plot_mass.C\(\"${INFILE_LAMBDA}\",\"Lambda0\",\"${OUTFILE_LAMBDA_NEG}\",BinInfo::mass_bins_MC_neg\)
-root -l -q -b plot_mass.C\(\"${INFILE_KSHORT}\",\"K_S0\",\"${OUTFILE_KSHORT_NEG}\",BinInfo::mass_bins_MC_neg\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_LAMBDA}\",\"${OUTFILE_LAMBDA_NEG}\",StandardCuts::MC_Lambda0_neg_cuts,BinInfo::Lambda0_MC_mass_bins,-3122,\{211,-2212\},false\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_KSHORT}\",\"${OUTFILE_KSHORT_NEG}\",StandardCuts::MC_K_S0_cuts,BinInfo::K_S0_MC_mass_bins,310,\{211,-211\},true\)
+
+root -l -q -b plot_mass_MC.C\(\"${INFILE_LAMBDA_LIKESIGN}\",\"${OUTFILE_LAMBDA_LIKESIGN}\",StandardCuts::MC_Lambda0_cuts,BinInfo::Lambda0_MC_mass_bins,3122,\{-211,2212\},true\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_KSHORT_LIKESIGN}\",\"${OUTFILE_KSHORT_LIKESIGN}\",StandardCuts::MC_K_S0_cuts,BinInfo::K_S0_MC_mass_bins,310,\{211,-211\},true\)
+
+root -l -q -b plot_mass_MC.C\(\"${INFILE_LAMBDA_LIKESIGN}\",\"${OUTFILE_LAMBDA_LIKESIGN_POS}\",StandardCuts::MC_Lambda0_likesign_pos_cuts,BinInfo::Lambda0_MC_mass_bins,3122,\{-211,2212\},false\)
+root -l -q -b plot_mass_MC.C\(\"${INFILE_LAMBDA_LIKESIGN}\",\"${OUTFILE_LAMBDA_LIKESIGN_NEG}\",StandardCuts::MC_Lambda0_likesign_neg_cuts,BinInfo::Lambda0_MC_mass_bins,-3122,\{211,-2212\},false\)
