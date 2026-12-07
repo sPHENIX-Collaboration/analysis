@@ -1,0 +1,13 @@
+Universe           = vanilla
+Executable         = plot_data_polyseed_NN_coarse.sh
+Output          = /sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/data_polyseed/logs/massplot_polyseed_NN_coarse_$(RunNumber)_$(Process).out
+Error           = /sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/mass_histogram_output/data_polyseed/logs/massplot_polyseed_NN_coarse_$(RunNumber)_$(Process).err
+Log             = /tmp/log_mjpeters/massplot_polyseed_NN_coarse_$(RunNumber)_$(Process).log
+Initialdir      = /sphenix/user/mjpeters/analysis/LightFlavorRatios/mass_histograms/
+PeriodicHold    = (NumJobStarts>=1 && JobStatus == 1)
+request_memory     = 2GB
+Priority           = 20
+job_lease_duration = 3600
+RunNumber          = 79516
+Arguments          = $(Process) $(RunNumber)
+Queue 4000
