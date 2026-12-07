@@ -286,7 +286,7 @@ void ResonanceRatio::get_yield_linearsideband(TH1F* h_yield, int i, RooAbsData* 
 void ResonanceRatio::get_yield_fitterclass(TH1F* h_yield, TH1F* h_err, int i, RooAbsData* ds, RooRealVar* mass, int pdgid, const CutSettings& cuts, const HistogramInfo& massbins)
 {
   std::string nametag = std::string(h_yield->GetName())+std::to_string(i);
-  SidebandFitter fitter(nametag,pdgid,cuts.left_sideband,cuts.right_sideband,massbins.bins.size()-1);
+  SidebandFitter fitter(nametag,pdgid,cuts.left_sideband,cuts.right_sideband,true,massbins.bins.size()-1);
 
   fitter.fit_all_orders_toN(ds,mass,cuts.max_background_order);
 
@@ -597,7 +597,8 @@ void ResonanceRatio::calculate_ratios()
 
   for(int ivar=0; ivar<_variables.size(); ivar++)
   {
-    TH1F* diffratio = makeHistogram(_rationame,_ratiotitle,_variables[ivar]);
+    TH1F* diffratio = makeHistogram(_rationame,(_ratiotitle+";"+_variables[ivar].axis_label+";"+_ratiotitle),_variables[ivar]);
+    diffratio->SetTitle((_ratiotitle+";"+_variables[ivar].axis_label+";"+_ratiotitle).c_str());
     for(int ibin=1; ibin<=diffratio->GetNbinsX(); ibin++)
     {
       float ratio_val = numerator_diff_yields[ivar]->GetBinContent(ibin) * _scalefactor / denominator_diff_yields[ivar]->GetBinContent(ibin);

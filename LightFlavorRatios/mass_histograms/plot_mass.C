@@ -35,7 +35,7 @@ void plot_mass(const std::string& infile = "Kshort_3runs.root",
   std::string cutstring = generate_selection_cutstring(cuts,differential_vars);
 
   t->Draw(draw_param.c_str(),cutstring.c_str(),"goff");
-  
+
   for(int ivar=0; ivar<differential_h.size(); ivar++)
   {
     for(int ibin=0; ibin<differential_h[ivar].size(); ibin++)

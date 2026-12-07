@@ -1,4 +1,4 @@
-#include "../../util/binning.h"
+#include "../../config/binning.h"
 
 void get_geoAcceptance(std::string numerator_infile = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/geometricAcceptance/merged_inclusive_parity.root",
                        std::string denominator_infile = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/geometricAcceptance/merged_kshort.root",

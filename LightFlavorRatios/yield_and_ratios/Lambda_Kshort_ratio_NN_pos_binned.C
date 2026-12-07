@@ -47,11 +47,11 @@ void Lambda_Kshort_ratio_NN_pos_binned()
     BinInfo::final_phi_bins,
   };
 
-  HistogramInfo Ks_massbins = BinInfo::K_S0_data_mass_bins;
-  HistogramInfo Lambda_massbins = BinInfo::Lambda0_data_mass_bins;
+  HistogramInfo Ks_massbins = BinInfo::K_S0_data_NN_mass_bins;
+  HistogramInfo Lambda_massbins = BinInfo::Lambda0_data_NN_mass_bins;
 
-  CutSettings Ks_cuts = StandardCuts::data_K_S0_cuts;
-  CutSettings Lambda_cuts = StandardCuts::data_Lambda0_pos_cuts;
+  CutSettings Ks_cuts = StandardCuts::data_K_S0_NN_cuts;
+  CutSettings Lambda_cuts = StandardCuts::data_Lambda0_NN_pos_cuts;
 
   std::vector<DifferentialContainer> diff_lambda_data;
   std::vector<DifferentialContainer> diff_ks_data;
@@ -67,7 +67,7 @@ void Lambda_Kshort_ratio_NN_pos_binned()
 
   std::string fd_filename = "/sphenix/tg/tg01/hf/hjheng/HF-analysis/simulation/Pythia_ppMinBias/cascade_feeddown/Cascade_feeddown_fraction.root";
   std::string geoacc_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/geometricAcceptanceCorrection/corrections/geo_acceptance_lambdaonly.root";
-  std::string cuteff_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/cutEfficiencyCorrection/cut_efficiency_correction_pos.root";
+  std::string cuteff_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/cutEfficiencyCorrection/NN/cut_efficiency_correction_pos.root";
 
   std::vector<std::vector<std::shared_ptr<CorrectionHistogram1D>>> corrections(diff_variables.size());
   // pT

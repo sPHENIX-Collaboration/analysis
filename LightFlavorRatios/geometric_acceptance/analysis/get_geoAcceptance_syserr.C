@@ -2,12 +2,14 @@
 #include "../../config/binning.h"
 
 void get_geoAcceptance_syserr(std::string central_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/geometricAcceptanceCorrection/corrections/geo_acceptance_inclusive.root",
+                              std::string ptcut_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/geometricAcceptanceCorrection/corrections/geo_acceptance_inclusive_160MeV.root",
                               std::string minthreshold_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/geometricAcceptanceCorrection/corrections/geo_acceptance_inclusive_minthreshold.root",
                               std::string maxthreshold_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/geometricAcceptanceCorrection/corrections/geo_acceptance_inclusive_maxthreshold.root",
                               std::string outfilename = "./syserr_test.root", std::string numerator_name = "Lambda0", std::string denominator_name = "K_S0", 
                               std::string numerator_title = "(#Lambda+#bar{#Lambda})", std::string denominator_title = "K_{S}^{0}")
 {
   TFile* f_central = TFile::Open(central_filename.c_str());
+  TFile* f_ptcut = TFile::Open(ptcut_filename.c_str());
   TFile* f_minthreshold = TFile::Open(minthreshold_filename.c_str());
   TFile* f_maxthreshold = TFile::Open(maxthreshold_filename.c_str());
   TFile* f_out = new TFile(outfilename.c_str(),"RECREATE");
@@ -26,6 +28,11 @@ void get_geoAcceptance_syserr(std::string central_filename = "/sphenix/tg/tg01/h
     TH1F* central_denominator_acceptance = (TH1F*)f_central->Get((denominator_name+"_acceptance_vs"+h.name).c_str());
     TH1F* central_correction = (TH1F*)f_central->Get((numerator_name+"_over_"+denominator_name+"_geo_acceptance_correction_vs"+h.name).c_str());
     TH1F* central_inverse_correction = (TH1F*)f_central->Get((denominator_name+"_over_"+numerator_name+"_geo_acceptance_correction_vs"+h.name).c_str());
+
+    TH1F* ptcut_numerator_acceptance = (TH1F*)f_ptcut->Get((numerator_name+"_acceptance_vs"+h.name).c_str());
+    TH1F* ptcut_denominator_acceptance = (TH1F*)f_ptcut->Get((denominator_name+"_acceptance_vs"+h.name).c_str());
+    TH1F* ptcut_correction = (TH1F*)f_ptcut->Get((numerator_name+"_over_"+denominator_name+"_geo_acceptance_correction_vs"+h.name).c_str());
+    TH1F* ptcut_inverse_correction = (TH1F*)f_ptcut->Get((denominator_name+"_over_"+numerator_name+"_geo_acceptance_correction_vs"+h.name).c_str());
 
     TH1F* minthreshold_numerator_acceptance = (TH1F*)f_minthreshold->Get((numerator_name+"_acceptance_vs"+h.name).c_str());
     TH1F* minthreshold_denominator_acceptance = (TH1F*)f_minthreshold->Get((denominator_name+"_acceptance_vs"+h.name).c_str());
@@ -63,9 +70,18 @@ void get_geoAcceptance_syserr(std::string central_filename = "/sphenix/tg/tg01/h
       {central_inverse_correction,minthreshold_inverse_correction,maxthreshold_inverse_correction}
     };
 
+    std::vector<TH1F*> ptcut_v =
+    {
+      ptcut_numerator_acceptance,
+      ptcut_denominator_acceptance,
+      ptcut_correction,
+      ptcut_inverse_correction
+    };
+
     for(int i=0;i<syserr_triplets.size();i++)
     {
-      TH1F* syserr = makeHistogram(syserr_names[i].c_str(),syserr_titles[i].c_str(),h);
+      TH1F* syserr_threshold = makeHistogram((syserr_names[i]+"_threshold").c_str(),(syserr_titles[i]+" from threshold variation").c_str(),h);
+      TH1F* syserr_ptcut = makeHistogram((syserr_names[i]+"_ptcut").c_str(),(syserr_titles[i]+" from daughter pT cut").c_str(),h);
       for(int bin=1;bin<=syserr_triplets[i][0]->GetNbinsX();bin++)
       {
         std::vector<double> vals;
@@ -74,9 +90,11 @@ void get_geoAcceptance_syserr(std::string central_filename = "/sphenix/tg/tg01/h
           vals.push_back(th->GetBinContent(bin));
         }
         std::sort(vals.begin(),vals.end());
-        syserr->SetBinContent(bin,fabs(vals.back()-vals.front())/2.);
+        syserr_threshold->SetBinContent(bin,fabs(vals.back()-vals.front())/2.);
+        syserr_ptcut->SetBinContent(bin,0.5*fabs(syserr_triplets[i][0]->GetBinContent(bin) - ptcut_v[i]->GetBinContent(bin))/(syserr_triplets[i][0]->GetBinContent(bin) + ptcut_v[i]->GetBinContent(bin)));
       }
-      syserr->Write();
+      syserr_threshold->Write();
+      syserr_ptcut->Write();
     }
   }
 }

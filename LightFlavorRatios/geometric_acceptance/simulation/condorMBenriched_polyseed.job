@@ -1,0 +1,14 @@
+Universe           = vanilla
+initialDir         = . 
+Executable         = $(initialDir)/generateEventsMBenrichedPolyseed.sh
+PeriodicHold       = (NumJobStarts>=1 && JobStatus == 1)
+request_memory     = 8GB
+Priority           = 20
+job_lease_duration = 3600
+logHeader          = /tmp/log_mjpeters/condorMBenriched_polyseed_$INT(Process,%06d)
+outHeader          = /sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/Polyseed_MC_MBenriched/log/condor_$INT(Process,%06d)
+Output             = $(outHeader).out
+Error              = $(outHeader).err
+Log                = $(logHeader).log
+Arguments          = $INT(Process,%06d) 
+Queue 10000

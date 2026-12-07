@@ -36,17 +36,19 @@
 
 //#include <geoacceptancenog4/GeoAcceptanceNoG4.h>
 #include <resonance_geometricacceptance/ResonanceGeometricAcceptance.h>
+#include <matchingeval/MatchingEval.h>
 
 R__LOAD_LIBRARY(libfun4all.so)
 R__LOAD_LIBRARY(libffamodules.so)
 R__LOAD_LIBRARY(libphnodedump.so)
 R__LOAD_LIBRARY(libResonanceGeometricAcceptance.so)
+R__LOAD_LIBRARY(libMatchingEval.so)
 //R__LOAD_LIBRARY(libGeoAcceptanceNoG4.so)
 //R__LOAD_LIBRARY(libdecayfinder.so)
 //R__LOAD_LIBRARY(libhftrackefficiency.so)
 //R__LOAD_LIBRARY(libsimqa_modules.so)
 
-int Fun4All_HFG_GeometricAcceptance(std::string processID = "000000")
+int Fun4All_HFG_GeometricAcceptance(std::string processID = "000001")
 {
   int nEvents = -1;
 
@@ -89,6 +91,11 @@ int Fun4All_HFG_GeometricAcceptance(std::string processID = "000000")
   se->registerSubsystem(flag);
 
   int geo_accept_verbosity = 1;
+
+  MatchingEval* match_eval = new MatchingEval();
+  match_eval->setOutputFilename(outDir+"matchingEval/matchingeval_"+processID+".root");
+  match_eval->Verbosity(10);
+  se->registerSubsystem(match_eval);
 
   ResonanceGeometricAcceptance* geoaccept_lambda = new ResonanceGeometricAcceptance("GeometricAcceptance_LambdaInclusive");
   geoaccept_lambda->setOutputFilename(outDir+"geometricAcceptance/Lambda0_geo_acceptance_"+processID+".root");

@@ -1,4 +1,4 @@
-#include "../corrections/EfficiencyCorrection.h"
+#include "../corrections/TrackingEfficiencyCorrection.h"
 #include "../corrections/TrivialLambdaFeedDownCorrection.h"
 #include "../corrections/LambdaFeedDownCorrection.h"
 #include "../corrections/GeoAcceptanceCorrection.h"
@@ -68,30 +68,31 @@ void Lambda_Kshort_ratio_data_binned()
   std::string fd_filename = "/sphenix/tg/tg01/hf/hjheng/HF-analysis/simulation/Pythia_ppMinBias/cascade_feeddown/Cascade_feeddown_fraction.root";
   std::string geoacc_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/geometricAcceptanceCorrection/corrections/geo_acceptance_inclusive.root";
   std::string cuteff_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/cutEfficiencyCorrection/cut_efficiency_correction.root";
+  std::string trackeff_filename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/trackingEfficiencyCorrection/tracking_efficiency_correction.root";
 
   std::vector<std::vector<std::shared_ptr<CorrectionHistogram1D>>> corrections(diff_variables.size());
   // pT
   corrections[0].push_back(std::make_shared<LambdaFeedDownCorrection>(fd_filename,"h_feeddown_frac_xi_all"));
-  corrections[0].push_back(std::make_shared<EfficiencyCorrection>());
+  corrections[0].push_back(std::make_shared<TrackingEfficiencyCorrection>(trackeff_filename,"Lambda0_over_K_S0_tracking_efficiency_correction_vspT"));
   corrections[0].push_back(std::make_shared<GeoAcceptanceCorrection>(geoacc_filename,"Lambda0_over_K_S0_geo_acceptance_correction_vspT"));
   corrections[0].push_back(std::make_shared<CutEfficiencyCorrection>(cuteff_filename,"Lambda0_over_K_S0_cuteff_correction_vspT"));
 
 
   // eta
   corrections[1].push_back(std::make_shared<LambdaFeedDownCorrection>(fd_filename,"h_feeddown_frac_xi_eta_all"));
-  corrections[1].push_back(std::make_shared<TrivialEfficiencyCorrection>("a2"));
+  corrections[1].push_back(std::make_shared<TrackingEfficiencyCorrection>(trackeff_filename,"Lambda0_over_K_S0_tracking_efficiency_correction_vspseudorapidity"));
   corrections[1].push_back(std::make_shared<GeoAcceptanceCorrection>(geoacc_filename,"Lambda0_over_K_S0_geo_acceptance_correction_vspseudorapidity"));
   corrections[1].push_back(std::make_shared<CutEfficiencyCorrection>(cuteff_filename,"Lambda0_over_K_S0_cuteff_correction_vspseudorapidity"));
 
   // rapidity
   corrections[2].push_back(std::make_shared<LambdaFeedDownCorrection>(fd_filename,"h_feeddown_frac_xi_rapidity_all"));
-  corrections[2].push_back(std::make_shared<TrivialEfficiencyCorrection>("a3"));
+  corrections[2].push_back(std::make_shared<TrackingEfficiencyCorrection>(trackeff_filename,"Lambda0_over_K_S0_tracking_efficiency_correction_vsrapidity"));
   corrections[2].push_back(std::make_shared<GeoAcceptanceCorrection>(geoacc_filename,"Lambda0_over_K_S0_geo_acceptance_correction_vsrapidity"));
   corrections[2].push_back(std::make_shared<CutEfficiencyCorrection>(cuteff_filename,"Lambda0_over_K_S0_cuteff_correction_vsrapidity"));
 
   // phi
   corrections[3].push_back(std::make_shared<LambdaFeedDownCorrection>(fd_filename,"h_feeddown_frac_xi_phi_all"));
-  corrections[3].push_back(std::make_shared<TrivialEfficiencyCorrection>("a4"));
+  corrections[3].push_back(std::make_shared<TrackingEfficiencyCorrection>(trackeff_filename,"Lambda0_over_K_S0_tracking_efficiency_correction_vsphi"));
   corrections[3].push_back(std::make_shared<GeoAcceptanceCorrection>(geoacc_filename,"Lambda0_over_K_S0_geo_acceptance_correction_vsphi"));
   corrections[3].push_back(std::make_shared<CutEfficiencyCorrection>(cuteff_filename,"Lambda0_over_K_S0_cuteff_correction_vsphi"));
 

@@ -7,13 +7,13 @@ std::pair<CutSettings,CutSettings> uncertainty_modified_cuts(const CutSettings& 
   CutSettings new_cuts_min = cuts;
   CutSettings new_cuts_max = cuts;
 
-  double mean_PV_sigma = pvsv.PV_sigma->GetMean();
-  double mean_PV_sigma_xy = pvsv.PV_sigma_xy->GetMean();
-  double mean_SV_sigma = pvsv.SV_sigma->GetMean();
-  double mean_track_1_PV_DCA_sigma = pvsv.track_1_PV_DCA_sigma->GetMean();
-  double mean_track_2_PV_DCA_sigma = pvsv.track_2_PV_DCA_sigma->GetMean();
-  double mean_track_1_PV_DCA_xy_sigma = pvsv.track_1_PV_DCA_xy_sigma->GetMean();
-  double mean_track_2_PV_DCA_xy_sigma = pvsv.track_2_PV_DCA_xy_sigma->GetMean();
+  double mean_PV_sigma = pvsv.PV_sigma->GetBinCenter(pvsv.PV_sigma->GetMaximumBin());
+  double mean_PV_sigma_xy = pvsv.PV_sigma_xy->GetBinCenter(pvsv.PV_sigma_xy->GetMaximumBin());
+  double mean_SV_sigma = pvsv.SV_sigma->GetBinCenter(pvsv.SV_sigma->GetMaximumBin());
+  double mean_track_1_PV_DCA_sigma = pvsv.track_1_PV_DCA_sigma->GetBinCenter(pvsv.track_1_PV_DCA_sigma->GetMaximumBin());
+  double mean_track_2_PV_DCA_sigma = pvsv.track_2_PV_DCA_sigma->GetBinCenter(pvsv.track_2_PV_DCA_sigma->GetMaximumBin());
+  double mean_track_1_PV_DCA_xy_sigma = pvsv.track_1_PV_DCA_xy_sigma->GetBinCenter(pvsv.track_1_PV_DCA_xy_sigma->GetMaximumBin());
+  double mean_track_2_PV_DCA_xy_sigma = pvsv.track_2_PV_DCA_xy_sigma->GetBinCenter(pvsv.track_2_PV_DCA_xy_sigma->GetMaximumBin());
 
   new_cuts_min.track_1_PV_min_DCA_xy = cuts.track_1_PV_min_DCA_xy + mean_PV_sigma_xy + mean_track_1_PV_DCA_xy_sigma;
   new_cuts_min.track_2_PV_min_DCA_xy = cuts.track_2_PV_min_DCA_xy + mean_PV_sigma_xy + mean_track_2_PV_DCA_xy_sigma;
@@ -37,7 +37,8 @@ std::pair<CutSettings,CutSettings> uncertainty_modified_cuts(const CutSettings& 
   return {new_cuts_min, new_cuts_max};
 }
 
-void CutEfficiency_systematics(const std::string& numerator_name = "Lambda0",
+void CutEfficiency_systematics_data(const std::string& pvsv_infilename = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/cutEfficiencyCorrection/data_pvsv_uncertainty_polyseed.root",
+                               const std::string& numerator_name = "Lambda0",
                                const int numerator_pdgid = 3122,
                                const std::vector<int> numerator_daughters = {-211,2212},
                                const std::string& numerator_infile = "/sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/closureTestSample/ppi_reco/outputKFParticle_ppi_reco_000001.root",
@@ -54,14 +55,16 @@ void CutEfficiency_systematics(const std::string& numerator_name = "Lambda0",
                                const std::string& min_outfile = "test_min.root",
                                const std::string& max_outfile = "test_max.root")
 {
+  TFile* infile = TFile::Open(pvsv_infilename.c_str());
+
   if(!infile)
   {
     std::cout << "ERROR: no nominal cut efficiency merged file detected; cut efficiency systematics determination requires that the nominal cut effficiency calculation already exists!" << std::endl;
     return;
   }
 
-  PVSVUncertainty numerator_pvsv(infile,numerator_name+"_truth");
-  PVSVUncertainty denominator_pvsv(infile,denominator_name+"_truth");
+  PVSVUncertainty numerator_pvsv(infile,numerator_name);
+  PVSVUncertainty denominator_pvsv(infile,denominator_name);
 
   std::pair<CutSettings,CutSettings> numerator_modified_cuts = uncertainty_modified_cuts(numerator_cuts,numerator_pvsv);
   std::pair<CutSettings,CutSettings> denominator_modified_cuts = uncertainty_modified_cuts(denominator_cuts,denominator_pvsv);
