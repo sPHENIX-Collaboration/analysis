@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "/sphenix/user/hjheng/sPHENIXRepo/analysis/LightFlavorRatios/util/binning.h"
+#include "../../config/binning.h"
 
 // Hardcoded MVTX global displacement (x,y,z)= (6.2955, -1.06874, -6.66289) mm, and the minimum radius of MVTX from simulation/g4simulation/g4mvtx/PHG4MvtxDefs.h
 const double MVTX_global_displacement_x_cm = 6.2955 / 10.0;  // convert mm to cm
@@ -254,7 +254,8 @@ int main(int argc, char *argv[])
             h_lambda_transverse_decay_length_cm->Fill(lambda_transverse_decay_length_cm);
 
             // Kinematic selection on Lambda
-            if (std::abs(lambda_eta) >= 1.3)
+            //if (std::abs(lambda_eta) >= 1.3)
+            if (std::abs(lambda_y) >= 0.5)
                 continue;
 
             // Topological selection on transverse decay length: require the decay to occur before the displaced inner MVTX boundary at this azimuth.

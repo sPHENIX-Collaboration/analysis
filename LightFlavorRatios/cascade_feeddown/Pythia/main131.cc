@@ -57,7 +57,8 @@ int main(int argc, char* argv[]) {
   pythia.readString("Random:seed = " + std::to_string(seed));
 
   // Change the following line to use a different steering card if desired
-  pythia.readFile("/sphenix/user/hjheng/sPHENIXRepo/analysis/LightFlavorRatios/macros/simulation/steeringCards/phpythia8_minBias_Detroit.cfg");
+  //pythia.readFile("/sphenix/user/hjheng/sPHENIXRepo/analysis/LightFlavorRatios/macros/simulation/steeringCards/phpythia8_minBias_Detroit.cfg");
+  pythia.readFile("phpythia8_minBias_Detroit_novolcut.cfg");
 
   // Initialize
   if (!pythia.init()) return 1;
