@@ -1,0 +1,15 @@
+Universe           = vanilla
+initialDir         = . 
+Executable         = $(initialDir)/run_HF_Polyseed_NN_coarse.sh
+PeriodicHold       = (NumJobStarts>=1 && JobStatus == 1)
+request_memory     = 4GB
+Priority           = 20
+job_lease_duration = 3600
+logHeader          = /tmp/log_mjpeters/polyseed_NN_coarse_$(RunNumber)_$INT(Process,%06d)
+outHeader          = /sphenix/tg/tg01/hf/mjpeters/LightFlavorProduction/PolyseedDataset_ana581_NN_coarse/log/polyseed_NN_$(RunNumber)_$INT(Process,%06d)
+Output             = $(outHeader).out
+Error              = $(outHeader).err
+Log                = $(logHeader).log
+RunNumber          = 79516
+Arguments          = $(Process) $(RunNumber)
+Queue 4000
