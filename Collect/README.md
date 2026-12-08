@@ -228,6 +228,8 @@ tracks and vertices are not used):
    match, applied to all of them. No seed cleaning.
 3. `PHActsTrkFitter` with `forceTpcOnlyFit(true)` and no micromegas, into
    `SvtxTrackMapTpcOnly`.
+   The TPC distortion corrections (module edge, static, average) are
+   switched OFF for the fit (they stay on in Si+TPC mode); see below.
 4. `PHSimpleVertexFinder` on these tracks (no MVTX requirement), into
    `SvtxVertexMapTpcOnly`.
 5. `PHActsVertexPropagator` on that track and vertex map.
@@ -237,6 +239,27 @@ tracks and vertices are not used):
    Run"). `OO_TPConly` also requires >= 26 TPC states per daughter.
 7. Collect reads the same two maps (`setTrackMapName`, `setVertexMapName`)
    with silicon floors 0 (`setSiliconFloors(0, 0)`).
+
+### TPC distortion corrections
+
+Following M. Mitrankova (StrangeBaryonRatios TPC-only macro), the TPC-only
+fit runs with `G4TPC::ENABLE_MODULE_EDGE_CORRECTIONS`,
+`ENABLE_STATIC_CORRECTIONS` and `ENABLE_AVERAGE_CORRECTIONS` set to false:
+the distortions are already accounted for upstream, so enabling them again
+corrects twice. On the same pp events (run 79513, 100 chunks, cut set
+`pp_TPConly`; Lambda yields by sideband subtraction), switching them off:
+
+| anti-Lambda/Lambda vs pT [GeV/c] | 0.4-0.7 | 0.7-1.0 | 1.0-1.3 | 1.3-1.6 | 1.6-2.0 | 2.0-2.5 | 2.5-3.5 |
+|---|---|---|---|---|---|---|---|
+| corrections on | 0.43 | 0.62 | 0.79 | 1.07 | 0.97 | 1.02 | 0.49 |
+| corrections off | 0.57 | 0.69 | 0.76 | 0.83 | 0.77 | 0.77 | 0.80 |
+
+- makes anti-Lambda/Lambda flat above 1 GeV/c (~0.78) instead of rising,
+- gives ~2x the Lambda signal above 1.3 GeV/c,
+- narrows the KS peak (sigma 9.8 vs 11.9 MeV) and moves it closer to
+  the PDG mass (-6.2 vs -7.7 MeV), with 10% more KS.
+
+The decay-length table above was made with the corrections on.
 
 ### What changes in the output
 

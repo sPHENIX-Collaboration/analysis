@@ -35,6 +35,8 @@
  *      fitter, PHActsVertexPropagator::setVertexMapName): until it is in a
  *      release, run with a build of it first in LD_LIBRARY_PATH and
  *      ROOT_INCLUDE_PATH. The macro stops if it isn't. ~10x slower.
+ *      TPC distortion corrections are switched off in this mode (see
+ *      the G4TPC settings below).
  * KFP cut set: chosen from TpcOnlyTracks and the input path (run3pp /
  * run3oo), printed as "CUT MODE" - see applyCutSet() below.
  *
@@ -410,12 +412,20 @@ void Fun4All_PolySeedsAndTracks_ana585(
   se->registerInputManager(ingeo);
 
   G4TPC::REJECT_LASER_EVENTS=true;
-  G4TPC::ENABLE_MODULE_EDGE_CORRECTIONS = true;
+  // TPC distortion corrections (module edge, static, average). Si+TPC: on, as
+  // in the production fit of the DST_TRKR_TRACKS tracks (Collect's TPC cluster
+  // positions then match it). TpcOnlyTracks: off for our own TPC-only fit,
+  // following M. Mitrankova (StrangeBaryonRatios): the distortions are already
+  // accounted for in the maps used upstream, so enabling them again here would
+  // correct twice.
+  const bool applyTpcDistortionCorrections = !TpcOnlyTracks;
+  std::cout << "TPC distortion corrections: " << (applyTpcDistortionCorrections ? "ON" : "OFF") << std::endl;
+  G4TPC::ENABLE_MODULE_EDGE_CORRECTIONS = applyTpcDistortionCorrections;
 
-  G4TPC::ENABLE_STATIC_CORRECTIONS = true;
+  G4TPC::ENABLE_STATIC_CORRECTIONS = applyTpcDistortionCorrections;
   G4TPC::USE_PHI_AS_RAD_STATIC_CORRECTIONS = false;
 
-  G4TPC::ENABLE_AVERAGE_CORRECTIONS = true;
+  G4TPC::ENABLE_AVERAGE_CORRECTIONS = applyTpcDistortionCorrections;
   G4TPC::USE_PHI_AS_RAD_AVERAGE_CORRECTIONS = false;
   G4TPC::average_correction_filename = CDBInterface::instance()->getUrl("TPC_LAMINATION_FIT_CORRECTION");
 
