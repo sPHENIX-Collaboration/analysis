@@ -25,11 +25,15 @@
  *   false: DEFAULT. Fully reconstructed Si+TPC production tracks and
  *      vertices (SvtxTrackMap/SvtxVertexMap from DST_TRKR_TRACKS). V0 decay
  *      radius reach ~3-4 cm (daughters need MVTX hits).
- *   true: TPC-only tracking. Every TPC seed becomes a track with no silicon
- *      (Collect's TpcSeedsAsTracks), fitted with PHActsTrkFitter
- *      forceTpcOnlyFit; vertices are found from these tracks
- *      (PHSimpleVertexFinder) into their own map; KFP (useTPConlyTracks) and
- *      Collect (silicon floors 0) read the new track and vertex maps. Extends
+ *   true: TPC-only tracking, as in M. Mitrankova's StrangeBaryonRatios
+ *      TPC-only macro. Only DST_TRKR_SEED is read: the Si-TPC matched seeds
+ *      (SvtxTrackSeedContainer, matched and unmatched TPC seeds) are fitted
+ *      with PHActsTrkFitter forceTpcOnlyFit (no silicon clusters; a matched
+ *      seed keeps the crossing of its silicon seed), PHTrackCleaner keeps one
+ *      track per TPC seed, and vertices are found from these tracks
+ *      (PHSimpleVertexFinder). Tracks and vertices go to the default
+ *      SvtxTrackMap/SvtxVertexMap (PHTrackCleaner only works on SvtxTrackMap),
+ *      which KFP (useTPConlyTracks) and Collect (setTpcOnlyTracks) read. Extends
  *      the V0 decay radius reach to ~30 cm. Output file names get
  *      "_tpconly". Needs coresoftware PR 4505 (TPC-seed crossing in the
  *      fitter, PHActsVertexPropagator::setVertexMapName): until it is in a
@@ -122,11 +126,11 @@
 #include <kfparticle_sphenix/KFParticle_sPHENIX.h>
 
 #include <collect/Collect.h>
-#include <collect/TpcSeedsAsTracks.h>
 
 #include <trackreco/PHActsTrkFitter.h>
 #include <trackreco/PHActsVertexPropagator.h>
 #include <trackreco/PHSimpleVertexFinder.h>
+#include <trackreco/PHTrackCleaner.h>
 #include <trackreco/PHTpcDeltaZCorrection.h>
 
 #include <TInterpreter.h>
@@ -384,9 +388,10 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // to tell apart anyway.
   // output-name tag (see top)
   const std::string modeTag = TpcOnlyTracks ? "_tpconly" : "";
-  // track and vertex maps that KFP and Collect read
-  const std::string trackMapName = TpcOnlyTracks ? "SvtxTrackMapTpcOnly" : "SvtxTrackMap";
-  const std::string vertexMapName = TpcOnlyTracks ? "SvtxVertexMapTpcOnly" : "SvtxVertexMap";
+  // track and vertex maps that KFP and Collect read: the default names in both
+  // modes (TpcOnlyTracks: our own fit fills them; DST_TRKR_TRACKS is not read)
+  const std::string trackMapName = "SvtxTrackMap";
+  const std::string vertexMapName = "SvtxVertexMap";
   std::cout << "TpcOnlyTracks = " << TpcOnlyTracks << " (track map " << trackMapName << ", vertex map " << vertexMapName << ")" << std::endl;
   std::string outputRecoDir = outDir + "inReconstruction/";
   std::string outputRecoFile_ks = outputRecoDir + "outputKFParticleKS" + modeTag + "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
@@ -439,6 +444,8 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // 992 of SEED's 998-1000) are skipped, the segment boundary is clean, and
   // registering SEED first gives an identical Collect tree - order does not
   // matter.
+  // TpcOnlyTracks: only the SEED stream is registered, so all its events are
+  // processed (the ~8 per segment that DST_TRKR_TRACKS lacks included).
   auto *tracksin = new Fun4AllDstInputManager("TracksInputManager");
   for (const std::string &f : tracksDsts)
   {
@@ -449,7 +456,10 @@ void Fun4All_PolySeedsAndTracks_ana585(
   {
     seedin->AddFile(f);
   }
-  se->registerInputManager(tracksin);
+  // TpcOnlyTracks: SEED only - its GL1/EventHeader/Sync, clusters and seeds are
+  // all the TPC-only chain needs, and the production SvtxTrackMap/SvtxVertexMap
+  // must not occupy the default nodes our own fit writes.
+  if (!TpcOnlyTracks) se->registerInputManager(tracksin);
   se->registerInputManager(seedin);
 
   //run KFParticle
@@ -501,18 +511,23 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // No setAddTowersToTrackTree() here: the tower grids need calo input,
   // which this macro doesn't read (see Fun4All_PolySeeding_ana573.C).
 
-  Global_Reco();
+  // GlobalVertexReco: Si+TPC only. KFP runs with dontUseGlobalVertex and
+  // Collect does not read GlobalVertexMap; in TPC-only mode the vertices are
+  // only made further below (as in M. Mitrankova's macro, no Global_Reco).
+  if (!TpcOnlyTracks) Global_Reco();
 
 
 
-  // TPC-only tracking (TpcOnlyTracks). Only library modules plus
-  // TpcSeedsAsTracks (Collect), which does for every TPC seed what
-  // PHSiliconTpcTrackMatching does for the unmatched ones. Needs coresoftware
-  // PR 4505 (checked below).
+  // TPC-only tracking (TpcOnlyTracks), library modules only, as in
+  // M. Mitrankova's StrangeBaryonRatios TPC-only macro (2026-12-07). Needs
+  // coresoftware PR 4505 (checked below).
   if (TpcOnlyTracks)
   {
     const std::string clusterNode = "TRKR_CLUSTER_SEED";  // clusters live in DST_TRKR_SEED
-    const std::string seedMapName = "SvtxTrackSeedContainerTpcOnly";
+    // the production Si-TPC matching output: matched seeds plus the unmatched
+    // TPC seeds (no silicon seed); a TPC seed matched to several silicon seeds
+    // appears once per match (PHTrackCleaner below keeps one)
+    const std::string seedMapName = "SvtxTrackSeedContainer";
 
     // as in Tracking_Reco_TrackFit_run2pp(): not stored in the SEED DST
     auto *deltazcorr = new PHTpcDeltaZCorrection("PHTpcDeltaZCorrectionTpcOnly");
@@ -520,15 +535,11 @@ void Fun4All_PolySeedsAndTracks_ana585(
     deltazcorr->setTrkrClusterContainerName(clusterNode);
     se->registerSubsystem(deltazcorr);
 
-    // one SvtxTrackSeed per TPC seed, no silicon seed, no seed cleaning
-    auto *seedMaker = new TpcSeedsAsTracks;
-    seedMaker->setOutputSeedMapName(seedMapName);
-    se->registerSubsystem(seedMaker);
-
     // production fit settings (Tracking_Reco_TrackFit_run2pp) +
     // forceTpcOnlyFit: start point and direction from the TPC seed, only TPC
-    // source links. With no silicon seed, PR 4505 takes the crossing from
-    // the TPC seed (otherwise 0) and corrects the start z for it.
+    // source links. A matched seed keeps the crossing of its silicon (INTT)
+    // seed; with no silicon seed, PR 4505 takes the crossing from the TPC seed
+    // (otherwise 0) and corrects the start z for it.
     auto *fit = new PHActsTrkFitter("PHActsTrkFitterTpcOnly");
     fit->Verbosity(0);
     fit->commissioning(G4TRACKING::use_alignment);
@@ -544,6 +555,14 @@ void Fun4All_PolySeedsAndTracks_ana585(
     fit->setFieldMap(G4MAGNET::magfield_tracking);
     fit->set_track_map_name(trackMapName);
     se->registerSubsystem(fit);
+
+    // duplicate removal (works on "SvtxTrackMap" only, name hard-coded): in pp
+    // mode one track per TPC seed - the Si-matched one with the best chi2/ndf -
+    // unmatched tracks kept, chi2/ndf > 2 x quality_cut (default 150) dropped
+    auto *cleaner = new PHTrackCleaner("PHTrackCleanerTpcOnly");
+    cleaner->Verbosity(0);
+    cleaner->set_pp_mode(TRACKING::streaming_mode);
+    se->registerSubsystem(cleaner);
 
     // vertices from the TPC-only tracks (settings from Mariia Mitrankova,
     // 2026-12-05). In pp mode the finder skips crossing-0 tracks with no
@@ -616,7 +635,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_ks->dontUseGlobalVertex(true);
   kfparticle_ks->useMbdVertex(false);
   kfparticle_ks->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
-  kfparticle_ks->setVertexMapNodeName(vertexMapName);  // SvtxVertexMapTpcOnly for TpcOnlyTracks
+  kfparticle_ks->setVertexMapNodeName(vertexMapName);  // TpcOnlyTracks: filled by our own TPC-only vertexing
   kfparticle_ks->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
   kfparticle_ks->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
   kfparticle_ks->bunchCrossingZeroOnly(ReqXing0);
@@ -707,7 +726,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_la->dontUseGlobalVertex(true);
   kfparticle_la->useMbdVertex(false);
   kfparticle_la->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
-  kfparticle_la->setVertexMapNodeName(vertexMapName);  // SvtxVertexMapTpcOnly for TpcOnlyTracks
+  kfparticle_la->setVertexMapNodeName(vertexMapName);  // TpcOnlyTracks: filled by our own TPC-only vertexing
   kfparticle_la->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
   kfparticle_la->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
   kfparticle_la->bunchCrossingZeroOnly(ReqXing0);
@@ -789,7 +808,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_al->dontUseGlobalVertex(true);
   kfparticle_al->useMbdVertex(false);
   kfparticle_al->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
-  kfparticle_al->setVertexMapNodeName(vertexMapName);  // SvtxVertexMapTpcOnly for TpcOnlyTracks
+  kfparticle_al->setVertexMapNodeName(vertexMapName);  // TpcOnlyTracks: filled by our own TPC-only vertexing
   kfparticle_al->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
   kfparticle_al->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
   kfparticle_al->bunchCrossingZeroOnly(ReqXing0);
@@ -874,16 +893,15 @@ void Fun4All_PolySeedsAndTracks_ana585(
   Collect *myCollect = new Collect("myCollect");
   myCollect->setVerbosity(0);
   myCollect->setSegment(segment);
-  myCollect->setSegmentFromInputManager("TracksInputManager");  // per-event segment for multi-segment jobs
+  // per-event segment for multi-segment jobs (TpcOnlyTracks: only SEED is read)
+  myCollect->setSegmentFromInputManager(TpcOnlyTracks ? "SeedInputManager" : "TracksInputManager");
   myCollect->setRequireXingZero(ReqXing0);
   myCollect->setAddTowersToTrackTree(false);
   myCollect->setAddCaloSums(false);  // no etot* branches - no calo input
   myCollect->setTrackMapName(trackMapName);
   myCollect->setVertexMapName(vertexMapName);
-  if (TpcOnlyTracks)
-  {
-    myCollect->setSiliconFloors(0, 0);  // no silicon seed on any track
-  }
+  // TPC-only fit: ignore the matched silicon seed (nmvtx = nintt = 0), floors 0
+  myCollect->setTpcOnlyTracks(TpcOnlyTracks);
   myCollect->outfileName(collFile.c_str());
   se->registerSubsystem(myCollect);
 
@@ -904,7 +922,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     if (fcoll && !fcoll->IsZombie())
     {
       // tracks used for this file
-      TNamed trkmode("Tracks", TpcOnlyTracks ? "TPC-only: all TPC seeds, TPC-only vertices (SvtxTrackMapTpcOnly, SvtxVertexMapTpcOnly; coresoftware PR 4505)" : "Si+TPC: production tracks and vertices (SvtxTrackMap, SvtxVertexMap)");
+      TNamed trkmode("Tracks", TpcOnlyTracks ? "TPC-only: Si-TPC matched seeds fitted TPC-only (forceTpcOnlyFit), PHTrackCleaner, TPC-only vertices (SvtxTrackMap, SvtxVertexMap from DST_TRKR_SEED only; coresoftware PR 4505)" : "Si+TPC: production tracks and vertices (SvtxTrackMap, SvtxVertexMap)");
       trkmode.Write();
       TNamed cutset("KFPcutSet", cutSet.c_str());
       cutset.Write();

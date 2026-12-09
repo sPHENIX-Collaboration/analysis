@@ -154,10 +154,16 @@ cut-derivation samples.
   `SvtxVertexMap`) choose the track and vertex maps Collect reads. They must
   be the same maps KFParticle reads (`setTrackMapNodeName()` /
   `setVertexMapNodeName()`), so that V0 daughter ids index into the same
-  tracks. Used by TPC-only tracking (last section).
+  tracks.
 - `setSiliconFloors(nmvtx, nintt)` overrides the silicon part of the
   track-row floor (defaults Nmvtx >= 2, Nintt >= 1; a negative value keeps
-  the default). TPC-only tracking sets both to 0.
+  the default).
+- `setTpcOnlyTracks()` (default `false`): for tracks fitted TPC-only
+  (`PHActsTrkFitter::forceTpcOnlyFit`) from Si-TPC matched seeds. The
+  silicon seed a track was matched to is ignored - the fit used none of its
+  clusters - so `nmvtx` = `nintt` = 0, no MVTX/INTT bits in `layermask`, no
+  `siclukey`; the silicon floors are 0 (overrides `setSiliconFloors`).
+  Used by TPC-only tracking (last section).
 
 Input track versions: Collect works with `SvtxTrack_v4` and earlier (seed
 pointers on the track) and with the slimmed `SvtxTrack_v5` tracks of the
@@ -173,7 +179,7 @@ the `tpc*` per-layer branches are filled the same way for both.
 In the default mode, KFParticle and Collect use the Si+TPC tracks of the
 official production. V0 daughters need MVTX hits (Nmvtx >= 2), so V0s that
 decay beyond ~3-4 cm in the transverse plane are lost. In TPC-only mode,
-every TPC seed becomes a track, with no silicon at all, and the vertices are
+every TPC seed is fitted with its TPC clusters only, and the vertices are
 found again from these tracks. This extends the V0 decay length reach to
 ~30 cm (the KFP cut `setDecayLengthRange_XY(..., 30)`; the first TPC layer is at
 ~30 cm). On the same events (O+O run 82674, ~198k events, cut sets `OO_SiTPC` and
@@ -210,35 +216,40 @@ Requirements:
   from the PR into its own install area and put it first in
   `LD_LIBRARY_PATH` and `ROOT_INCLUDE_PATH`. The macro stops with an error if
   `setVertexMapName()` is missing.
-- Collect from this repository (`libcollect` now also holds
-  `TpcSeedsAsTracks`). It builds against the release; it does not need
-  the PR.
-- It is slow: ~14 s/event in O+O (fit 7 s, KFParticle 5.6 s, Collect 1 s),
-  vs ~1 s/event for Si+TPC. Plan ~8 h per 2-segment O+O chunk.
+- Collect from this repository (`setTpcOnlyTracks`). It builds against the
+  release; it does not need the PR.
+- It is slow: a pp DST chunk takes ~13 h (11-22 h) vs ~1 h for Si+TPC;
+  O+O takes ~2 min/event (400 events in 12-15 h).
 
 ### What the macro does with `TpcOnlyTracks = true`
 
-All from the DST_TRKR_SEED clusters and TPC seeds (the production Si+TPC
-tracks and vertices are not used):
+As in M. Mitrankova's StrangeBaryonRatios TPC-only macro
+(`StrangeBaryonRatios/macro/TPC_only`), all from DST_TRKR_SEED; the
+DST_TRKR_TRACKS files are only used to find their SEED partners, and the
+production Si+TPC tracks and vertices are not read:
 
 1. `PHTpcDeltaZCorrection` on the clusters (not stored in the SEED DST).
-2. `TpcSeedsAsTracks` (Collect): one `SvtxTrackSeed` per TPC seed, with no
-   silicon seed, in `SvtxTrackSeedContainerTpcOnly`. This is what
-   `PHSiliconTpcTrackMatching` already does for the TPC seeds it could not
-   match, applied to all of them. No seed cleaning.
-3. `PHActsTrkFitter` with `forceTpcOnlyFit(true)` and no micromegas, into
-   `SvtxTrackMapTpcOnly`.
+2. `PHActsTrkFitter` with `forceTpcOnlyFit(true)` and no micromegas on the
+   production Si-TPC matching output, `SvtxTrackSeedContainer`: the matched
+   seeds and the unmatched TPC seeds. Only TPC clusters enter the fit; a
+   matched seed keeps the beam crossing of its silicon (INTT) seed, an
+   unmatched one takes it from the TPC seed (PR 4505). Tracks go to the
+   default `SvtxTrackMap`.
    The TPC distortion corrections (module edge, static, average) are
    switched OFF for the fit (they stay on in Si+TPC mode); see below.
+3. `PHTrackCleaner` (pp mode): one track per TPC seed - of the copies of a
+   TPC seed matched to several silicon seeds, the one with the best
+   chi2/ndf - and tracks with chi2/ndf > 300 dropped. It only works on
+   `SvtxTrackMap`, which is why TPC-only mode uses the default node names.
 4. `PHSimpleVertexFinder` on these tracks (no MVTX requirement), into
-   `SvtxVertexMapTpcOnly`.
-5. `PHActsVertexPropagator` on that track and vertex map.
-6. KFParticle (KS, Lambda, anti-Lambda) reads the two new maps, with
-   `useTPConlyTracks(true)`, MVTX/INTT floors 0, and the TPC-only cut sets
-   (`pp_TPConly` for pp, `OO_TPConly` for O+O; see the table in "How to
-   Run"). `OO_TPConly` also requires >= 26 TPC states per daughter.
-7. Collect reads the same two maps (`setTrackMapName`, `setVertexMapName`)
-   with silicon floors 0 (`setSiliconFloors(0, 0)`).
+   `SvtxVertexMap`. No `Global_Reco()` in this mode (KFParticle runs with
+   `dontUseGlobalVertex`, Collect does not read `GlobalVertexMap`).
+5. `PHActsVertexPropagator` on these tracks and vertices.
+6. KFParticle (KS, Lambda, anti-Lambda) with `useTPConlyTracks(true)` (no
+   MVTX/INTT states on a daughter), MVTX/INTT floors 0, and the TPC-only
+   cut sets (`pp_TPConly` for pp, `OO_TPConly` for O+O; see the table in
+   "How to Run"). `OO_TPConly` also requires >= 26 TPC states per daughter.
+7. Collect with `setTpcOnlyTracks(true)`.
 
 ### TPC distortion corrections
 
@@ -253,13 +264,22 @@ corrects twice. On the same pp events (run 79513, 100 chunks, cut set
 |---|---|---|---|---|---|---|---|
 | corrections on | 0.43 | 0.62 | 0.79 | 1.07 | 0.97 | 1.02 | 0.49 |
 | corrections off | 0.57 | 0.69 | 0.76 | 0.83 | 0.77 | 0.77 | 0.80 |
+| corrections off, current macro | 0.59 | 0.72 | 0.75 | 0.82 | 0.77 | 0.66 | 0.61 |
+
+The first two rows were made with an earlier version of the TPC-only
+chain that made a track from every TPC seed (no Si-TPC matching, no
+PHTrackCleaner); the last row is the current macro (steps above). Up to
+1.6 GeV/c it agrees with M. Mitrankova's TPC-only anti-Lambda/Lambda within
+~0.05; above 1.6 GeV/c it falls (0.66 +- 0.08, 0.61 +- 0.13) where hers stays
+at ~0.88.
 
 - makes anti-Lambda/Lambda flat above 1 GeV/c (~0.78) instead of rising,
 - gives ~2x the Lambda signal above 1.3 GeV/c,
 - narrows the KS peak (sigma 9.8 vs 11.9 MeV) and moves it closer to
   the PDG mass (-6.2 vs -7.7 MeV), with 10% more KS.
 
-The decay-length table above was made with the corrections on.
+The decay-length table above was made with the corrections on and the
+earlier every-TPC-seed chain.
 
 ### What changes in the output
 

@@ -114,6 +114,15 @@ class Collect : public SubsysReco
 						fNmvtxMinOverride = nmvtx;
 						fNinttMinOverride = nintt;
 					}
+	// TPC-only tracks (PHActsTrkFitter::forceTpcOnlyFit on the Si-TPC matched seeds).
+	// Default false = unchanged. true: the silicon seed a track was matched to is
+	// ignored - the TPC-only fit used none of its clusters - so nmvtx = nintt = 0,
+	// no MVTX/INTT bits in layermask, no siclukey; and the silicon floors are 0
+	// (overrides setSiliconFloors).
+	void setTpcOnlyTracks(bool value){
+						fTpcOnlyTracks = value;
+						std::cout<<"Collect::setTpcOnlyTracks -- "<<(fTpcOnlyTracks ? "TRUE" : "FALSE")<<std::endl;
+					}
 	void setKillSplitTracks(bool value){
 						fKillSplitTracks	= value;
 						if ( fKillSplitTracks){ std::cout<<"Collect::fKillSplitTracks is TRUE "<<std::endl; } else
@@ -236,6 +245,7 @@ class Collect : public SubsysReco
 	std::string	fVertexMapName = "SvtxVertexMap";	// see setVertexMapName()
 	int		fNmvtxMinOverride = -1;	// see setSiliconFloors()
 	int		fNinttMinOverride = -1;
+	bool		fTpcOnlyTracks = false;	// see setTpcOnlyTracks()
  	int		fEvtSeq;
  	int		fEvtSeqFirst;
  	int		ievtSeen;

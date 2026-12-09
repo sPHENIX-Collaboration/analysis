@@ -13,12 +13,10 @@ AM_CPPFLAGS = \
   -isystem`root-config --incdir`
 
 pkginclude_HEADERS = \
-  Collect.h \
-  TpcSeedsAsTracks.h
+  Collect.h
 
 libcollect_la_SOURCES = \
-  Collect.cc \
-  TpcSeedsAsTracks.cc
+  Collect.cc
 
 libcollect_la_LDFLAGS = \
   -L$(libdir) \

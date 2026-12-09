@@ -428,6 +428,8 @@ int Collect::Init(PHCompositeNode *topNode){
 	nintmin	=  1;	// LL
 	if (fNmvtxMinOverride>=0) nmvtmin = fNmvtxMinOverride;	// setSiliconFloors()
 	if (fNinttMinOverride>=0) nintmin = fNinttMinOverride;
+	if (fTpcOnlyTracks){ nmvtmin = 0; nintmin = 0; }	// setTpcOnlyTracks(): no silicon on the tracks
+	cout<<"Collect::Init -- TPC-only tracks (matched silicon seed ignored) = "<<(fTpcOnlyTracks ? "TRUE" : "FALSE")<<endl;
 	cout<<"Collect::Init -- track map = "<<fTrackMapName<<endl;
 	cout<<"Collect::Init -- vertex map = "<<fVertexMapName<<endl;
 	cout<<"Collect::Init -- Ntpc  lower limit = "<<ntpcmin<<endl;
@@ -1283,8 +1285,11 @@ int Collect::process_event(PHCompositeNode *topNode){
 				//if (DEBUG) cout<<"TrackLoop: done doing dedx..."<<endl;
 				//
 				if (DEBUG2) cout<<"TrackLoop: count silicon hits..."<<endl;
-				TrackSeed* silseed = track->get_silicon_seed();
-				if (!silseed) silseed = findSeedById(siliconSeedMap, track->get_silicon_seed_id());	// v5
+				TrackSeed* silseed = nullptr;
+				if (!fTpcOnlyTracks){	// TPC-only tracks: the matched silicon seed is not part of the fit (setTpcOnlyTracks)
+					silseed = track->get_silicon_seed();
+					if (!silseed) silseed = findSeedById(siliconSeedMap, track->get_silicon_seed_id());	// v5
+				}
 				if (silseed){
 					for (auto it = silseed->begin_cluster_keys(); it != silseed->end_cluster_keys(); ++it){
 						auto ckey = *it;
