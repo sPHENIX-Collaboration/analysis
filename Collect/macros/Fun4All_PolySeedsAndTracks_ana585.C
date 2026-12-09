@@ -27,7 +27,8 @@
  *      radius reach ~3-4 cm (daughters need MVTX hits).
  *   true: TPC-only tracking, as in M. Mitrankova's StrangeBaryonRatios
  *      TPC-only macro. Only DST_TRKR_SEED is read: the Si-TPC matched seeds
- *      (SvtxTrackSeedContainer, matched and unmatched TPC seeds) are fitted
+ *      (SvtxTrackSeedContainer, matched and unmatched TPC seeds; copies with
+ *      the same TPC seed and crossing removed first, TpcOnlySeedDedup) are fitted
  *      with PHActsTrkFitter forceTpcOnlyFit (no silicon clusters; a matched
  *      seed keeps the crossing of its silicon seed), PHTrackCleaner keeps one
  *      track per TPC seed, and vertices are found from these tracks
@@ -126,6 +127,7 @@
 #include <kfparticle_sphenix/KFParticle_sPHENIX.h>
 
 #include <collect/Collect.h>
+#include <collect/TpcOnlySeedDedup.h>
 
 #include <trackreco/PHActsTrkFitter.h>
 #include <trackreco/PHActsVertexPropagator.h>
@@ -535,6 +537,15 @@ void Fun4All_PolySeedsAndTracks_ana585(
     deltazcorr->setTrkrClusterContainerName(clusterNode);
     se->registerSubsystem(deltazcorr);
 
+    // A TPC seed matched to several silicon seeds appears once per match. The
+    // TPC-only fit uses only the TPC seed and the crossing, so copies with the
+    // same TPC seed and crossing give the same track, and PHTrackCleaner keeps
+    // at most one: erase them before the fit. Same tracks, vertices and V0s
+    // (checked event by event); the fit is ~3x (pp) to ~8x (O+O) faster.
+    auto *dedup = new TpcOnlySeedDedup("TpcOnlySeedDedup");
+    dedup->setSeedMapName(seedMapName);
+    se->registerSubsystem(dedup);
+
     // production fit settings (Tracking_Reco_TrackFit_run2pp) +
     // forceTpcOnlyFit: start point and direction from the TPC seed, only TPC
     // source links. A matched seed keeps the crossing of its silicon (INTT)
@@ -922,7 +933,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     if (fcoll && !fcoll->IsZombie())
     {
       // tracks used for this file
-      TNamed trkmode("Tracks", TpcOnlyTracks ? "TPC-only: Si-TPC matched seeds fitted TPC-only (forceTpcOnlyFit), PHTrackCleaner, TPC-only vertices (SvtxTrackMap, SvtxVertexMap from DST_TRKR_SEED only; coresoftware PR 4505)" : "Si+TPC: production tracks and vertices (SvtxTrackMap, SvtxVertexMap)");
+      TNamed trkmode("Tracks", TpcOnlyTracks ? "TPC-only: Si-TPC matched seeds (duplicate TPC seed+crossing removed) fitted TPC-only (forceTpcOnlyFit), PHTrackCleaner, TPC-only vertices (SvtxTrackMap, SvtxVertexMap from DST_TRKR_SEED only; coresoftware PR 4505)" : "Si+TPC: production tracks and vertices (SvtxTrackMap, SvtxVertexMap)");
       trkmode.Write();
       TNamed cutset("KFPcutSet", cutSet.c_str());
       cutset.Write();

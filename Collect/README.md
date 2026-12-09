@@ -216,10 +216,11 @@ Requirements:
   from the PR into its own install area and put it first in
   `LD_LIBRARY_PATH` and `ROOT_INCLUDE_PATH`. The macro stops with an error if
   `setVertexMapName()` is missing.
-- Collect from this repository (`setTpcOnlyTracks`). It builds against the
-  release; it does not need the PR.
-- It is slow: a pp DST chunk takes ~13 h (11-22 h) vs ~1 h for Si+TPC;
-  O+O takes ~2 min/event (400 events in 12-15 h).
+- Collect from this repository (`setTpcOnlyTracks`, and the
+  `TpcOnlySeedDedup` module in `libcollect`). It builds against the release;
+  it does not need the PR.
+- It is slower than Si+TPC: ~2 s/event in pp and ~15 s/event in O+O, most
+  of it in the fit.
 
 ### What the macro does with `TpcOnlyTracks = true`
 
@@ -229,7 +230,16 @@ DST_TRKR_TRACKS files are only used to find their SEED partners, and the
 production Si+TPC tracks and vertices are not read:
 
 1. `PHTpcDeltaZCorrection` on the clusters (not stored in the SEED DST).
-2. `PHActsTrkFitter` with `forceTpcOnlyFit(true)` and no micromegas on the
+2. `TpcOnlySeedDedup` (Collect) on `SvtxTrackSeedContainer`: a TPC seed
+   matched to several silicon seeds appears once per match (in O+O ~36
+   entries per TPC seed). The TPC-only fit below uses only the TPC seed and
+   the crossing, so the copies with the same TPC seed, crossing (and
+   crossing estimate, when the crossing is not set) and silicon/no-silicon
+   status give the same track, and step 4's PHTrackCleaner keeps at most
+   one of them. They are erased before the fit; the first is kept. Tracks,
+   vertices and V0s are the same with and without it (checked event by
+   event, pp and O+O); the fit runs ~3.5x (pp) to ~17x (O+O) faster.
+3. `PHActsTrkFitter` with `forceTpcOnlyFit(true)` and no micromegas on the
    production Si-TPC matching output, `SvtxTrackSeedContainer`: the matched
    seeds and the unmatched TPC seeds. Only TPC clusters enter the fit; a
    matched seed keeps the beam crossing of its silicon (INTT) seed, an
@@ -237,19 +247,19 @@ production Si+TPC tracks and vertices are not read:
    default `SvtxTrackMap`.
    The TPC distortion corrections (module edge, static, average) are
    switched OFF for the fit (they stay on in Si+TPC mode); see below.
-3. `PHTrackCleaner` (pp mode): one track per TPC seed - of the copies of a
+4. `PHTrackCleaner` (pp mode): one track per TPC seed - of the copies of a
    TPC seed matched to several silicon seeds, the one with the best
    chi2/ndf - and tracks with chi2/ndf > 300 dropped. It only works on
    `SvtxTrackMap`, which is why TPC-only mode uses the default node names.
-4. `PHSimpleVertexFinder` on these tracks (no MVTX requirement), into
+5. `PHSimpleVertexFinder` on these tracks (no MVTX requirement), into
    `SvtxVertexMap`. No `Global_Reco()` in this mode (KFParticle runs with
    `dontUseGlobalVertex`, Collect does not read `GlobalVertexMap`).
-5. `PHActsVertexPropagator` on these tracks and vertices.
-6. KFParticle (KS, Lambda, anti-Lambda) with `useTPConlyTracks(true)` (no
+6. `PHActsVertexPropagator` on these tracks and vertices.
+7. KFParticle (KS, Lambda, anti-Lambda) with `useTPConlyTracks(true)` (no
    MVTX/INTT states on a daughter), MVTX/INTT floors 0, and the TPC-only
    cut sets (`pp_TPConly` for pp, `OO_TPConly` for O+O; see the table in
    "How to Run"). `OO_TPConly` also requires >= 26 TPC states per daughter.
-7. Collect with `setTpcOnlyTracks(true)`.
+8. Collect with `setTpcOnlyTracks(true)`.
 
 ### TPC distortion corrections
 
