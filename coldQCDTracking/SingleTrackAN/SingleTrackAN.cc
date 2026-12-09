@@ -84,17 +84,18 @@ int SingleTrackAN::InitRun([[maybe_unused]] PHCompositeNode *topNode)
   outfile = new TFile(m_output_filename.c_str(), "RECREATE");
   outfile->cd();
 
-  SpinDBContent* spindb = findNode::getClass<SpinDBContent>(topNode, "SpinDBContent");
+  spindb = findNode::getClass<SpinDBContent>(topNode, "SpinDBContent");
   if (!spindb)
   {
     std::cout << PHWHERE << ":: SpinDB node missing! Skipping run" << std::endl;
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
-  StreamingLumiInfo *streaming_lumi_info = findNode::getClass<StreamingLumiInfo>(topNode, "STREAMINGLUMIINFO");
-  if (streaming_lumi_info)
+  streaming_lumi_info = findNode::getClass<StreamingLumiInfo>(topNode, "STREAMINGLUMIINFO");
+  if (!streaming_lumi_info)
   {
-    std::cout << " lumi : " << streaming_lumi_info->get_lumi() << std::endl;
+    std::cout << PHWHERE << ":: StreamingLumi node missing! Skipping run" << std::endl;
+    return Fun4AllReturnCodes::ABORTRUN;
   }
   
   hbunchnum = new TH1F("hbunchnum", "Bunch Number", 120, 0, 120);
@@ -149,17 +150,12 @@ int SingleTrackAN::InitRun([[maybe_unused]] PHCompositeNode *topNode)
   spindb->GetPolarizationBlue(0,bpol,bpolerr);
   spindb->GetPolarizationYellow(0,ypol,ypolerr);
 
-  lumi = streaming_lumi_info->get_lumi();
-  bunchnumber_lumi = streaming_lumi_info->get_bunchnumber_lumi();
-
   for (int i = 0; i < 120; i++)
   {
     spinPatternBlue[i] = -1*spindb->GetSpinPatternBlue(i); //-1 for IP12 -> IP8
     spinPatternYellow[i] = -1*spindb->GetSpinPatternYellow(i); //-1 for IP12 -> IP8
     std::cout << spinPatternBlue[i] << " " << spinPatternYellow[i] << std::endl;
   }
-
-  runTree->Fill();
 
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -260,15 +256,15 @@ int SingleTrackAN::ResetEvent([[maybe_unused]] PHCompositeNode *topNode)
 //____________________________________________________________________________..
 int SingleTrackAN::EndRun(const int runnumber)
 {
-  lumi_up_blue = 0;
-  lumi_down_blue = 0;
-  lumi_up_yellow = 0;
-  lumi_down_yellow = 0;
-  rel_lumi_blue = 0;
-  rel_lumi_yellow = 0;
+
+  lumi = streaming_lumi_info->get_lumi();
+  bunchnumber_lumi = streaming_lumi_info->get_bunchnumber_lumi();
+
+  runTree->Fill();
 
   // TODO: Add Verbosity switch
   std::cout << "SingleTrackAN::EndRun(const int runnumber) Ending Run for Run " << runnumber << std::endl;
+
   return Fun4AllReturnCodes::EVENT_OK;
 }
 

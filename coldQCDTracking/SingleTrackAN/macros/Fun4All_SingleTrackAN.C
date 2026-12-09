@@ -38,9 +38,12 @@
 
 #include <phool/recoConsts.h>
 
-#include <bcolumicount/StreamingBcoReco.h>
 #include <bcolumicount/BcoLumiReco.h>
 #include <ffamodules/SyncReco.h>
+#include <bcolumicount/StreamingBcoReco.h>
+#include <bcolumicount/StreamingLumiReco.h>
+
+#include <Trkr_BcoCounting.C>
 
 // here you need your package name (set in configure.ac)
 #include <singletrackan/SingleTrackAN.h>
@@ -50,9 +53,8 @@ R__LOAD_LIBRARY(libsingletrackan.so)
 
 void Fun4All_SingleTrackAN(const int nevnt = -1, 
   const char *inputfile = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana573_2026p003_v001/DST_TRKR_TRACKS/run_00079500_00079600/DST_TRKR_TRACKS_run3pp_ana573_2026p003_v001-00079516-00000.root",
-  const char *inputfile_lumi = "/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/lumi/Oct13/DST_STREAMING_LUMIINFO-00079516-00000.root",
-  const std::string& outputdir = "/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/",
-  const char *inputfile_bco = "../streamingbcodsts/DST_STREAMING_BCOINFO-00079516.root"
+  const std::string &inputfile_bco = "../streamingbcodsts/DST_BCOINFO-00079516.root",
+  const std::string& outputdir = "/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/"
 )
 {
 
@@ -66,12 +68,7 @@ void Fun4All_SingleTrackAN(const int nevnt = -1,
   Fun4AllInputManager *in_bco = new Fun4AllDstInputManager("DSTin_bco");
   in_bco->fileopen(inputfile_bco);
   se->registerInputManager(in_bco);
-
-
-  Fun4AllInputManager *in_lumi = new Fun4AllDstInputManager("DSTin_lumi");
-  in_lumi->fileopen(inputfile_lumi);
-  se->registerInputManager(in_lumi);
-
+  
 
   G4TRACKING::convert_seeds_to_svtxtracks = false;
   std::cout << "Converting to seeds : " << G4TRACKING::convert_seeds_to_svtxtracks << std::endl;
@@ -146,62 +143,35 @@ void Fun4All_SingleTrackAN(const int nevnt = -1,
   G4MAGNET::magfield_rescale = 1;
   TrackingInit();
 
-  // reject laser events if G4TPC::REJECT_LASER_EVENTS is true
-  //Reject_Laser_Events();
+  // Populate StreamingBco and StreamingLumi nodes (replaces comment block below)
+  StreamingBco();
+  StreamingLumi();
+
+  /*
+  // Determines appropriate streaming window length based on distance between triggers
+  // Determines which triggered BCOs can be used for streaming analysis
+  StreamingBcoReco *streaming_bco = new StreamingBcoReco();
+  //streaming_bco->Verbosity(10);
+  se->registerSubsystem(streaming_bco);
 
   
-  //*********************** Go from clusters to seeds ******************** //
-
-  // auto *hitsinclus = new Fun4AllDstInputManager("ClusterInputManager");
-  // hitsinclus->fileopen(inputclusterRawHitFile);
-  // se->registerInputManager(hitsinclus);
-
-  // Tracking_Reco_TrackSeed_run2pp();
-
-  // ************************************************* //
-
-  // Go from seeds to tracks
-
-  // Track Matching
-  // Tracking_Reco_TrackMatching_run2pp("TRKR_CLUSTER_SEED");
-
-  /*
-   * Either converts seeds to tracks with a straight line/helix fit
-   * or run the full Acts track kalman filter fit
-   */
-  /*
-  if (G4TRACKING::convert_seeds_to_svtxtracks)
-  {
-    auto *converter = new TrackSeedTrackMapConverter;
-    // Default set to full SvtxTrackSeeds. Can be set to
-    // SiliconTrackSeedContainer or TpcTrackSeedContainer
-    converter->setTrackSeedName("SvtxTrackSeedContainer");
-    converter->setFieldMap(G4MAGNET::magfield_tracking);
-    converter->Verbosity(0);
-    se->registerSubsystem(converter);
-  }
-  else
-  {
-    Tracking_Reco_TrackFit_run2pp(theOutfile,"TRKR_CLUSTER_SEED");
-  }
-
-  //vertexing and propagation to vertex
-  Tracking_Reco_Vertex_run2pp("TRKR_CLUSTER_SEED");
+  // Requires StreamingBcoReco module output on the node tree
+  // Determines the luminosity in the streaming data (both per bunch ID and integrated)
+  StreamingLumiReco *streaming_lumi = new StreamingLumiReco();
+  streaming_lumi->Verbosity(2);
+  se->registerSubsystem(streaming_lumi);
   */
+
   // ****************** register spin info *****************
   SpinDBNode *spin = new SpinDBNode();
   se->registerSubsystem(spin);
 
-  StreamingBcoReco *streaming_bco = new StreamingBcoReco();
-  //streaming_bco->Verbosity(2);
-  se->registerSubsystem(streaming_bco);
 
-  
   SingleTrackAN *singleTrackAN = new SingleTrackAN("SingleTrackAN");
   singleTrackAN->set_output_filename(theOutfile);
-  //  SingleTrackAN->Verbosity(0);
+  //SingleTrackAN->Verbosity(5);
   se->registerSubsystem(singleTrackAN);
-
+  
 
   se->run(nevnt);
   se->End();
