@@ -222,14 +222,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
         runTree->GetEntry(i);
         // Need to revisit this if the run tree is more than 1 run long, at which point these values need to be zeroed out and the rel_lumi_blue and rel_lumi_yellow need to be saved into some kind of data structure
         // The current workflow requires all track DST segments to be processed to calculate the lumi, so for run 79516 alone there were already ~38000 trees to combine. 
-        /*
-        lumi_up_blue = 0.;
-        lumi_down_blue = 0.;
-        lumi_up_yellow = 0.;
-        lumi_down_yellow = 0.;
-        rel_lumi_blue = 0.;
-        rel_lumi_yellow = 0.;
-        */
         if (Verbosity > 1)
         {
             std::cout << "runnumber : " << runnum << std::endl;
@@ -237,9 +229,13 @@ void RawAsymmetryInputs(int Verbosity = 0)
             std::cout << " ypol +/- ypolerr : " << ypol << " +/- " << ypolerr << std::endl;
             std::cout << " lumi : " << lumi << std::endl;
         }
+
+        // Both the spin pattern array (for blue and yellow beams) and the bunchnumber_lumi array are of length 120 (number of bunches)
+        // They can be used together to calculate the relative luminosity in the streaming data, as shown below
         for (int bunch = 0; bunch < NBUNCHES; ++bunch)
         {
 
+            // Calculate inputs for relative luminosity for blue beam
             if (spinPatternBlue[bunch] == 1)
             {
                 lumi_up_blue += bunchnumber_lumi[bunch];
@@ -248,6 +244,7 @@ void RawAsymmetryInputs(int Verbosity = 0)
             {
                 lumi_down_blue += bunchnumber_lumi[bunch];
             }
+            // Calculate inputs for relative luminosity for yellow beam
             if (spinPatternYellow[bunch] == 1)
             {
                 lumi_up_yellow += bunchnumber_lumi[bunch];
@@ -262,8 +259,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
         rel_lumi_yellow = lumi_up_yellow / lumi_down_yellow;
     }
     // If the worflow changes to processing multiple runs simultaneously, need to change to a TGraph with runnum, rel_lumi_(blue, yellow) or something
-    // How do we get an error estimate on the luminosity?
-    // Not currently saving this in the lumi workflow, ask Jin and Joe!
     TParameter<double> rl_blue("rel_lumi_blue", rel_lumi_blue);
     TParameter<double> rl_yellow("rel_lumi_yellow", rel_lumi_yellow);
 
