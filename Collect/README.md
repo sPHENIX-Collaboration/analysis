@@ -172,6 +172,41 @@ seeds are looked up by id in `SiliconTrackSeedContainer` /
 `TpcTrackSeedContainer`, so hit counts, dE/dx, `layermask`, `siclukey` and
 the `tpc*` per-layer branches are filled the same way for both.
 
+## Vertex ids of tracks not used in a vertex fit
+
+`PHSimpleVertexFinder` (coresoftware up to at least 34dd4a734) gives every
+track of a crossing that no vertex lists (not used in a vertex fit) the id
+of a vertex of that crossing, without adding it to the vertex's track list:
+at any distance in z, and not always the nearest vertex (the loop stores the
+signed dz, so a first vertex with dz < 0 blocks the others).
+`PHActsVertexPropagator` then moves the track to that vertex.
+`GlobalVertexReco` (run by the macro in Si+TPC mode) gives tracks still
+without a vertex id the id of a vertex of any crossing. Collect's
+`primary`, `vtxntr`/`vtxntr2` and hottest-vertex choice read
+`get_vertex_id()`, so they include these tracks.
+
+`TrackVertexAssocFix` (in `libcollect`) redoes these ids: each track that
+no vertex lists (with another vertex id or none) gets the vertex of its
+crossing nearest in z (z at the closest transverse approach to the vertex),
+if within `setMaxDz` (1.5 cm), otherwise no vertex.
+Tracks a vertex lists are not changed. The macro runs it before KFP and
+Collect in both modes (`FixLeftoverVertexIds = true`); `PropagateFixedTracks`
+(default false) also re-runs `PHActsVertexPropagator` after it.
+
+O+O run 82674 segment 0, 100 time frames, tracks with ntpc >= 20,
+nmvtx >= 2, nintt >= 1, pT > 0.1 GeV:
+
+| | as produced | with the fix |
+|---|---|---|
+| in their vertex's track list | 55.8% | 55.8% |
+| vertex id but not listed | 38.3% (70% of them > 1.5 cm in z) | 15.6% (0.3%) |
+| no vertex id | 5.9% | 28.6% |
+| `primary==1` with \|dcaz\| > 1.5 cm | 33.7% | 0.0% |
+
+KFP does not read the track vertex id. Re-propagating moves the changed
+tracks by less than 1 cm in z and leaves the listed ones unchanged. This is
+a workaround until the vertex finder is replaced.
+
 ## TPC-only tracking
 
 ### Why

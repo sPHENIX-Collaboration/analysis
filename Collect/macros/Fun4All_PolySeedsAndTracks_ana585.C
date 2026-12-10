@@ -128,6 +128,7 @@
 
 #include <collect/Collect.h>
 #include <collect/TpcOnlySeedDedup.h>
+#include <collect/TrackVertexAssocFix.h>
 
 #include <trackreco/PHActsTrkFitter.h>
 #include <trackreco/PHActsVertexPropagator.h>
@@ -613,6 +614,36 @@ void Fun4All_PolySeedsAndTracks_ana585(
       gSystem->Exit(1);
     }
     se->registerSubsystem(prop);
+  }
+
+  // Vertex ids of tracks not used in a vertex fit. PHSimpleVertexFinder gives
+  // every such track in a crossing the id of a vertex of that crossing, at any
+  // distance in z and not always the nearest one (it stores the signed dz).
+  // GlobalVertexReco (Si+TPC, above) then gives tracks still without one the id
+  // of a vertex of any crossing. Collect's primary flag, vtxntr and
+  // hottest-vertex choice read these ids. TrackVertexAssocFix gives every track
+  // that no vertex lists the nearest vertex of its crossing within 1.5 cm in z,
+  // or none; tracks a vertex lists are not changed. KFP does not read the track
+  // vertex id. Workaround until the vertex finder is replaced.
+  // PropagateFixedTracks: also move the stored track states to the new vertex
+  // (they stay at the closest approach to the old one; < 1 cm in z).
+  const bool FixLeftoverVertexIds = true;
+  const bool PropagateFixedTracks = false;
+  if (FixLeftoverVertexIds)
+  {
+    auto *vtxfix = new TrackVertexAssocFix();
+    vtxfix->setTrackMapName(trackMapName);
+    vtxfix->setVertexMapName(vertexMapName);
+    vtxfix->setMaxDz(1.5);
+    se->registerSubsystem(vtxfix);
+    if (PropagateFixedTracks)
+    {
+      auto *fixprop = new PHActsVertexPropagator("PHActsVertexPropagatorVertexFix");
+      fixprop->Verbosity(0);
+      fixprop->fieldMap(G4MAGNET::magfield_tracking);
+      fixprop->setTrackMapName(trackMapName);  // vertex map: default SvtxVertexMap
+      se->registerSubsystem(fixprop);
+    }
   }
 
   //KFParticle setup - K0_S, Lambda, AntiLambda
