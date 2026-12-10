@@ -143,24 +143,17 @@ void Fun4All_SingleTrackAN(const int nevnt = -1,
   G4MAGNET::magfield_rescale = 1;
   TrackingInit();
 
-  // Populate StreamingBco and StreamingLumi nodes (replaces comment block below)
+  // Populate StreamingBco and StreamingLumi nodes
+
+  // This function is necessary to obtain:
+  // (1) the correctly truncated streaming window lengths based on the occurance of the next gl1 bco
+  // (2) a boolean that determines if the current gl1 bco is suitable for streaming analysis based on the occurance of the previous gl1 bco
   StreamingBco();
+
+  // This function is necessary to obtain:
+  // luminosity estimates for processed streaming data (total and indexed by bunch number) for "MBD N&S >=1" and "ZDC Coincidence" triggers
   StreamingLumi();
 
-  /*
-  // Determines appropriate streaming window length based on distance between triggers
-  // Determines which triggered BCOs can be used for streaming analysis
-  StreamingBcoReco *streaming_bco = new StreamingBcoReco();
-  //streaming_bco->Verbosity(10);
-  se->registerSubsystem(streaming_bco);
-
-  
-  // Requires StreamingBcoReco module output on the node tree
-  // Determines the luminosity in the streaming data (both per bunch ID and integrated)
-  StreamingLumiReco *streaming_lumi = new StreamingLumiReco();
-  streaming_lumi->Verbosity(2);
-  se->registerSubsystem(streaming_lumi);
-  */
 
   // ****************** register spin info *****************
   SpinDBNode *spin = new SpinDBNode();

@@ -91,6 +91,8 @@ int SingleTrackAN::InitRun([[maybe_unused]] PHCompositeNode *topNode)
     return Fun4AllReturnCodes::ABORTRUN;
   }
 
+  // StreamingLumiInfo node should be accessed once per run, can be done in InitRun
+  // IMPORTANT: Since the steering macro builds this node on the fly, and luminosity information is not calculated until EndRun, DO NOT try to access the output until EndRun
   streaming_lumi_info = findNode::getClass<StreamingLumiInfo>(topNode, "STREAMINGLUMIINFO");
   if (!streaming_lumi_info)
   {
@@ -169,9 +171,15 @@ int SingleTrackAN::process_event([[maybe_unused]] PHCompositeNode *topNode)
   bunchnum = gl1packet->getBunchNumber(); // this will get me triggered crossing bunch number
   sphnxbunchnum = (bunchnum + xingshift) % 120;
 
+  // StreamingBcoInfo node is added to the node tree from running the StreamingBco() function in the steering macro
+  // This is accessed on a per event basis to save / use information about the current bco and truncated streaming window
   StreamingBcoInfo* bcoinfo = findNode::getClass<StreamingBcoInfo>(topNode, "STREAMINGBCOINFO");
   bco = bcoinfo->get_bco();
+  // Boolean variable that determines if current gl1 bco is usable for unbiased streaming analysis
+  // WARNING! Do not use this boolean to skip the entire event, as this will skip the entire trigger frame (streaming window)
+  // only skip tracks coming from this exact crossing (crossing = 0 when iterating over the SvtxTrackMax)
   usable_bco_tag = bcoinfo->get_usable_bco_tag();
+  // std::pair<uint64_t, uint64_t> with bco of start and end of streaming window
   auto window = bcoinfo->get_bco_streaming_window();
   bcowindowlow = window.first;
   bcowindowhigh = window.second;
@@ -201,6 +209,7 @@ int SingleTrackAN::process_event([[maybe_unused]] PHCompositeNode *topNode)
     
     SvtxTrack* track = iter->second;
     crossing = track->get_crossing();
+    // While iterating over trackmap, the truncated bco window can be used to remove duplicates from the analysis chain (or mark them with a boolean like "doublecount" below)
     if (crossing > int(bcowindowhigh - bco))
     {
       doublecount = true;
@@ -209,6 +218,24 @@ int SingleTrackAN::process_event([[maybe_unused]] PHCompositeNode *topNode)
     {
       doublecount = false;
     }
+    // Removing duplicate tracks from overlapping streaming windows amounts to skipping the event when this condition is true
+    // NOTE: In this case, these cuts are implemented at a later stage of the analysis
+    /*
+    if (doublecount)
+    {
+        continue;
+    }
+    */
+
+    // Removing tracks from biased trigger crossings amounts to skipping events where the following condition is true
+    // NOTE: In this case, these cuts are implemented at a later stage of the analysis
+    /*
+    if (!usable_bco_tag && crossing == 0)
+    {
+        continue;
+    }
+    */
+
     charge = track->get_charge();
     quality = track->get_quality();
     p = track->get_p();
@@ -256,9 +283,18 @@ int SingleTrackAN::ResetEvent([[maybe_unused]] PHCompositeNode *topNode)
 //____________________________________________________________________________..
 int SingleTrackAN::EndRun(const int runnumber)
 {
-
+  // double that stores the luminosity in the streaming data calculated with "MBD N&S >=1" Gl1P scalers
   lumi = streaming_lumi_info->get_lumi();
+  // std::array<double,120> that stores the luminosity in the streaming data for the different bunchIDs calculated with "MBD N&S >=1" Gl1P scalers
   bunchnumber_lumi = streaming_lumi_info->get_bunchnumber_lumi();
+
+  // double that stores the luminosity in the streaming data calculated with "ZDC Coincidence" Gl1P scalers
+  // NOTE: Not currently used in this analysis
+  //lumi_ZDC = streaming_lumi_info->get_lumi_ZDC();
+
+  // std::array<double,120> that stores the luminosity in the streaming data for the different bunchIDs calculated with "ZDC Coincidence" Gl1P scalers
+  //bunchnumber_lumi_ZDC = streaming_lumi_info->get_bunchnumber_lumi_ZDC();
+
 
   runTree->Fill();
 
