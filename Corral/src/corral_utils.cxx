@@ -568,7 +568,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	}
 	cout<<"reader::reader -- crossing selection: "<<(xingSel==1?TString("Xing0 -- crossing==0 only (triggered collision)"):
 		xingSel==2?TString::Format("NearX0 -- %d<=crossing<=%d, crossing!=0 (trigger neighbours)",XNEAR_LO,XNEAR_HI):
-		xingSel==3?TString::Format("ZB -- %d<=crossing<=%d (streaming, away from the trigger and the readout edges)",ZB_LO,ZB_HI):TString("all crossings"))<<endl;
+		xingSel==3?TString::Format("ZB -- %d<=crossing<=%d pp, %d O+O (streaming, away from the trigger and the readout edges; set in Loop from the data source)",ZB_LO,ZB_HI,ZB_HI_OO):TString("all crossings"))<<endl;
 	//
 	if (RunString.Contains("548",TString::kIgnoreCase)){ FinePhiBinning = true; }
 	if (FinePhiBinning){ cout<<"reader::reader -- FinePhiBinning enabled..."<<endl; }
@@ -624,7 +624,7 @@ TString corral::SettingsText(){
 	auto on	= [](bool b){ return b ? "ON" : "OFF"; };
 	L(Form("events: |vtx x|,|vtx y| < 0.5 cm, |z_{vtx}| < %.0f cm in %d slices (the physics range is chosen in Finalize, fz)",valVzMax,valZvtxNB));
 	L(TString("crossing selection: ")+(xingSel==0 ? TString("AllX (all crossings)") : xingSel==1 ? TString("Xing0 (crossing 0, the triggered collision)") :
-		xingSel==2 ? TString::Format("NearX0 (%d..%d without 0)",XNEAR_LO,XNEAR_HI) : TString::Format("ZB (%d..%d)",ZB_LO,ZB_HI)));
+		xingSel==2 ? TString::Format("NearX0 (%d..%d without 0)",XNEAR_LO,XNEAR_HI) : TString::Format("ZB (%d..%d)",ZB_LO,zbHi)));
 	L(Form("segment veto (default; AllSeg = off) %s;  isolated vertices (isovtx) %s",on(doSegVeto),doIsoVtx ? Form("ON: +-%d crossings, |dz| < %.0f cm",valIsoNX,valIsoDZ) : "OFF"));
 	if (!hasEtot) L("calorimeter totals (etotem..etotepd): not in these trees, calorimeter QA empty");
 	L(TString("multi-vertex crossings (nvtxXing > 1): ")+(!hasNvtxXing ? "no nvtxXing branch in these trees (Collect before 2026-10-13), all kept" : doSkipMultiVtx ? "skipped (default; multivtx = keep)" : "kept (multivtx)"));
@@ -662,7 +662,7 @@ void corral::WriteInfo(TDirectory *top, const std::vector<std::pair<TString,TStr
 	for (auto &c : counts) TParameter<double>(("count_"+c.first).Data(),c.second).Write("",TObject::kOverwrite);
 	//---- cut values for Finalize's QA pages (drawn on the summed histograms); Finalize takes them from the first chunk
 	const std::vector<std::pair<const char*,double>> cuts	= {{"ptmin",PTMINCUT},{"ntpc",(double)NTPCCUT},{"dcaxy",valDcaxyCut},{"dcaz",valDcazCut},
-		{"vzmax",valVzMax},{"vxymax",0.5},{"xingsel",(double)xingSel},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
+		{"vzmax",valVzMax},{"vxymax",0.5},{"xingsel",(double)xingSel},{"zbhi",(double)zbHi},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
 	for (auto &c : cuts) TParameter<double>(Form("cut_%s",c.first),c.second).Write("",TObject::kOverwrite);
 	keep->cd();
 }

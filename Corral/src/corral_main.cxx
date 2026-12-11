@@ -156,7 +156,7 @@ void DisplayHelp(){
 	cout<<"RUNSTRING FRAGMENTS (substring match, case-insensitive unless marked [case]; NN = two digits):"<<endl;
 	cout<<"  MAIN TOKENS (most runs need only these)"<<endl;
 	cout<<"    (none)        the defaults above, with the zero-bias crossing selection ZB:"<<endl;
-	cout<<"                  14<=crossing<=390 (no trigger crossing, no trigger neighbours, no negative crossings, no readout edges)"<<endl;
+	cout<<"                  14<=crossing<=390, O+O 375 (no trigger crossing, no trigger neighbours, no negative crossings, no readout edges)"<<endl;
 	cout<<"    Raw           every cleaner OFF = noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_AllSeg_multivtx,"<<endl;
 	cout<<"                  plus AllX unless Xing0 / NearX0 / ZB is given too (e.g. Raw_Xing0)"<<endl;
 	cout<<"    nocross       turn OFF the crossing correction (pt-ordering at fill + (dy,dphi) bin correction)"<<endl;

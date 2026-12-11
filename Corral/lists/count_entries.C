@@ -19,7 +19,12 @@ void count_entries(const char* dir, const char* out, const char* runs=""){
 			TString n=f->GetName();
 			if (!n.BeginsWith("outputCollect_") || !n.EndsWith(".root")) continue;
 			int run=0, seg=0;
-			if (sscanf(n.Data(),"outputCollect_%d_%d.root",&run,&seg)!=2) continue;
+			//---- run and first segment = the last two numbers: outputCollect_<run>_<seg>[-<last>].root, also with a tag
+			//---- between (outputCollect_tpconly_79510_0-9.root, ana585pp_tpconly 2026-12-10)
+			TObjArray* m = TPRegexp("_([0-9]+)_([0-9]+)(-[0-9]+)?\\.root$").MatchS(n);
+			bool ok = m->GetEntriesFast()>=3;
+			if (ok){ run = ((TObjString*)m->At(1))->GetString().Atoi(); seg = ((TObjString*)m->At(2))->GetString().Atoi(); }
+			delete m; if (!ok) continue;
 			if (strlen(runs) && !rsel.Contains(Form(",%d,",run))) continue;
 			v.push_back(std::make_tuple(run,seg,dd+"/"+n));
 		}

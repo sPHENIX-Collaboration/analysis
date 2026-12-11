@@ -15,6 +15,7 @@
 #include "../src/SegLive.h"	// the live-fraction rule (shared with Finalize's vs-segment page)
 #include <TH1D.h>
 #include <TObjString.h>
+#include <TPRegexp.h>
 #include <TObjArray.h>
 #include <TSystem.h>
 #include <cmath>
@@ -59,7 +60,7 @@ void make_bad_segments(const char* setlist = "ana573_795xx,ana573_8156x,ana573_8
 	//---- write
 	printf("%zu of %zu segments low\n",low.size(),live.size());
 	if (!write){ printf("write = false: no bad_segments.txt written\n"); return; }
-	TString prod = setName[0]; { int n = 3; while (n<prod.Length() && isdigit(prod[n])) n++; prod.Remove(n); }
+	TString prod = setName[0]; { TObjArray* ms = TPRegexp("^(ana[0-9]+(pp|oo|auau)?(_tpconly)?)").MatchS(prod); if (ms->GetEntriesFast()>1) prod = ((TObjString*)ms->At(1))->GetString(); delete ms; }	// data source: ana585, ana585oo, ana585pp_tpconly ... (2026-12-10)
 	for (auto &d : std::vector<TString>{prod}){
 		gSystem->mkdir(ldir+"/"+d,true);
 		TString fn = ldir+"/"+d+"/bad_segments.txt";

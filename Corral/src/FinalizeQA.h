@@ -181,7 +181,7 @@ inline void TitlePage(TCanvas *c, const TString &set, const Info &I, const TStri
 inline void QAPages(TCanvas *c, const char* pdf, const std::vector<TFile*> &fch, const Info &I, double fz, std::vector<TH1*> &out){
 	const double ptmin = I.cut("ptmin",0.1), ntpcc = I.cut("ntpc",18), dxy = I.cut("dcaxy",1.5), dz = I.cut("dcaz",1.5);
 	const double vz = I.cut("vzmax",16), vxy = I.cut("vxymax",0.5);
-	const int xsel = (int)I.cut("xingsel",3), nmask = (int)I.cut("siphimask",NSIPHIMASK_MAIN);
+	const int xsel = (int)I.cut("xingsel",3), zbhi = (int)I.cut("zbhi",corral::ZB_HI), nmask = (int)I.cut("siphimask",NSIPHIMASK_MAIN);
 	std::map<TString,TH1*> got;		// each histogram summed once (some are drawn on two pads)
 	auto S	= [&](const char* n){ if (got.count(n)) return got[n]; TH1 *h = Sum(fch,n); if (h){ out.push_back(h); if (h->GetDimension()==1) h->SetFillStyle(0); } got[n] = h; return h; };
 	const TString cutsrc	= I.have() ? "" : " (default cuts: the chunks record none)";
@@ -203,8 +203,8 @@ inline void QAPages(TCanvas *c, const char* pdf, const std::vector<TFile*> &fch,
 		Pair(S("hntrk0"),S("hntrk"),"tracks per event;n tracks;events","all tracks (rows)","accepted tracks",true,lg); lg->Draw();
 		c->cd(5); lg = Leg(0.40,0.72,0.89,0.89);
 		{ TH1 *h = S("hxing"); if (h){ gPad->SetLogy(1); h->SetTitle("crossing of the vertex, all rows;crossing;rows"); h->SetStats(0); h->SetLineColor(kBlack); h->Draw("hist");
-			if (xsel==3){ TBox *b = XBand(corral::ZB_LO-0.5,corral::ZB_HI+0.5,kGreen+1); TBox *n = XBand(corral::XNEAR_LO-0.5,corral::XNEAR_HI+0.5,kWhite,1.);
-				h->Draw("hist same"); lg->AddEntry(b,Form("ZB %d..%d (kept)",corral::ZB_LO,corral::ZB_HI),"f"); lg->AddEntry(n,Form("NearX0 %d..%d (out)",corral::XNEAR_LO,corral::XNEAR_HI),"f"); (void)n; }
+			if (xsel==3){ TBox *b = XBand(corral::ZB_LO-0.5,zbhi+0.5,kGreen+1); TBox *n = XBand(corral::XNEAR_LO-0.5,corral::XNEAR_HI+0.5,kWhite,1.);
+				h->Draw("hist same"); lg->AddEntry(b,Form("ZB %d..%d (kept)",corral::ZB_LO,zbhi),"f"); lg->AddEntry(n,Form("NearX0 %d..%d (out)",corral::XNEAR_LO,corral::XNEAR_HI),"f"); (void)n; }
 			else lg->AddEntry((TObject*)0,xsel==0?"all crossings kept":xsel==1?"crossing 0 only":"NearX0 only","");
 			lg->Draw(); } }
 		c->cd(6); lg = Leg();

@@ -32,6 +32,8 @@
 #include "PairTypes.h"
 #include "EtaLabels.h"		// h+, h- pages and maps in eta
 #include "finalize_hists.h"	// CorralDir(): where dedxGates_KFP.root lives
+#include "TPRegexp.h"
+#include "TObjString.h"
 
 double fDEDXexpected(double *x, double *par) {	// bichsel function...
 	double amass	= par[1];
@@ -1223,12 +1225,18 @@ void corral::Loop(){
 	long nSkippedMultiVtx	= 0;	// nvtxXing > 1
 	long nRowsRead			= 0, nEvtTracks = 0;	// info/count_*: rows read, events reaching the track loop
 	TString segVetoFile		= "";
+	//---- ZB upper limit per data source (pp 390, O+O 375): CORRAL_SOURCE (run_m_array.slurm: the list is a node-local copy then),
+	//---- else the list's folder (lists/<set>/...), else the dataset name
+	zbHi	= ZBHiFor(getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset));
+	if (xingSel==3) cout<<"corral::Loop -- ZB crossings "<<ZB_LO<<".."<<zbHi<<(zbHi==ZB_HI_OO ? " (O+O)" : "")<<endl;
 	if (doSegVeto){
 		if (getenv("CORRAL_SEGVETO")) segVetoFile = getenv("CORRAL_SEGVETO");
 		else if (ListName!=""){
 			TString ldir = gSystem->DirName(ListName.Data()), prod = gSystem->BaseName(ldir.Data());
-			int n = prod.BeginsWith("ana") ? 3 : 0; while (n>0 && n<prod.Length() && isdigit(prod[n])) n++;
-			if (n>3) prod.Remove(n);
+			//---- data source = anaNNN + collision system + tracking (2026-12-10): ana585 (pp Si+TPC), ana585oo,
+			//---- ana585pp_tpconly, ana585oo_tpconly, ana585auau ...; a run or group after it is not part of it
+			TObjArray* ms = TPRegexp("^(ana[0-9]+(pp|oo|auau)?(_tpconly)?)").MatchS(prod);
+			if (ms->GetEntriesFast()>1) prod = ((TObjString*)ms->At(1))->GetString(); delete ms;
 			segVetoFile = TString(gSystem->DirName(ldir.Data()))+"/"+prod+"/bad_segments.txt";
 		}
 		std::ifstream fv(segVetoFile.Data());
@@ -1302,7 +1310,7 @@ void corral::Loop(){
 		}
 		if (xingSel>0){
 			int xs	= (*crossing)==0 ? 1 : (((*crossing)>=XNEAR_LO && (*crossing)<=XNEAR_HI) ? 2 :
-					  (((*crossing)>=ZB_LO && (*crossing)<=ZB_HI) ? 3 : 4));		// 4 = readout edges, in no sample
+					  (((*crossing)>=ZB_LO && (*crossing)<=zbHi) ? 3 : 4));		// 4 = readout edges, in no sample
 			if (xs!=xingSel){
 				++nSkippedXing;
 				continue;
@@ -3866,7 +3874,7 @@ void corral::Loop(){
 			TLine *lx = 0;
 			for (double xn : {XNEAR_LO-0.5,XNEAR_HI+0.5}){ if (xn<xlo || xn>xhi) continue; lx = new TLine(xn,ylo,xn,yhi); lx->SetLineColor(kGray+1); lx->SetLineWidth(1); lx->Draw(); }
 			TLine *lz = 0;
-			for (double xz : {ZB_LO-0.5,ZB_HI+0.5}){ if (xz<xlo || xz>xhi) continue; lz = new TLine(xz,ylo,xz,yhi); lz->SetLineColor(kMagenta+2); lz->SetLineStyle(2); lz->SetLineWidth(2); lz->Draw(); }
+			for (double xz : {ZB_LO-0.5,zbHi+0.5}){ if (xz<xlo || xz>xhi) continue; lz = new TLine(xz,ylo,xz,yhi); lz->SetLineColor(kMagenta+2); lz->SetLineStyle(2); lz->SetLineWidth(2); lz->Draw(); }
 			for (int c=0;c<NXTRIGCL;c++) if (dh[c]->GetEntries()>0) dh[c]->Draw(Form("%s same",dopt));
 			if (row==0 && k==1){
 				TLegend *lg = new TLegend(0.15,0.80,0.96,0.90); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.032); lg->SetNColumns(4);	// 2 rows x 4 columns across the frame
@@ -3874,7 +3882,7 @@ void corral::Loop(){
 				TLine *lnx = new TLine(); lnx->SetLineColor(kGray+1); lnx->SetLineWidth(1);
 				lg->AddEntry(lnx,Form("NearX0 [%d,%d]",XNEAR_LO,XNEAR_HI),"l");
 				TLine *ll = new TLine(); ll->SetLineColor(kMagenta+2); ll->SetLineStyle(2); ll->SetLineWidth(2);
-				lg->AddEntry(ll,Form("ZB [%d,%d]",ZB_LO,ZB_HI),"l");
+				lg->AddEntry(ll,Form("ZB [%d,%d]",ZB_LO,zbHi),"l");
 				lg->Draw();
 			}
 		}

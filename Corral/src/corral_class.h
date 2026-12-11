@@ -1,6 +1,8 @@
 #ifndef corral_h
 #define corral_h
 
+#include <TPRegexp.h>
+#include <TObjString.h>
 #include <iostream>
 #include <vector>
 #include <TROOT.h>
@@ -250,7 +252,13 @@ public :
 	static constexpr int XNEAR_LO = -4;
 	static constexpr int XNEAR_HI =  2;
 	static constexpr int ZB_LO    =  14;
-	static constexpr int ZB_HI    = 390;
+	static constexpr int ZB_HI    = 390;	// pp
+	static constexpr int ZB_HI_OO = 375;	// 2026-12-11 (user, XingView_ana585oo_ZB: <N_trk> falls before 390 in O+O)
+	int		zbHi = ZB_HI;	// the ZB upper limit used: ZBHiFor(data source), set at the start of Loop() (ListName comes after the constructor)
+	static int ZBHiFor(const TString &src){	// data source = anaNNN + system + tracking (ana585, ana585oo, ana585oo_tpconly, ...)
+		TObjArray *m = TPRegexp("^ana[0-9]+(pp|oo|auau)?").MatchS(src);
+		bool oo = m->GetEntriesFast()>1 && ((TObjString*)m->At(1))->GetString()=="oo"; delete m;
+		return oo ? ZB_HI_OO : ZB_HI; }
 	bool	ONLY_FIRST_TF;	// sec 18.21: opt-in diagnostic, OFF by default ("onlyfirsttf" turns it on).
 							// Keeps only the FIRST row seen for each (run,evt) -- evt IS the trigger
 							// frame's own EvtSequence (SDCC-claude, sec 18.20), constant across every row

@@ -59,9 +59,10 @@ if [ "${CORRAL_LOCAL:-1}" != "0" ]; then
 	echo "localcopy = done in $(( $(date +%s)-T0 )) s"
 	RUNLIST=$WORK/list_$NN.txt
 	awk -v d=$WORK/in '{n=split($1,a,"/"); $1=d"/"a[n]; print}' $LIST > $RUNLIST
-	#---- corral finds bad_segments.txt next to the -l list: point it at the production's real one
+	#---- corral finds bad_segments.txt (and the data source, for the ZB limit) from the -l list's folder: give the real ones
+	export CORRAL_SOURCE=$(basename $(dirname $LIST) | sed -E 's/^(ana[0-9]+(pp|oo|auau)?(_tpconly)?).*/\1/')
 	if [ -z "$CORRAL_SEGVETO" ]; then
-		PROD=$(basename $(dirname $LIST) | sed -E 's/^(ana[0-9]+).*/\1/')
+		PROD=$(basename $(dirname $LIST) | sed -E 's/^(ana[0-9]+(pp|oo|auau)?(_tpconly)?).*/\1/')	# data source (2026-12-11; was anaNNN only: tpconly/oo got the pp file)
 		export CORRAL_SEGVETO=$PROJDIR/lists/$PROD/bad_segments.txt
 	fi
 	echo "runlist   = $RUNLIST   segveto = $CORRAL_SEGVETO"

@@ -395,6 +395,16 @@ Everything belonging to one dataset (for example `ana532`) uses the dataset name
    ```
    If `lists/<dataset>/segment_entries.txt` already exists, it is used and nothing is recounted. For
    all-runs `ana573`, join the run groups' `segment_entries.txt` into it first.
+
+   **Good-file lists.** These lists hold every file, which is what the first (`Raw`) pass needs to make
+   `bad_segments.txt`. Once that file exists, and before any vetoed pass (default, `TightDCA`, `ZB`, ...), run
+   ```sh
+   Corral/lists/make_good_lists.bash <dataset> [<dataset> ...]
+   ```
+   It keeps the full lists in `lists/<dataset>_Raw/` (a real folder, not a link) and remakes `lists/<dataset>/`
+   without the files whose segments are all bad. Partly bad files stay in; corral skips their bad segments. The
+   chunks are balanced on good events. `run_m_array.bash` then uses the full lists for `Raw`/`AllSeg` and the
+   good-file lists for everything else.
 2. **Run one job per list** as a SLURM array (the partition and time limit in the scripts are set for the
    WSU grid; adjust them for your site):
    ```sh
@@ -418,11 +428,11 @@ Everything belonging to one dataset (for example `ana532`) uses the dataset name
      (~12 GB per 10M events) plus 5 GB free; if that is not there it fails with `LOCALCOPY FAIL`: resubmit
      that array range. `CORRAL_LOCAL=0` reads the files in place, as before.
    - `run_throttle.bash <maxrun> <array jobid> ...` limits how many chunks copy from /rs at once. Submit
-     the arrays with a small limit each (e.g. `0-27%2`), then start it (e.g. `28`). It submits itself as a
+     the arrays with limit 1 each (e.g. `0-27%1`), then start it (e.g. `100`). It submits itself as a
      small SLURM job. Every 10 min it shares `<maxrun>` running tasks among the arrays that still have pending
      ones (`scontrol ... ArrayTaskThrottle`), so about `<maxrun>` chunks run until the work runs out. A slow
      chunk holds only its own slot. It ends by itself when all the arrays are done (log:
-     `log/throttle/throttle_<first jobid>.log`). 28 at once copied in ~4-5 min each; more is probably fine.
+     `log/throttle/throttle_<first jobid>.log`). Use 100: a copy takes ~20 s unless many chunks start at the same moment, so the cap ramps up by `RAMP` (30) every 10 min. Each array gets at least 2 slots, or at least 1 when there are too many arrays for 2 each under the current cap.
 
    There is no single whole-dataset job: a dataset is always run as chunks.
 3. **Finalize**, as a SLURM job (about 5 min, under 1 GB):
