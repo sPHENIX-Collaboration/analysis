@@ -1,0 +1,13 @@
+# embedding into run 79516: one chunk = 200 data events (lists/all_79516.txt: run seg chunk); species and kinematics from emb/emb.cfg
+Universe           = vanilla
+Executable         = /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/emb/emb3/job_emb.sh
+Arguments          = $(run) $(seg) $(ch) 200 /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/emb/emb.cfg
+Initialdir         = /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/emb/emb3
+Output             = /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/emb/emb3/logs/$(run)_$(seg)_$(ch).out
+Error              = /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/emb/emb3/logs/$(run)_$(seg)_$(ch).err
+Log                = /tmp/log_$ENV(USER)/emb.log
+request_memory     = 4GB
+request_cpus       = 1
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+Queue run, seg, ch from $(LST)

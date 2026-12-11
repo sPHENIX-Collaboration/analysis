@@ -1,0 +1,68 @@
+// Single-track efficiency of embedded charged particles (pi+-, K+-, p, pbar), one crossing mode per call.
+// Truth: the generator side file (one line per particle: iev pid ok x0 y0 z0 px py pz ...; one or several per sim event), paired to data events by the pairs file
+// (seq -> sim event); data-vertex flag from the vertex file of the same crossing mode (column 7 = 1: the particle sits at a found data vertex).
+// Reco: fitted tracks of the embedded DST (SvtxTrackMap). A generated particle is matched to the closest track (in eta-phi) with the same
+// charge, |dphi| < 0.03, |deta| < 0.03, |pT/pT_true - 1| < 0.15. Track quality (data selection of V0 daughters): MVTX >= 1, INTT >= 1,
+// TPC >= 20 clusters, counted on the track's combined seed (silicon + TPC seed of SvtxTrackSeedContainer matched to the track in eta-phi).
+// Denominator: pi+-, K+-, p, pbar with |z_vtx| < 10 cm inside the given pT and y range (for single-particle embedding = the generated range).
+// Output: histograms den_/num_/numq_ vs pT, eta, y, phi (true variables), with suffix _vtx for particles at a found data vertex
+// (num = matched track, numq = matched track passing the quality cuts), and the tree "gen" (one entry per generated particle).
+// args: embedded DST, side file, pairs file, vertex file, output, generated pT range, generated y range
+R__LOAD_LIBRARY(libg4dst.so)
+#include <trackbase/TrkrDefs.h>
+#include <trackbase_historic/SvtxTrack.h>
+#include <trackbase_historic/SvtxTrackMap.h>
+#include <trackbase_historic/TrackSeedContainer.h>
+#include <trackbase_historic/TrackSeed.h>
+#include <ffaobjects/EventHeader.h>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+void trkeff(const char* embf, const char* sidef, const char* pairf, const char* vtxf, const char* outf, double ptmin, double ptmax, double ymin, double ymax) {
+  std::map<int, int> pm; { TFile* pf = TFile::Open(pairf); TTree* P = (TTree*) pf->Get("pairs"); int sq, is; P->SetBranchAddress("seq", &sq); P->SetBranchAddress("isim", &is);
+    for (Long64_t i = 0; i < P->GetEntries(); i++) { P->GetEntry(i); pm[sq] = is; } pf->Close(); }
+  std::set<int> vok; { std::ifstream in(vtxf); int i, s, c6, ok; double x, y, z; while (in >> i >> s >> x >> y >> z >> c6 >> ok) if (ok == 1) vok.insert(s); }
+  std::map<int, std::vector<std::vector<double>>> side; { std::ifstream in(sidef); std::string l; while (std::getline(in, l)) { std::istringstream ss(l); std::vector<double> v; double x; while (ss >> x) v.push_back(x); if (v.size() >= 9) side[(int) v[0]].push_back(v); } }
+  auto mass = [](int pid) { int a = abs(pid); return a == 211 ? 0.13957039 : a == 321 ? 0.493677 : 0.93827209; };
+  TFile* fo = new TFile(outf, "RECREATE");
+  struct Ax { const char* n; int nb; double lo, hi; };
+  const Ax ax[4] = {{"pT", std::max(1, (int) lround((ptmax - ptmin) / 0.1)), ptmin, ptmax}, {"eta", 48, -2.4, 2.4}, {"y", std::max(1, (int) lround((ymax - ymin) / 0.1)), ymin, ymax}, {"phi", 36, -M_PI, M_PI}};
+  std::map<std::string, TH1D*> H;
+  for (auto& a : ax) for (std::string w : {"den", "num", "numq"}) for (std::string s : {"", "_vtx"}) { std::string n = w + "_vs" + a.n + s; H[n] = new TH1D(n.c_str(), (n + ";" + a.n).c_str(), a.nb, a.lo, a.hi); H[n]->Sumw2(); }
+  int seq, pid, vk, matched, q, nmvtx, nintt, ntpc, xing; float pt, eta, y, phi, z, rpt, reta, rphi;
+  TTree* G = new TTree("gen", "generated particles"); G->Branch("seq", &seq); G->Branch("pid", &pid); G->Branch("vok", &vk); G->Branch("pt", &pt); G->Branch("eta", &eta); G->Branch("y", &y);
+  G->Branch("phi", &phi); G->Branch("z", &z); G->Branch("matched", &matched); G->Branch("quality", &q); G->Branch("rpt", &rpt); G->Branch("reta", &reta); G->Branch("rphi", &rphi);
+  G->Branch("nmvtx", &nmvtx); G->Branch("nintt", &nintt); G->Branch("ntpc", &ntpc); G->Branch("crossing", &xing);
+  TFile* f = TFile::Open(embf); TTree* T = f ? (TTree*) f->Get("T") : nullptr; if (!T) { printf("TRKEFF cannot read %s\n", embf); fo->Write(); fo->Close(); return; }
+  TObject *ot = nullptr, *oh = nullptr, *os = nullptr, *otp = nullptr, *osi = nullptr; T->SetBranchAddress("DST#SVTX#SvtxTrackMap", &ot); T->SetBranchAddress("DST#EventHeader", &oh);
+  T->SetBranchAddress("DST#SVTX#SvtxTrackSeedContainer", &os); T->SetBranchAddress("DST#SVTX#TpcTrackSeedContainer", &otp); T->SetBranchAddress("DST#SVTX#SiliconTrackSeedContainer", &osi);
+  long nden = 0, nnum = 0, nq = 0, nev = 0;
+  for (Long64_t ie = 0; ie < T->GetEntries(); ie++) { T->GetEntry(ie); if (!oh || !ot) continue; seq = ((EventHeader*) oh)->get_EvtSequence(); nev++;
+    auto pit = pm.find(seq); if (pit == pm.end()) continue; auto sit = side.find(pit->second); if (sit == side.end()) continue;
+    std::set<SvtxTrack*> usedt;
+    for (const auto& v : sit->second) {
+    pid = (int) v[1]; const int ap = abs(pid); if (ap != 211 && ap != 321 && ap != 2212) continue; z = v[5]; if (fabs(z) > 10) continue; vk = vok.count(seq) ? 1 : 0;
+    TLorentzVector P; P.SetXYZM(v[6], v[7], v[8], mass(pid)); pt = P.Pt(); eta = P.Eta(); y = P.Rapidity(); phi = P.Phi(); const int qt = pid > 0 ? 1 : -1;
+    if (pt < ptmin || pt > ptmax || y < ymin || y > ymax) continue;
+    // fitted track
+    SvtxTrack* best = nullptr; double bd = 1e9;
+    for (auto& [k, t] : *(SvtxTrackMap*) ot) { if (!t || usedt.count(t) || t->get_charge() != qt) continue; double dphi = TVector2::Phi_mpi_pi(t->get_phi() - phi), deta = t->get_eta() - eta;
+      if (fabs(dphi) < 0.03 && fabs(deta) < 0.03 && fabs(t->get_pt() / pt - 1) < 0.15) { double d = std::hypot(dphi, deta); if (d < bd) { bd = d; best = t; } } }
+    if (best) usedt.insert(best);
+    matched = best ? 1 : 0; q = 0; nmvtx = nintt = ntpc = -1; xing = -9999; rpt = reta = rphi = -99;
+    if (best) { rpt = best->get_pt(); reta = best->get_eta(); rphi = best->get_phi(); xing = best->get_crossing();
+      // cluster counts from the combined seed closest to the fitted track (one per TPC seed)
+      auto* SS = (TrackSeedContainer*) os; auto* TP = (TrackSeedContainer*) otp; auto* SI = (TrackSeedContainer*) osi; double sd = 1e9; std::set<unsigned> used;
+      if (SS && TP) for (unsigned key = 0; key < SS->size(); key++) { auto* sv = SS->get(key); if (!sv) continue; unsigned itp = sv->get_tpc_seed_index(); if (used.count(itp)) continue; auto* ts = TP->get(itp); if (!ts) continue; used.insert(itp);
+        double d = std::hypot(TVector2::Phi_mpi_pi(ts->get_phi() - rphi), ts->get_eta() - reta); if (d > 0.05 || d >= sd || ts->get_charge() != qt) continue; sd = d;
+        int m = 0, i = 0; if (auto* ss = SI ? SI->get(sv->get_silicon_seed_index()) : nullptr) for (auto c = ss->begin_cluster_keys(); c != ss->end_cluster_keys(); ++c) { int id = TrkrDefs::getTrkrId(*c); if (id == TrkrDefs::mvtxId) m++; else if (id == TrkrDefs::inttId) i++; }
+        int t = 0; for (auto c = ts->begin_cluster_keys(); c != ts->end_cluster_keys(); ++c) if (TrkrDefs::getTrkrId(*c) == TrkrDefs::tpcId) t++;
+        nmvtx = m; nintt = i; ntpc = t; }
+      q = (nmvtx >= 1 && nintt >= 1 && ntpc >= 20) ? 1 : 0; }
+    G->Fill(); nden++; nnum += matched; nq += q;
+    const double xv[4] = {pt, eta, y, phi};
+    for (int a = 0; a < 4; a++) for (int s = 0; s < 1 + vk; s++) { std::string sf = s ? "_vtx" : "";
+      H["den_vs" + std::string(ax[a].n) + sf]->Fill(xv[a]); if (matched) H["num_vs" + std::string(ax[a].n) + sf]->Fill(xv[a]); if (q) H["numq_vs" + std::string(ax[a].n) + sf]->Fill(xv[a]); } } }
+  printf("TRKEFF %s: DST events %ld | generated (|z|<10) %ld | matched track %ld (%.4f) | + quality MVTX>=1 INTT>=1 TPC>=20 %ld (%.4f)\n", sidef, nev, nden, nnum, nden ? double(nnum) / nden : 0., nq, nden ? double(nq) / nden : 0.);
+  f->Close(); fo->cd(); fo->Write(); fo->Close(); }

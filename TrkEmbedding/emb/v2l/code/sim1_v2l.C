@@ -1,0 +1,80 @@
+#include <sstream>
+// [emb-v2l] sim1_2v.C + SIMRUN (run number for CDB/readout, default 79516) + SIMV0LXY: hand-decayed V0 with L_xy <= SIMV0LXY cm (V0DecayGen.h, truth side file SIMV0SIDE)
+// [emb-2v] copy of sim1_shift.C with SIMONLY=<pid> (one V0 per event)
+// [emb2] pass 1: Geant4 single V0s (one K0S + one Lambda per event) -> digitised tracker hits; no reconstruction
+#include <GlobalVariables.C>
+#include <G4_Input.C>
+#include <G4Setup_sPHENIX.C>
+#include <Trkr_TpcReadoutInit.C>
+#include <fun4all/Fun4AllServer.h>
+#include <fun4all/Fun4AllDummyInputManager.h>
+#include <fun4all/Fun4AllDstOutputManager.h>
+#include <phool/recoConsts.h>
+#include <ffamodules/CDBInterface.h>
+#include "VtxSetter.h"
+#include "V0DecayGen.h"  // [emb-v2l]
+#include "SiG4Shift.h"  // [emb-shift] hit shift
+#include <phpythia8/PHPy8ParticleTrigger.h>
+R__LOAD_LIBRARY(libPHPythia8.so)
+R__LOAD_LIBRARY(libfun4all.so)
+R__LOAD_LIBRARY(libffamodules.so)
+void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
+{
+  auto* se = Fun4AllServer::instance(); se->Verbosity(0);
+  auto* rc = recoConsts::instance(); const int RUN = getenv("SIMRUN") ? atoi(getenv("SIMRUN")) : 79516; std::cout << "SIM1 run " << RUN << std::endl; rc->set_IntFlag("RUNNUMBER", RUN); rc->set_IntFlag("RANDOMSEED", seed);
+  Enable::CDB = true; rc->set_StringFlag("CDB_GLOBALTAG", "newcdbtag"); rc->set_uint64Flag("TIMESTAMP", RUN);
+  TpcReadoutInit(RUN);
+  TRACKING::streaming_mode = true;
+  const std::string py = getenv("SIMPYTHIA") ? getenv("SIMPYTHIA") : "";  // [emb-py] "MB": PYTHIA8 inelastic (sample (d) card); "V0": same with the sample (d) V0/cascade trigger
+  if (!py.empty()) {
+    Input::SIMPLE = false; Input::PYTHIA8 = true; Input::VERBOSITY = 0;
+    PYTHIA8::config_file[0] = getenv("SIMPYCARD") ? getenv("SIMPYCARD") : "/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/config/pythia8_MB_Detroit_Tony_K0decay.cfg";
+    InputInit();
+    if (py == "V0") {  // [pkg 20261209] trigger from env: SIMPYTRIG_PIDS (default "310 3122 -3122"), SIMPYTRIG_PTMIN (0.5), SIMPYTRIG_YMAX (1.1), SIMPYTRIG_ETAMAX (no cut)
+      const double tpt = getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5, ty = getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1;
+      std::vector<int> pids = {310, 3122, -3122};
+      if (getenv("SIMPYTRIG_PIDS")) { pids.clear(); std::istringstream ss(getenv("SIMPYTRIG_PIDS")); int p; while (ss >> p) pids.push_back(p); }
+      auto* t = new PHPy8ParticleTrigger("V0trigger"); t->SetPtLow(tpt); t->SetYHighLow(ty, -ty); t->SetStableParticleOnly(false);
+      if (getenv("SIMPYTRIG_ETAMAX")) { const double te = atof(getenv("SIMPYTRIG_ETAMAX")); t->SetEtaHighLow(te, -te); }
+      std::cout << "SIM1 PYTHIA8 V0 trigger pT>" << tpt << " |y|<" << ty << (getenv("SIMPYTRIG_ETAMAX") ? std::string(" |eta|<") + getenv("SIMPYTRIG_ETAMAX") : std::string("")) << " pids"; for (int pid : pids) { t->AddParticles(pid); std::cout << " " << pid; } std::cout << std::endl;
+      INPUTGENERATOR::Pythia8[0]->register_trigger(t); INPUTGENERATOR::Pythia8[0]->set_trigger_OR(); }
+    if (getenv("SIMVTXFILE")) se->registerSubsystem(new VtxSetterPy(INPUTGENERATOR::Pythia8[0], getenv("SIMVTXFILE")));
+    else Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
+    std::cout << "SIM1 PYTHIA8 " << py << " card " << PYTHIA8::config_file[0] << std::endl;
+  } else if (getenv("SIMV0LXY") && getenv("SIMONLY")) {  // [emb-v2l]
+    Input::SIMPLE = false; Input::VERBOSITY = 0; InputInit();
+    se->registerSubsystem(new V0DecayGen(atoi(getenv("SIMONLY")), getenv("SIMVTXFILE") ? getenv("SIMVTXFILE") : "", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "v0side.txt",
+                                         getenv("SIMPTMIN") ? atof(getenv("SIMPTMIN")) : 0.5, getenv("SIMPTMAX") ? atof(getenv("SIMPTMAX")) : 3.0, atof(getenv("SIMV0LXY")), seed));
+  } else {
+  Input::SIMPLE = true; Input::VERBOSITY = 0;
+  InputInit();
+  auto* gen = INPUTGENERATOR::SimpleEventGenerator[0];
+  if (getenv("SIMPIONS")) { gen->add_particles(211, atoi(getenv("SIMPIONS"))); gen->add_particles(-211, atoi(getenv("SIMPIONS"))); }  // [emb-shift] calibration
+  if (getenv("SIMONLY")) { gen->add_particles(atoi(getenv("SIMONLY")), 1); std::cout << "SIM1 one V0 per event: pid " << getenv("SIMONLY") << std::endl; }  // [emb-2v]
+  else { gen->add_particles(310, 1); if (!getenv("SIMNOLAM")) gen->add_particles(3122, 1); if (getenv("SIMLBAR")) gen->add_particles(-3122, 1); }  // [emb-scale2] anti-Lambda; [emb-big] SIMNOLAM drops the Lambda
+  gen->set_vertex_distribution_function(PHG4SimpleEventGenerator::Gaus, PHG4SimpleEventGenerator::Gaus, PHG4SimpleEventGenerator::Gaus);
+  gen->set_vertex_distribution_mean(-0.068, 0.134, -0.7); gen->set_vertex_distribution_width(0.002, 0.002, 7.0);
+  gen->set_eta_range(-1.0, 1.0); gen->set_phi_range(-M_PI, M_PI); gen->set_pt_range(getenv("SIMPTMIN") ? atof(getenv("SIMPTMIN")) : 0.5, getenv("SIMPTMAX") ? atof(getenv("SIMPTMAX")) : 3.0);  // [emb-2v] SIMPTMIN  // [emb-big] SIMPTMAX (default 3.0)
+  if (getenv("SIMVTXFILE")) se->registerSubsystem(new VtxSetter(gen, getenv("SIMVTXFILE")));  // [emb-prod] data-event vertices; must run before the generator
+  }
+  InputRegister();
+  Enable::PIPE = true; Enable::MVTX = true; Enable::INTT = true; Enable::TPC = true; Enable::MICROMEGAS = true; Enable::MAGNET = true;
+  Enable::MVTX_CELL = true; Enable::INTT_CELL = true; Enable::TPC_CELL = true; Enable::MICROMEGAS_CELL = true;
+  G4TPC::tpc_drift_velocity_sim = G4TPC::tpc_drift_velocity_reco;
+  G4TPC::ArCF4Isobutane_drift_velocity = G4TPC::tpc_drift_velocity_reco;  // [emb2 fix] G4_TrkrSimulation.C::TPC() takes the gas-mixture value, not tpc_drift_velocity_sim
+  if (getenv("SIMDIST")) {  // [emb2] apply the data's static TPC distortion to the simulated hits, so that the data static correction cancels it
+    G4TPC::ENABLE_STATIC_DISTORTIONS = true; G4TPC::static_distortion_filename = getenv("SIMDISTFILE") ? std::string(getenv("SIMDISTFILE")) : CDBInterface::instance()->getUrl("TPC_STATIC_DISTORTION");  // [emb-prod] optional PHGarfield forward-transport map G4TPC::DISTORTIONS_USE_PHI_AS_RADIANS = true;  // the CDB distortion map stores phi in radians
+    std::cout << "SIM1 static distortion ON: " << G4TPC::static_distortion_filename << std::endl; }
+  std::cout << "SIM1 drift velocity " << G4TPC::tpc_drift_velocity_sim << std::endl;
+  if (getenv("SIMALIGN")) {  // [emb2] simulate in the same silicon geometry as the data reconstruction
+    Enable::MVTX_APPLYMISALIGNMENT = true; Enable::INTT_USEG4SURVEYGEOM = true;
+    std::cout << "SIM1 MVTX misalignment + INTT survey geometry ON" << std::endl; }
+  G4Init(); G4Setup();
+  if (getenv("SIMSHIFT")) se->registerSubsystem(new SiG4Shift(getenv("SIMSHIFT")));  // [emb-shift] move MVTX/INTT G4 hits to the aligned sensors
+  Mvtx_Cells(); Intt_Cells(); TPC_Cells(); Micromegas_Cells();
+  se->registerInputManager(new Fun4AllDummyInputManager("JADE"));
+  auto* o = new Fun4AllDstOutputManager("SIMOUT", out);
+  for (const char* n : {"Sync", "EventHeader", "G4TruthInfo", "TRKR_HITSET"}) o->AddNode(n);
+  se->registerOutputManager(o);
+  se->run(nEvents); se->End(); std::cout << "SIM1 done" << std::endl; delete se; gSystem->Exit(0);
+}
