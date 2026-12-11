@@ -24,7 +24,7 @@ fi
 
 
 file=/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana573_2026p003_v001/DST_TRKR_TRACKS/run_00079500_00079600/DST_TRKR_TRACKS_run3pp_ana573_2026p003_v001-000${runnumber}-${segment}.root
-lumifile=/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/lumi/Oct13/DST_STREAMING_LUMIINFO-000${runnumber}-${segment}.root
+bcofile=/gpfs/mnt/gpfs02/phenix/spin/spin1/phnxsp01/dillfitz/sphenix_software/analysis/coldQCDTracking/SingleTrackAN/streamingbcodsts/DST_BCOINFO-00079516.root
 
-root -b -q "Fun4All_SingleTrackAN.C(-1,\"${file}\", \"${lumifile}\", \"/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/${dir}/\")"
+root -b -q "Fun4All_SingleTrackAN.C(-1,\"${file}\",\"${bcofile}\", \"/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/${dir}/\")"
 
