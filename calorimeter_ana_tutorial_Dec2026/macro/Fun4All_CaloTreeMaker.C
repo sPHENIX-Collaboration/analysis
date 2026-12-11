@@ -67,8 +67,7 @@ void Fun4All_CaloTreeMaker(const std::string &list_calo,        // data: DST_CAL
                            const std::string &list_g4hits = "", // sim only: G4Hits (MBD and sEPD hits)
                            const std::string &outfile = "calotree.root",
                            const int nevents = 100,
-                           std::string trigger = "",  // empty: "Jet 10 GeV" (sim emulator) / "Jet 10 GeV + MBD NS >= 1" (data)
-                           std::string cdbtag = "")   // empty: "MDC2" (sim) / "calo004" (data)
+                           std::string cdbtag = "")  // empty: "MDC2" (sim) / "calo004" (data)
 {
   // ---- run number from the first file decides data vs sim ----
   std::ifstream lf(list_calo);
@@ -81,9 +80,7 @@ void Fun4All_CaloTreeMaker(const std::string &list_calo,        // data: DST_CAL
   const int runnumber = Fun4AllUtils::GetRunSegment(first).first;
   const bool isSim = runnumber < 1000;
   if (cdbtag.empty()) cdbtag = isSim ? "MDC2" : "calo004";
-  if (trigger.empty()) trigger = isSim ? "Jet 10 GeV" : "Jet 10 GeV + MBD NS >= 1";
-  std::cout << "Run " << runnumber << (isSim ? " (simulation)" : " (data)") << ", CDB tag " << cdbtag
-            << ", trigger \"" << trigger << "\"" << std::endl;
+  std::cout << "Run " << runnumber << (isSim ? " (simulation)" : " (data)") << ", CDB tag " << cdbtag << std::endl;
 
   Fun4AllServer *se = Fun4AllServer::instance();
   se->Verbosity(0);
@@ -210,8 +207,9 @@ void Fun4All_CaloTreeMaker(const std::string &list_calo,        // data: DST_CAL
   tree->saveSEPD(true);
   tree->saveZDC(!isSim);
   tree->saveTrigger(true);
-  tree->setTrigger(trigger);
-  // tree->requireTrigger(true);  // keep only events where the trigger fired
+  // triggers recorded in trig_fired[i] (names as in TriggerRunInfo; names missing in a run are listed in the log)
+  tree->setTriggers({"Jet 10 GeV", "Jet 10 GeV + MBD NS >= 1", "Photon 4 GeV", "Photon 4 GeV + MBD NS >= 1"});
+  // tree->requireTrigger(true);  // keep only events where at least one of them fired
   if (isSim) tree->setSEPDNode("TOWERINFO_CALIB_EPD");  // the sim tile builder names its node after "EPD"
   tree->setTowerMinE(0.05);                            // towers above 50 MeV only, keeps the file small
   tree->setJetMinPt(1.0);                              // jets above 1 GeV (raw pT)

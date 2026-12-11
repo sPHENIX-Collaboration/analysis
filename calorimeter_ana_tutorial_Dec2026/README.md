@@ -5,7 +5,7 @@ A Fun4All module (`CaloTreeMaker`) and a macro that turn sPHENIX DSTs, data or s
 | group | save function | branches | input node |
 |---|---|---|---|
 | event (always) | | `run event vtx_z has_vtx` | `EventHeader`, `GlobalVertexMap` |
-| trigger | `saveTrigger(true)` | `gl1_scaled gl1_live gl1_bco trig_fired trig_live trig_prescale` | `TriggerRunInfo`, GL1 packet 14001 (data) / LL1 emulator (sim) |
+| trigger | `saveTrigger(true)` | `gl1_scaled gl1_live gl1_bco trig_fired[i] trig_live[i] trig_prescale[i]` | `TriggerRunInfo`, GL1 packet 14001 (data) / LL1 emulator (sim) |
 | towers | `saveTowers(true)` | `{emcal,ihcal,ohcal}_{e,t,eta,phi,ieta,iphi,good}` | `TOWERINFO_CALIB_{CEMC,HCALIN,HCALOUT}` |
 | jets, R = 0.4 | `saveJets(true)` | `jet_{pt,pt_calib,e,eta,phi,e_emcal,e_ihcal,e_ohcal,ncomp}` | `AntiKt_TowerInfo_r04` |
 | EMCal clusters | `saveClusters(true)` | `clus_{e,ecore,pt,eta,phi,chi2,prob,ntower}` | `CLUSTERINFO_CEMC` |
@@ -15,8 +15,8 @@ A Fun4All module (`CaloTreeMaker`) and a macro that turn sPHENIX DSTs, data or s
 | ZDC (data only) | `saveZDC(true)` | `zdc_{e,r}[2] zdc_zvtx zdc_ch_{e,t}[16] smd_ch_{e,t}[32]` | `Zdcinfo`, `TOWERS_ZDC` |
 
 Arrays `[2]` are (south, north). Groups are only booked when their save function is called. The file also holds
-the `provenance` tree (`MetaDataTreeWriter`: input files, CDB payloads, software) and `trigger_name`, the trigger
-that `trig_fired` refers to.
+the `provenance` tree (`MetaDataTreeWriter`: input files, CDB payloads, software) and `trigger_names`, the
+`std::vector<std::string>` that index `i` of the `trig_*` vectors refers to.
 
 ## Layout
 
@@ -52,14 +52,15 @@ Data or simulation is picked from the run number of the first input file (simula
 - **Simulation**: `DST_CALO_CLUSTER`, `DST_TRUTH_JET` and `G4Hits` lists of the same segments, in the same order,
   CDB tag `MDC2`. There is no ZDC in these simulations; the triggers come from the trigger emulator.
 
-The trigger is set with the 6th macro argument. Its name must match one in `TriggerRunInfo`; if it does not, the
-module prints the names of the run. Defaults: `"Jet 10 GeV + MBD NS >= 1"` (data), `"Jet 10 GeV"` (sim emulator).
+Triggers are set in the macro with `setTriggers({...})`, by their name in `TriggerRunInfo`. A name that a run does
+not have stays false, and the module prints the names that run has (the emulator in sim only has the plain
+`"Jet N GeV"` / `"Photon N GeV"` triggers).
 
 ## Reading the tree
 
 ```
 TFile f("calotree_data.root");
-T->Draw("jet_pt_calib", "trig_fired && abs(vtx_z) < 60 && abs(jet_eta) < 0.7");
+T->Draw("jet_pt_calib", "trig_fired[0] && abs(vtx_z) < 60 && abs(jet_eta) < 0.7");
 T->Draw("topo_e_emcal / topo_e", "topo_e > 1");
 provenance->Show(0);
 ```

@@ -28,7 +28,7 @@ class TTree;
 //   saveMBD(true)           MBD summary (MbdOut) and per-PMT charge/time (MbdPmtContainer)
 //   saveSEPD(true)          sEPD tiles (TOWERINFO_CALIB_SEPD, in MIPs)
 //   saveZDC(true)           ZDC summary (Zdcinfo) and raw ZDC/SMD channels (TOWERS_ZDC)
-//   saveTrigger(true)       GL1 trigger vectors, and whether the trigger named in setTrigger() fired
+//   saveTrigger(true)       GL1 trigger vectors, and whether each trigger in setTriggers() fired
 // The event header (run, event, vertex) is always saved.
 //
 // The output file is opened through PHTFileServer, so MetaDataTreeWriter (or any other module) can add
@@ -56,9 +56,11 @@ class CaloTreeMaker : public SubsysReco
 
   // --- options ---
   void setIsSim(bool b) { m_isSim = b; }  // sim: triggers come from the trigger emulator, no GL1 packet
-  // Trigger name as in the TriggerRunInfo node, e.g. "Jet 10 GeV" (data) or "Jet 10 GeV" (emulator in sim).
-  void setTrigger(const std::string &name) { m_triggerName = name; }
-  void requireTrigger(bool b) { m_requireTrigger = b; }  // skip events where setTrigger() did not fire
+  // Triggers to record, by their name in the TriggerRunInfo node. trig_fired[i] etc. follow this order, which is
+  // also saved in the file as "trigger_names". Replaces the default list.
+  void setTriggers(const std::vector<std::string> &names) { m_triggerNames = names; }
+  void addTrigger(const std::string &name) { m_triggerNames.push_back(name); }
+  void requireTrigger(bool b) { m_requireTrigger = b; }  // skip events where none of the triggers fired
 
   void setTowerPrefix(const std::string &s) { m_towerPrefix = s; }    // default TOWERINFO_CALIB
   void setJetNode(const std::string &s) { m_jetNode = s; }            // default AntiKt_TowerInfo_r04
@@ -101,7 +103,8 @@ class CaloTreeMaker : public SubsysReco
   bool m_saveMBD{false}, m_saveSEPD{false}, m_saveZDC{false}, m_saveTrigger{false};
   bool m_isSim{false};
   bool m_requireTrigger{false};
-  std::string m_triggerName;
+  std::vector<std::string> m_triggerNames{"Jet 10 GeV", "Jet 10 GeV + MBD NS >= 1",
+                                          "Photon 4 GeV", "Photon 4 GeV + MBD NS >= 1"};
   std::string m_towerPrefix{"TOWERINFO_CALIB"};
   std::string m_jetNode{"AntiKt_TowerInfo_r04"};
   std::string m_clusterNode{"CLUSTERINFO_CEMC"};
@@ -113,7 +116,8 @@ class CaloTreeMaker : public SubsysReco
 
   TTree *m_tree{nullptr};
   TriggerAnalyzer *m_trigAna{nullptr};
-  int m_trigBit{-2};  // GL1 bit of m_triggerName: -2 = not looked up yet (per run), -1 = name not in this run
+  bool m_trigChecked{false};       // names looked up in TriggerRunInfo for this run
+  std::vector<bool> m_trigInRun;   // per name: exists in this run (unknown names are skipped, not bit 0)
   std::array<RawTowerGeomContainer *, 3> m_geom{};  // EMCal, IHCal, OHCal
   std::vector<std::string> m_warned;
   long m_nevents{0};
@@ -125,9 +129,9 @@ class CaloTreeMaker : public SubsysReco
 
   // ---- trigger ----
   ULong64_t b_gl1_scaled{0}, b_gl1_live{0}, b_gl1_bco{0};
-  bool b_trig_fired{false};  // scaled bit of setTrigger()
-  bool b_trig_live{false};   // live (before prescale) bit of setTrigger()
-  int b_trig_prescale{0};
+  std::vector<bool> b_trig_fired;   // per trigger name: fired and kept after prescale (scaled)
+  std::vector<bool> b_trig_live;    // per trigger name: fired before prescale (live)
+  std::vector<int> b_trig_prescale; // per trigger name: prescale from TriggerRunInfo
 
   // ---- towers ----
   TowerBranches b_emcal, b_ihcal, b_ohcal;

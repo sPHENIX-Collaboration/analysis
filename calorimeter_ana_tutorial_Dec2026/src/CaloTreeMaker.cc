@@ -35,7 +35,6 @@
 #include <CLHEP/Vector/ThreeVector.h>
 
 #include <TDirectory.h>
-#include <TNamed.h>
 #include <TTree.h>
 
 #include <algorithm>
@@ -80,7 +79,8 @@ int CaloTreeMaker::Init(PHCompositeNode * /*topNode*/)
   {
     m_trigAna = new TriggerAnalyzer();
     m_trigAna->UseEmulator(m_isSim);  // sim: LL1 emulator decisions instead of the GL1 packet
-    TNamed("trigger_name", m_triggerName.c_str()).Write();  // which trigger trig_fired refers to
+    // the names that trig_fired[i], trig_live[i], trig_prescale[i] refer to
+    gDirectory->WriteObject(&m_triggerNames, "trigger_names");
   }
   return Fun4AllReturnCodes::EVENT_OK;
 }
@@ -96,7 +96,7 @@ int CaloTreeMaker::InitRun(PHCompositeNode *topNode)
   {
     std::cout << Name() << ": tower geometry missing, tower eta/phi will be NaN" << std::endl;
   }
-  m_trigBit = -2;  // trigger names can change from run to run: look the bit up again
+  m_trigChecked = false;  // trigger names can change from run to run: look them up again
   return Fun4AllReturnCodes::EVENT_OK;
 }
 
@@ -114,7 +114,7 @@ void CaloTreeMaker::bookBranches()
     t->Branch("gl1_scaled", &b_gl1_scaled);  // bit i = trigger i fired after prescale
     t->Branch("gl1_live", &b_gl1_live);      // bit i = trigger i fired before prescale (data only)
     t->Branch("gl1_bco", &b_gl1_bco);        // data only
-    t->Branch("trig_fired", &b_trig_fired);
+    t->Branch("trig_fired", &b_trig_fired);  // [i] = trigger_names[i]
     t->Branch("trig_live", &b_trig_live);
     t->Branch("trig_prescale", &b_trig_prescale);
   }
@@ -214,8 +214,9 @@ void CaloTreeMaker::resetBranches()
   b_vtx_z = nan;
   b_has_vtx = false;
   b_gl1_scaled = b_gl1_live = b_gl1_bco = 0;
-  b_trig_fired = b_trig_live = false;
-  b_trig_prescale = 0;
+  b_trig_fired.assign(m_triggerNames.size(), false);
+  b_trig_live.assign(m_triggerNames.size(), false);
+  b_trig_prescale.assign(m_triggerNames.size(), 0);
 
   b_emcal.clear();
   b_ihcal.clear();
@@ -260,7 +261,7 @@ int CaloTreeMaker::process_event(PHCompositeNode *topNode)
   if (m_saveTrigger || m_requireTrigger)
   {
     fillTrigger(topNode);
-    if (m_requireTrigger && !b_trig_fired)
+    if (m_requireTrigger && std::find(b_trig_fired.begin(), b_trig_fired.end(), true) == b_trig_fired.end())
     {
       return Fun4AllReturnCodes::EVENT_OK;  // not saved, but later modules still run
     }
@@ -313,33 +314,43 @@ void CaloTreeMaker::fillTrigger(PHCompositeNode *topNode)
     missingNode("TriggerRunInfo / GL1 packet / LL1 emulator");
     return;
   }
-  // name -> GL1 bit, once per run (an unknown name would otherwise silently mean bit 0)
-  if (m_trigBit == -2 && !m_triggerName.empty())
+  // Once per run: which names exist in TriggerRunInfo. TriggerAnalyzer maps an unknown name to bit 0
+  // (and complains every event), so unknown names are skipped and the run's names are printed instead.
+  if (!m_trigChecked)
   {
-    m_trigBit = -1;
-    for (int bit = 0; bit < 64; bit++)
+    m_trigChecked = true;
+    m_trigInRun.assign(m_triggerNames.size(), false);
+    bool anyMissing = false;
+    for (size_t i = 0; i < m_triggerNames.size(); i++)
     {
-      if (m_trigAna->getTriggerName(bit) == m_triggerName) m_trigBit = bit;
+      for (int bit = 0; bit < 64; bit++)
+      {
+        if (m_trigAna->getTriggerName(bit) == m_triggerNames[i]) m_trigInRun[i] = true;
+      }
+      if (!m_trigInRun[i])
+      {
+        std::cout << Name() << ": trigger \"" << m_triggerNames[i] << "\" not in this run, its trig_fired stays false" << std::endl;
+        anyMissing = true;
+      }
     }
-    if (m_trigBit < 0)
+    if (anyMissing)
     {
-      std::cout << Name() << ": trigger \"" << m_triggerName << "\" not in this run, trig_fired stays false. Names:" << std::endl;
+      std::cout << Name() << ": trigger names in this run:" << std::endl;
       for (int bit = 0; bit < 64; bit++)
       {
         const std::string n = m_trigAna->getTriggerName(bit);
-        if (n != "unknown" && n.rfind("unknown", 0) != 0) std::cout << "  bit " << bit << ": \"" << n << "\"" << std::endl;
+        if (n.rfind("unknown", 0) != 0) std::cout << "  bit " << bit << ": \"" << n << "\"" << std::endl;
       }
     }
-    else if (Verbosity() > 0)
-    {
-      std::cout << Name() << ": trigger \"" << m_triggerName << "\" is GL1 bit " << m_trigBit << std::endl;
-    }
   }
-  if (m_trigBit >= 0)
+  // the decision for each trigger, by name
+  for (size_t i = 0; i < m_triggerNames.size(); i++)
   {
-    b_trig_fired = m_trigAna->didTriggerFire(m_trigBit);     // scaled: fired and kept after prescale
-    b_trig_live = m_trigAna->checkRawTrigger(m_trigBit);     // live: fired before prescale (data)
-    b_trig_prescale = m_trigAna->getTriggerPrescale(m_trigBit);  // as stored in TriggerRunInfo
+    const std::string &name = m_triggerNames[i];
+    const bool known = m_trigInRun[i];
+    b_trig_fired[i] = known && m_trigAna->didTriggerFire(name);              // scaled: fired and kept after prescale
+    b_trig_live[i] = known && m_trigAna->checkRawTrigger(name);              // live: fired before prescale (data)
+    b_trig_prescale[i] = known ? m_trigAna->getTriggerPrescale(name) : 0;    // as stored in TriggerRunInfo
   }
   // full GL1 words (data); in sim only the emulated scaled bits exist
   if (auto *gl1 = findNode::getClass<Gl1Packet>(topNode, 14001))
