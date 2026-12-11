@@ -75,7 +75,7 @@ void plot_lambda(TFile* f_inc, TFile* f_pos, TFile* f_neg, std::string hname, st
   TCanvas* c = new TCanvas("c","c",800,800);
   //c->SetLogy();
 
-  c->SetTitle(title.c_str());
+  h_inc->SetTitle(title.c_str());
 
   float plot_min = std::min(h_pos->GetMinimum(),h_neg->GetMinimum());
   if(plot_min<0.) plot_min = 1.;
@@ -127,7 +127,7 @@ void plot_lambda_reco(TH1F* yield_inc, TH1F* yield_pos, TH1F* yield_neg, std::ve
   TCanvas* c = new TCanvas("c","c",800,800);
   //c->SetLogy();
 
-  c->SetTitle(title.c_str());
+  mg->SetTitle(title.c_str());
 
   float plot_min = std::min(yield_pos->GetMinimum(),yield_neg->GetMinimum());
   if(plot_min<0.) plot_min = 1.;
@@ -143,9 +143,9 @@ void plot_lambda_reco(TH1F* yield_inc, TH1F* yield_pos, TH1F* yield_neg, std::ve
   float y_legend_high = std::min(y_legend+0.13,0.9);
 
   TLegend* llyt = new TLegend(x_legend,y_legend,x_legend_high,y_legend_high);
-  llyt->AddEntry(yield_inc,"(#Lambda^{0}+#bar{#Lambda}^{0})");
-  llyt->AddEntry(yield_pos,"#Lambda^{0}");
-  llyt->AddEntry(yield_neg,"#bar{#Lambda}^{0}");
+  llyt->AddEntry(g_inc,"(#Lambda^{0}+#bar{#Lambda}^{0})");
+  llyt->AddEntry(g_pos,"#Lambda^{0}");
+  llyt->AddEntry(g_neg,"#bar{#Lambda}^{0}");
   llyt->Draw();
 
   c->SaveAs(filename.c_str());
@@ -242,6 +242,8 @@ void plot_ratio_reco(TH1F* ratio_inc, TH1F* ratio_pos, TH1F* ratio_neg, std::vec
   mg->Add(g_pos,"APS; Z ; 5 s=0.5");
   mg->Add(g_neg,"APS; Z ; 5 s=0.5");
 
+  mg->SetTitle(title.c_str());
+
   mg->GetYaxis()->SetRangeUser(0.,1.3*std::max(ratio_pos->GetMaximum(),ratio_neg->GetMaximum()));
 
   mg->Draw("APS; Z ; 5 s=0.5");
@@ -250,9 +252,9 @@ void plot_ratio_reco(TH1F* ratio_inc, TH1F* ratio_pos, TH1F* ratio_neg, std::vec
   float y_legend_high = std::min(y_legend+0.13,0.9);
 
   TLegend* lrt = new TLegend(x_legend,y_legend,x_legend_high,y_legend_high);
-  lrt->AddEntry(ratio_inc,"(#Lambda^{0}+#bar{#Lambda}^{0})/2K_{S}^{0}");
-  lrt->AddEntry(ratio_pos,"#Lambda^{0}/K_{S}^{0}");
-  lrt->AddEntry(ratio_neg,"#bar{#Lambda}^{0}/K_{S}^{0}");
+  lrt->AddEntry(g_inc,"(#Lambda^{0}+#bar{#Lambda}^{0})/2K_{S}^{0}");
+  lrt->AddEntry(g_pos,"#Lambda^{0}/K_{S}^{0}");
+  lrt->AddEntry(g_neg,"#bar{#Lambda}^{0}/K_{S}^{0}");
   lrt->Draw();
 
   c->SaveAs(filename.c_str());
@@ -268,6 +270,8 @@ void plot_truth_vsreco(TH1F* truth, TH1F* reco, std::vector<TH1F*> reco_syserr, 
   formatDefault(truth,kBlack);
   formatDefault_graph(g,kRed);
 
+  g->SetTitle(title.c_str());
+
   g->GetYaxis()->SetRangeUser(0.,1.1*std::max(truth->GetMaximum(),reco->GetMaximum()));
 
   g->Draw("APS ; Z ; 5 s=0.5");
@@ -278,7 +282,7 @@ void plot_truth_vsreco(TH1F* truth, TH1F* reco, std::vector<TH1F*> reco_syserr, 
 
   TLegend* ltr = new TLegend(x_legend,y_legend,x_legend_high,y_legend_high);
   ltr->AddEntry(truth,"truth");
-  ltr->AddEntry(reco,"reco");
+  ltr->AddEntry(g,"reco");
 
   c->SaveAs(filename.c_str());
   c->Close(); 
@@ -328,6 +332,8 @@ void plot_correction_sequence(TH1F* truth, TH1F* reco, TH1F* geo_acc, TH1F* cut_
       << "reco/geoacc: " << reco_geo->GetBinContent(i) << " +- " << reco_geo->GetBinError(i) << std::endl
       << "reco/(geoacc*cuteff): " << reco_geo_cut->GetBinContent(i) << " +- " << reco_geo_cut->GetBinError(i) << std::endl;
   }
+
+  mg->SetTitle(title.c_str());
 
   mg->GetYaxis()->SetRangeUser(0.,1.1*std::max(truth->GetMaximum(),reco_geo_cut->GetMaximum()));
 
@@ -516,6 +522,7 @@ void plot_truth_comparison()
   {
     std::string vname = variables[i].name;
     std::string vtitle = variables[i].title;
+    std::string vlabel = variables[i].axis_label;
 
     // lambda yields
 
@@ -535,13 +542,13 @@ void plot_truth_comparison()
                 "plots/yields/lambda_yields_wd_truth_vs"+vname+".png",0.65,0.77,false);
     plot_lambda(ftruth,ftruth_pos,ftruth_neg,"hn_wd_vs"+vname,"#Lambda yield vs. "+vtitle+" from truth, with all reco daughters reconstructed (scaled by bin width)","plots/yields/lambda_yields_wd_truth_scaled_vs"+vname+".png",0.65,0.77,true);
 
-    plot_lambda_reco(lambda_reco_inc,lambda_reco_pos,lambda_reco_neg,{lambda_reco_inc_err},{lambda_reco_pos_err},{lambda_reco_neg_err},"#Lambda yield (uncorrected) vs. "+vtitle+" from reco","plots/yields/lambda_yields_reco_vs"+vname+".png",0.65,0.77);
+    plot_lambda_reco(lambda_reco_inc,lambda_reco_pos,lambda_reco_neg,{lambda_reco_inc_err},{lambda_reco_pos_err},{lambda_reco_neg_err},"#Lambda yield (uncorrected) vs. "+vtitle+" from reco;"+vlabel,"plots/yields/lambda_yields_reco_vs"+vname+".png",0.65,0.77);
 
     lambda_reco_inc->Scale(1.,"width");
     lambda_reco_pos->Scale(1.,"width");
     lambda_reco_neg->Scale(1.,"width");
 
-    plot_lambda_reco(lambda_reco_inc,lambda_reco_pos,lambda_reco_neg,{lambda_reco_inc_err},{lambda_reco_pos_err},{lambda_reco_neg_err},"#Lambda yield (uncorrected) vs. "+vtitle+" from reco (scaled by bin width)","plots/yields/lambda_yields_reco_scaled_vs"+vname+".png",0.65,0.77);
+    plot_lambda_reco(lambda_reco_inc,lambda_reco_pos,lambda_reco_neg,{lambda_reco_inc_err},{lambda_reco_pos_err},{lambda_reco_neg_err},"#Lambda yield (uncorrected) vs. "+vtitle+" from reco (scaled by bin width);"+vlabel,"plots/yields/lambda_yields_reco_scaled_vs"+vname+".png",0.65,0.77);
 
 //    plot_lambda(fdata,fdata_pos,fdata_neg,"Lambda0_yield_vs"+vname,"#Lambda yield (uncorrected) vs. "+vtitle+" from data",
 //                "plots/yields/lambda_yields_data_vs"+vname+".png",0.65,0.77,false);
@@ -558,17 +565,17 @@ void plot_truth_comparison()
     plot_ks(ftruth,"hd_wd_vs"+vname,"K_{S} yield vs. "+vtitle+" from truth, with all reco daughters reconstructed","plots/yields/ks_yield_wd_truth_vs"+vname+".png",false);
     plot_ks(ftruth,"hd_wd_vs"+vname,"K_{S} yield vs. "+vtitle+" from truth, with all reco daughters reconstructed (scaled by bin width)","plots/yields/ks_yield_wd_truth_scaled_vs"+vname+".png",true);
 
-    plot_ks_reco(Kshort_reco_inc,{Kshort_reco_inc_err},"K_{S} yield vs. "+vtitle+" from reco","plots/yields/ks_yield_reco_vs"+vname+".png");
+    plot_ks_reco(Kshort_reco_inc,{Kshort_reco_inc_err},"K_{S} yield vs. "+vtitle+" from reco;"+vlabel,"plots/yields/ks_yield_reco_vs"+vname+".png");
 
     Kshort_reco_inc->Scale(1.,"width");
 
-    plot_ks_reco(Kshort_reco_inc,{Kshort_reco_inc_err},"K_{S} yield vs. "+vtitle+" from reco (scaled by bin width)","plots/yields/ks_yield_reco_scaled_vs"+vname+".png");
+    plot_ks_reco(Kshort_reco_inc,{Kshort_reco_inc_err},"K_{S} yield vs. "+vtitle+" from reco (scaled by bin width);"+vlabel,"plots/yields/ks_yield_reco_scaled_vs"+vname+".png");
 //    plot_ks(fdata,"K_S0_yield_vs"+vname,"K_{S} yield vs. "+vtitle+" from data","plots/yields/ks_yield_data_vs"+vname+".png",false);
 //    plot_ks(fdata,"K_S0_yield_vs"+vname,"K_{S} yield vs. "+vtitle+" from data (scaled by bin width)","plots/yields/ks_yield_data_scaled_vs"+vname+".png",true);
 
     // Ratios
 
-    TH1F* ratio_truth = makeHistogram("ratio_truth","(#Lambda^{0}+#bar{#Lambda^{0}})/2K^{0}_{S} ratio from truth",variables[i]);
+    TH1F* ratio_truth = makeHistogram("ratio_truth","(#Lambda^{0}+#bar{#Lambda^{0}})/2K^{0}_{S} ratio from truth"+vlabel,variables[i]);
     TH1F* ratio_truth_pos = makeHistogram("ratio_truth_pos","#Lambda^{0}/K^{0}_{S} ratio from truth",variables[i]);
     TH1F* ratio_truth_neg = makeHistogram("ratio_truth_neg","#bar{#Lambda^{0}}/K^{0}_{S} ratio from truth",variables[i]);
 
@@ -635,15 +642,15 @@ void plot_truth_comparison()
     }
 
     plot_ratio(ratio_truth,ratio_truth_pos,ratio_truth_neg,"Ratio comparison vs. "+vtitle+" from truth","plots/ratios/ratio_truth_vs"+vname+".png",0.55,0.15);
-    plot_ratio_reco(ratio_reco_inc,ratio_reco_pos,ratio_reco_neg,ratio_reco_inc_err,ratio_reco_pos_err,ratio_reco_neg_err,"Ratio comparison vs. "+vtitle+" (uncorrected) from reco","plots/ratios/ratio_reco_vs"+vname+".png",0.15,0.75);
-    plot_ratio_reco(ratio_reco_corr_inc,ratio_reco_corr_pos,ratio_reco_corr_neg,ratio_reco_inc_err,ratio_reco_pos_err,ratio_reco_neg_err,"Ratio comparison vs. "+vtitle+" (fully corrected) from reco","plots/ratios/ratio_reco_corr_vs"+vname+".png",0.65,0.77);
+    plot_ratio_reco(ratio_reco_inc,ratio_reco_pos,ratio_reco_neg,ratio_reco_inc_err,ratio_reco_pos_err,ratio_reco_neg_err,"Ratio comparison vs. "+vtitle+" (uncorrected) from reco;"+vlabel,"plots/ratios/ratio_reco_vs"+vname+".png",0.15,0.75);
+    plot_ratio_reco(ratio_reco_corr_inc,ratio_reco_corr_pos,ratio_reco_corr_neg,ratio_reco_inc_err,ratio_reco_pos_err,ratio_reco_neg_err,"Ratio comparison vs. "+vtitle+" (fully corrected) from reco;"+vlabel,"plots/ratios/ratio_reco_corr_vs"+vname+".png",0.65,0.77);
 //    plot_ratio(ratio_data_inc,ratio_data_pos,ratio_data_neg,"Ratio comparison vs. "+vtitle+" (uncorrected) from data","plots/ratios/ratio_data_vs"+vname+".png",0.65,0.77);
 //    plot_ratio(ratio_data_corr_inc,ratio_data_corr_pos,ratio_data_corr_neg,"Ratio comparison vs. "+vtitle+" (fully corrected) from data","plots/ratios/ratio_data_corr_vs"+vname+".png",0.65,0.77);
 
     // Truth-reco closure comparisons
-    plot_truth_vsreco(ratio_truth,ratio_reco_corr_inc,ratio_reco_inc_err,"(#Lambda+#bar{#Lambda})/2K_{S}^{0} ratio","plots/closure/closure_ratio_vs"+vname+".png",0.55,0.15);
-    plot_truth_vsreco(ratio_truth_pos,ratio_reco_corr_pos,ratio_reco_pos_err,"#Lambda/K_{S}^{0} ratio","plots/closure/closure_ratio_pos_vs"+vname+".png",0.55,0.15);
-    plot_truth_vsreco(ratio_truth_neg,ratio_reco_corr_neg,ratio_reco_neg_err,"#bar{#Lambda}/K_{S}^{0} ratio","plots/closure/closure_ratio_neg_vs"+vname+".png",0.55,0.15);
+    plot_truth_vsreco(ratio_truth,ratio_reco_corr_inc,ratio_reco_inc_err,"(#Lambda+#bar{#Lambda})/2K_{S}^{0} ratio;"+vlabel,"plots/closure/closure_ratio_vs"+vname+".png",0.55,0.15);
+    plot_truth_vsreco(ratio_truth_pos,ratio_reco_corr_pos,ratio_reco_pos_err,"#Lambda/K_{S}^{0} ratio;"+vlabel,"plots/closure/closure_ratio_pos_vs"+vname+".png",0.55,0.15);
+    plot_truth_vsreco(ratio_truth_neg,ratio_reco_corr_neg,ratio_reco_neg_err,"#bar{#Lambda}/K_{S}^{0} ratio;"+vlabel,"plots/closure/closure_ratio_neg_vs"+vname+".png",0.55,0.15);
 
     TH1F* lambda_passing_geoacc = (TH1F*)fgeo_corr->Get(("Lambda0_passing_candidates_vs"+vname).c_str());
     TH1F* lambda_passing_geoacc_pos = (TH1F*)fgeo_corr_pos->Get(("Lambda0_passing_candidates_vs"+vname).c_str());
@@ -679,9 +686,9 @@ void plot_truth_comparison()
     TH1F* lambda_geo_acceptance_pos_syserr = (TH1F*)fgeo_err_pos->Get(("Lambda0_acceptance_syserr_vs"+vname).c_str());
     TH1F* lambda_geo_acceptance_neg_syserr = (TH1F*)fgeo_err_neg->Get(("Lambda0_acceptance_syserr_vs"+vname).c_str());
 
-    plot_correction(lambda_geo_acceptance,lambda_geo_acceptance_syserr,"(#Lambda+#bar{#Lambda}) geometric acceptance","plots/corrections/lambda_geo_acceptance_vs"+vname+".png");
-    plot_correction(lambda_geo_acceptance_pos,lambda_geo_acceptance_pos_syserr,"#Lambda geometric acceptance","plots/corrections/lambda_pos_geo_acceptance_vs"+vname+".png");
-    plot_correction(lambda_geo_acceptance_neg,lambda_geo_acceptance_neg_syserr,"#bar{#Lambda} geometric acceptance","plots/corrections/lambda_neg_geo_acceptance_vs"+vname+".png");
+    plot_correction(lambda_geo_acceptance,lambda_geo_acceptance_syserr,"(#Lambda+#bar{#Lambda}) geometric acceptance;"+vlabel,"plots/corrections/lambda_geo_acceptance_vs"+vname+".png");
+    plot_correction(lambda_geo_acceptance_pos,lambda_geo_acceptance_pos_syserr,"#Lambda geometric acceptance;"+vlabel,"plots/corrections/lambda_pos_geo_acceptance_vs"+vname+".png");
+    plot_correction(lambda_geo_acceptance_neg,lambda_geo_acceptance_neg_syserr,"#bar{#Lambda} geometric acceptance;"+vlabel,"plots/corrections/lambda_neg_geo_acceptance_vs"+vname+".png");
 
     TH1F* lambda_cut_efficiency = (TH1F*)fcut_corr->Get(("Lambda0_cuteff_vs"+vname).c_str());
     TH1F* lambda_cut_efficiency_pos = (TH1F*)fcut_corr_pos->Get(("Lambda0_cuteff_vs"+vname).c_str());
@@ -691,9 +698,9 @@ void plot_truth_comparison()
     TH1F* lambda_cut_efficiency_pos_syserr = (TH1F*)fcut_err_pos->Get(("Lambda0_cuteff_syserr_vs"+vname).c_str());
     TH1F* lambda_cut_efficiency_neg_syserr = (TH1F*)fcut_err_neg->Get(("Lambda0_cuteff_syserr_vs"+vname).c_str());
 
-    plot_correction(lambda_cut_efficiency,lambda_cut_efficiency_syserr,"(#Lambda+#bar{#Lambda}) cut efficiency","plots/corrections/lambda_cut_efficiency_vs"+vname+".png");
-    plot_correction(lambda_cut_efficiency_pos,lambda_cut_efficiency_pos_syserr,"#Lambda cut efficiency","plots/corrections/lambda_pos_cut_efficiency_vs"+vname+".png");
-    plot_correction(lambda_cut_efficiency_neg,lambda_cut_efficiency_neg_syserr,"#bar{#Lambda} cut efficiency","plots/corrections/lambda_neg_cut_efficiency_vs"+vname+".png");
+    plot_correction(lambda_cut_efficiency,lambda_cut_efficiency_syserr,"(#Lambda+#bar{#Lambda}) cut efficiency;"+vlabel,"plots/corrections/lambda_cut_efficiency_vs"+vname+".png");
+    plot_correction(lambda_cut_efficiency_pos,lambda_cut_efficiency_pos_syserr,"#Lambda cut efficiency;"+vlabel,"plots/corrections/lambda_pos_cut_efficiency_vs"+vname+".png");
+    plot_correction(lambda_cut_efficiency_neg,lambda_cut_efficiency_neg_syserr,"#bar{#Lambda} cut efficiency;"+vlabel,"plots/corrections/lambda_neg_cut_efficiency_vs"+vname+".png");
 
     lambda_truth->Scale(1.,"width");
     lambda_truth_pos->Scale(1.,"width");
@@ -704,8 +711,8 @@ void plot_truth_comparison()
     TH1F* Kshort_cut_efficiency = (TH1F*)fcut_corr->Get(("K_S0_cuteff_vs"+vname).c_str());
     TH1F* Kshort_cut_efficiency_syserr = (TH1F*)fcut_err->Get(("K_S0_cuteff_syserr_vs"+vname).c_str());
 
-    plot_correction(Kshort_geo_acceptance,Kshort_geo_acceptance_syserr,"K_{S}^{0} geometric acceptance","plots/corrections/ks_geo_acceptance_vs"+vname+".png");
-    plot_correction(Kshort_cut_efficiency,Kshort_cut_efficiency_syserr,"K_{S}^{0} cut efficiency","plots/corrections/ks_cut_efficiency_vs"+vname+".png");
+    plot_correction(Kshort_geo_acceptance,Kshort_geo_acceptance_syserr,"K_{S}^{0} geometric acceptance;"+vlabel,"plots/corrections/ks_geo_acceptance_vs"+vname+".png");
+    plot_correction(Kshort_cut_efficiency,Kshort_cut_efficiency_syserr,"K_{S}^{0} cut efficiency;"+vlabel,"plots/corrections/ks_cut_efficiency_vs"+vname+".png");
 
     TH1F* geoacc_corr = (TH1F*)fgeo_corr->Get(("Lambda0_over_K_S0_geo_acceptance_correction_vs"+vname).c_str());
     TH1F* geoacc_corr_pos = (TH1F*)fgeo_corr_pos->Get(("Lambda0_over_K_S0_geo_acceptance_correction_vs"+vname).c_str());
@@ -714,12 +721,12 @@ void plot_truth_comparison()
     TH1F* cuteff_corr_pos = (TH1F*)fcut_corr->Get(("Lambda0_over_K_S0_cuteff_correction_vs"+vname).c_str());
     TH1F* cuteff_corr_neg = (TH1F*)fcut_corr->Get(("Lambda0_over_K_S0_cuteff_correction_vs"+vname).c_str());
 
-    plot_correction(geoacc_corr,ratio_reco_geoacc_inc_err,"(#Lambda+#bar{#Lambda})/2K_{S}^{0} geometric acceptance correction","plots/corrections/ratio_geo_acceptance_vs"+vname+".png");
-    plot_correction(geoacc_corr_pos,ratio_reco_geoacc_pos_err,"#Lambda/K_{S}^{0} geometric acceptance correction","plots/corrections/ratio_geo_acceptance_pos_vs"+vname+".png");
-    plot_correction(geoacc_corr_neg,ratio_reco_geoacc_neg_err,"#bar{#Lambda}/K_{S}^{0} geometric acceptance correction","plots/corrections/ratio_geoacceptance_neg_vs"+vname+".png");
-    plot_correction(cuteff_corr,ratio_reco_cuteff_inc_err,"(#Lambda+#bar{#Lambda})/2K_{S}^{0} cut efficiency correction","plots/corrections/ratio_cuteff_vs"+vname+".png");
-    plot_correction(cuteff_corr_pos,ratio_reco_cuteff_pos_err,"#Lambda/K_{S}^{0} cut efficiency correction","plots/corrections/ratio_cuteff_pos_vs"+vname+".png");
-    plot_correction(cuteff_corr_neg,ratio_reco_cuteff_neg_err,"#bar{#Lambda}/K_{S}^{0} cut efficiency correction","plots/corrections/ratio_cuteff_neg_vs"+vname+".png");
+    plot_correction(geoacc_corr,ratio_reco_geoacc_inc_err,"(#Lambda+#bar{#Lambda})/2K_{S}^{0} geometric acceptance correction;"+vlabel,"plots/corrections/ratio_geo_acceptance_vs"+vname+".png");
+    plot_correction(geoacc_corr_pos,ratio_reco_geoacc_pos_err,"#Lambda/K_{S}^{0} geometric acceptance correction;"+vlabel,"plots/corrections/ratio_geo_acceptance_pos_vs"+vname+".png");
+    plot_correction(geoacc_corr_neg,ratio_reco_geoacc_neg_err,"#bar{#Lambda}/K_{S}^{0} geometric acceptance correction;"+vlabel,"plots/corrections/ratio_geoacceptance_neg_vs"+vname+".png");
+    plot_correction(cuteff_corr,ratio_reco_cuteff_inc_err,"(#Lambda+#bar{#Lambda})/2K_{S}^{0} cut efficiency correction;"+vlabel,"plots/corrections/ratio_cuteff_vs"+vname+".png");
+    plot_correction(cuteff_corr_pos,ratio_reco_cuteff_pos_err,"#Lambda/K_{S}^{0} cut efficiency correction;"+vlabel,"plots/corrections/ratio_cuteff_pos_vs"+vname+".png");
+    plot_correction(cuteff_corr_neg,ratio_reco_cuteff_neg_err,"#bar{#Lambda}/K_{S}^{0} cut efficiency correction;"+vlabel,"plots/corrections/ratio_cuteff_neg_vs"+vname+".png");
 
     ks_truth->Scale(1.,"width");
 
@@ -728,15 +735,15 @@ void plot_truth_comparison()
     lambda_reco_pos->Scale(1./lambda_BR);
     lambda_reco_neg->Scale(1./lambda_BR);
 
-    plot_correction_sequence(lambda_truth,lambda_reco_inc,lambda_geo_acceptance,lambda_cut_efficiency,lambda_reco_inc_err,lambda_geo_acceptance_syserr,lambda_cut_efficiency_syserr,"(#Lambda+#bar{#Lambda}) yield","plots/closure/closure_lambda_corrections_vs"+vname+".png",0.55,0.15);
-    plot_correction_sequence(lambda_truth_pos,lambda_reco_pos,lambda_geo_acceptance_pos,lambda_cut_efficiency_pos,lambda_reco_pos_err,lambda_geo_acceptance_pos_syserr,lambda_cut_efficiency_pos_syserr,"#Lambda yield","plots/closure/closure_lambda_pos_corrections_vs"+vname+".png",0.55,0.15);
-    plot_correction_sequence(lambda_truth_neg,lambda_reco_neg,lambda_geo_acceptance_neg,lambda_cut_efficiency_neg,lambda_reco_neg_err,lambda_geo_acceptance_neg_syserr,lambda_cut_efficiency_neg_syserr,"#bar{#Lambda} yield","plots/closure/closure_lambda_neg_corrections_vs"+vname+".png",0.55,0.15);
-    plot_correction_sequence(ks_truth,Kshort_reco_inc,Kshort_geo_acceptance,Kshort_cut_efficiency,Kshort_reco_inc_err,Kshort_geo_acceptance_syserr,Kshort_cut_efficiency_syserr,"K_{S}^{0} yield","plots/closure/closure_kshort_corrections_vs"+vname+".png",0.55,0.15);
+    plot_correction_sequence(lambda_truth,lambda_reco_inc,lambda_geo_acceptance,lambda_cut_efficiency,lambda_reco_inc_err,lambda_geo_acceptance_syserr,lambda_cut_efficiency_syserr,"(#Lambda+#bar{#Lambda}) yield;"+vlabel,"plots/closure/closure_lambda_corrections_vs"+vname+".png",0.55,0.15);
+    plot_correction_sequence(lambda_truth_pos,lambda_reco_pos,lambda_geo_acceptance_pos,lambda_cut_efficiency_pos,lambda_reco_pos_err,lambda_geo_acceptance_pos_syserr,lambda_cut_efficiency_pos_syserr,"#Lambda yield;"+vlabel,"plots/closure/closure_lambda_pos_corrections_vs"+vname+".png",0.55,0.15);
+    plot_correction_sequence(lambda_truth_neg,lambda_reco_neg,lambda_geo_acceptance_neg,lambda_cut_efficiency_neg,lambda_reco_neg_err,lambda_geo_acceptance_neg_syserr,lambda_cut_efficiency_neg_syserr,"#bar{#Lambda} yield;"+vlabel,"plots/closure/closure_lambda_neg_corrections_vs"+vname+".png",0.55,0.15);
+    plot_correction_sequence(ks_truth,Kshort_reco_inc,Kshort_geo_acceptance,Kshort_cut_efficiency,Kshort_reco_inc_err,Kshort_geo_acceptance_syserr,Kshort_cut_efficiency_syserr,"K_{S}^{0} yield;"+vlabel,"plots/closure/closure_kshort_corrections_vs"+vname+".png",0.55,0.15);
 
-    plot_inverse_correction_sequence(lambda_truth,lambda_reco_inc,lambda_geo_acceptance,lambda_cut_efficiency,lambda_reco_inc_err,lambda_geo_acceptance_syserr,lambda_cut_efficiency_syserr,"(#Lambda+#bar{#Lambda}) yield","plots/closure/inverse_closure_lambda_corrections_vs"+vname+".png",0.45,0.2);
-    plot_inverse_correction_sequence(lambda_truth_pos,lambda_reco_pos,lambda_geo_acceptance_pos,lambda_cut_efficiency_pos,lambda_reco_pos_err,lambda_geo_acceptance_pos_syserr,lambda_cut_efficiency_pos_syserr,"#Lambda yield","plots/closure/inverse_closure_lambda_pos_corrections_vs"+vname+".png",0.45,0.2);
-    plot_inverse_correction_sequence(lambda_truth_neg,lambda_reco_neg,lambda_geo_acceptance_neg,lambda_cut_efficiency_neg,lambda_reco_neg_err,lambda_geo_acceptance_neg_syserr,lambda_cut_efficiency_neg_syserr,"#bar{#Lambda} yield","plots/closure/inverse_closure_lambda_neg_corrections_vs"+vname+".png",0.45,0.2);
-    plot_inverse_correction_sequence(ks_truth,Kshort_reco_inc,Kshort_geo_acceptance,Kshort_cut_efficiency,Kshort_reco_inc_err,Kshort_geo_acceptance_syserr,Kshort_cut_efficiency_syserr,"K_{S}^{0} yield","plots/closure/inverse_closure_kshort_corrections_vs"+vname+".png",0.45,0.2);
+    plot_inverse_correction_sequence(lambda_truth,lambda_reco_inc,lambda_geo_acceptance,lambda_cut_efficiency,lambda_reco_inc_err,lambda_geo_acceptance_syserr,lambda_cut_efficiency_syserr,"(#Lambda+#bar{#Lambda}) yield;"+vlabel,"plots/closure/inverse_closure_lambda_corrections_vs"+vname+".png",0.45,0.2);
+    plot_inverse_correction_sequence(lambda_truth_pos,lambda_reco_pos,lambda_geo_acceptance_pos,lambda_cut_efficiency_pos,lambda_reco_pos_err,lambda_geo_acceptance_pos_syserr,lambda_cut_efficiency_pos_syserr,"#Lambda yield;"+vlabel,"plots/closure/inverse_closure_lambda_pos_corrections_vs"+vname+".png",0.45,0.2);
+    plot_inverse_correction_sequence(lambda_truth_neg,lambda_reco_neg,lambda_geo_acceptance_neg,lambda_cut_efficiency_neg,lambda_reco_neg_err,lambda_geo_acceptance_neg_syserr,lambda_cut_efficiency_neg_syserr,"#bar{#Lambda} yield;"+vlabel,"plots/closure/inverse_closure_lambda_neg_corrections_vs"+vname+".png",0.45,0.2);
+    plot_inverse_correction_sequence(ks_truth,Kshort_reco_inc,Kshort_geo_acceptance,Kshort_cut_efficiency,Kshort_reco_inc_err,Kshort_geo_acceptance_syserr,Kshort_cut_efficiency_syserr,"K_{S}^{0} yield;"+vlabel,"plots/closure/inverse_closure_kshort_corrections_vs"+vname+".png",0.45,0.2);
   }
 /*
   TH1F* lambda_eff = makeHistogram("lambda_eff","(#Lambda^{0}+#bar{#Lambda}^{0}) fraction with all daughter tracks reconstructed",BinInfo::final_pt_bins);

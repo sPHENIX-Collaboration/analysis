@@ -1,0 +1,38 @@
+evtTreeのzgvtx の分布を示す１Dヒストグラムをつくる。
+
+evtTreeのscaledtrigでMBD_NS_vtx_10cm (bit 12) のビットが立っている場合に　｛
+  zgvtxの分布を示す１Dヒストグラムをつくる。
+  ninttの分布を示す１Dヒストグラムをつくる。
+  caloTreeのenergyのサイズの分布を示す１Dヒストグラム
+  caloTreeのenergyの分布を示す１Dヒストグラム
+  SiClusAllのSiclus_layerからINTTの内側レイヤー（３，４）を選び、このイベントについて、INTTの内側レイヤーのCluster数分布を示す１Dヒストグラム
+  SiClusAllのSiclus_layerからINTTの外側レイヤー（５，６）を選び、このイベントについて、INTTの外側レイヤーのCluster数分布を示す１Dヒストグラム
+}
+
+evtTreeのscaledtrigでPhoton2GeV_MBD_NS (bit 24) のビットが立っている場合に　｛
+  zgvtxの分布を示す１Dヒストグラムをつくる。
+  ninttの分布を示す１Dヒストグラムをつくる。
+  caloTreeのenergyのサイズの分布を示す１Dヒストグラム
+  caloTreeのenergyの分布を示す１Dヒストグラム
+  SiClusAllのSiclus_layerからINTTの内側レイヤー（３，４）を選び、このイベントについて、INTTの内側レイヤーのCluster数分布を示す１Dヒストグラム
+  SiClusAllのSiclus_layerからINTTの外側レイヤー（５，６）を選び、このイベントについて、INTTの外側レイヤーのCluster数分布を示す１Dヒストグラム
+}
+
+evtTreeのscaledtrigでPhoton3GeV_MBD_NS (bit 25) のビットが立っている場合に　｛
+  zgvtxの分布を示す１Dヒストグラムをつくる。
+  ninttの分布を示す１Dヒストグラムをつくる。
+  caloTreeのenergyのサイズの分布を示す１Dヒストグラム
+  caloTreeのenergyの分布を示す１Dヒストグラム
+  SiClusAllのSiclus_layerからINTTの内側レイヤー（３，４）を選び、このイベントについて、INTTの内側レイヤーのCluster数分布を示す１Dヒストグラム
+  SiClusAllのSiclus_layerからINTTの外側レイヤー（５，６）を選び、このイベントについて、INTTの外側レイヤーのCluster数分布を示す１Dヒストグラム
+}
+
+zgvtxのhistogramのレンジは、-50 to 50で、100ビン
+ninttのhistogramのレンジは、-0.5 to 49.5で50ビン
+energyのサイズのhistogramのレンジは、０から99で100ビン
+energy の分布のヒストグラムのレンジは0.0から５.0で100ビン
+INTT内側レイヤーのクラスタ数のヒストグラムのレンジは、０から50で50ビン
+INTT外側レイヤーのクラスタ数のヒストグラムのレンジは、０から50で50ビン
+
+
+

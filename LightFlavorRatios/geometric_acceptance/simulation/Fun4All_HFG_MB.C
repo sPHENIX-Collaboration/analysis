@@ -8,7 +8,7 @@
 #include <Trkr_RecoInit.C>
 #include <Trkr_Clustering.C>
 #include <Trkr_TruthTables.C>
-#include <Trkr_Reco.C>
+#include "Trkr_Reco.C"
 #include <Trkr_Eval.C>
 
 #include <phpythia8/PHPy8ParticleTrigger.h>
@@ -32,6 +32,8 @@
 #include <simqa_modules/QAG4SimulationTracking.h>
 #include <qautils/QAHistManagerDef.h>
 
+//#include <matchingeval/MatchingEval.h>
+
 #include "HF_selections.C"
 
 R__LOAD_LIBRARY(libfun4all.so)
@@ -39,10 +41,11 @@ R__LOAD_LIBRARY(libffamodules.so)
 R__LOAD_LIBRARY(libdecayfinder.so)
 R__LOAD_LIBRARY(libhftrackefficiency.so)
 R__LOAD_LIBRARY(libsimqa_modules.so)
+//R__LOAD_LIBRARY(libMatchingEval.so)
 
 int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lambdaKshort")
 {
-  int nEvents = 1000;
+  int nEvents = 100;
 
   int ndigits = 6;
   //std::string infile_base_reco = "/sphenix/tg/tg01/hf/mjpeters/lambdaKshortMB/G4Hits_pileup_sample/DST_TRKR_G4HIT_pythia8_NONE-0000000029-";
@@ -92,7 +95,7 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
 
   Input::PYTHIA8 = true;
   int particleID = 421;
-  PYTHIA8::config_file[0] = "steeringCards/pythia8_MB_Detroit_Tony.cfg";
+  PYTHIA8::config_file[0] = "/gpfs/mnt/gpfs02/sphenix/user/cdean/software/analysis/LightFlavorRatios/geometric_acceptance/simulation/steeringCards/pythia8_MB_Detroit_Tony_pTref_3p0.cfg"; //"steeringCards/pythia8_MB_Detroit_Tony.cfg";
   if (channel == "Kshort2pipi")
   {
     run_pipi_reco = true;
@@ -120,8 +123,10 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
   else if (channel == "lambdaKshort")
   {
     run_pipi_reco = true;
+    run_pipi_likesign_reco = true;
     run_ppi_reco = true;
-    run_anti_ppi_reco = true;
+    run_ppi_likesign_reco = true;
+//    run_anti_ppi_reco = true;
   }
   else
   {
@@ -193,8 +198,10 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
   if(channel == "lambdaKshort")
   {
     run_pipi_reco = true;
+    run_pipi_likesign_reco = true;
     run_ppi_reco = true;
-    run_anti_ppi_reco = true;
+    run_ppi_likesign_reco = true;
+//    run_anti_ppi_reco = true;
 /*
     PHPy8ParticleTrigger* p8_lktrigger = new PHPy8ParticleTrigger("lktrigger");
     p8_lktrigger->SetEtaHighLow(abs_eta,-1*abs_eta);
@@ -302,7 +309,7 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
   TPC_Clustering();
   Micromegas_Clustering();
 
-  Tracking_Reco();
+  Tracking_Reco_noPolyseed();
 
   auto vtxfinder = new PHSimpleVertexFinder;
   vtxfinder->Verbosity(0);
@@ -321,6 +328,11 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
 
   Tracking_Eval(outDir+"evaluator/outputeval_"+processID+".root");
 /*
+  MatchingEval* match_eval = new MatchingEval();
+  match_eval->setOutputFilename(outDir+"matchingEval/matchingeval_"+processID+".root");
+  se->registerSubsystem(match_eval);
+*/
+/*
   HFTrackEfficiency *myTrackEff = new HFTrackEfficiency("myTrackEff");
   myTrackEff->Verbosity(INT_MAX);
   myTrackEff->setDFNodeName("myFinder");
@@ -334,12 +346,16 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
   output_dir = outDir;
 
   if (run_pipi_reco) create_hf_directories(pipi_reconstruction_name, pipi_output_dir, pipi_output_reco_file, processID);
+  if (run_pipi_likesign_reco) create_hf_directories(pipi_likesign_reconstruction_name, pipi_likesign_output_dir, pipi_likesign_output_reco_file, processID);
   if (run_ppi_reco || run_anti_ppi_reco) create_hf_directories(ppi_reconstruction_name, ppi_output_dir, ppi_output_reco_file, processID);
+  if (run_ppi_likesign_reco) create_hf_directories(ppi_likesign_reconstruction_name, ppi_likesign_output_dir, ppi_likesign_output_reco_file, processID);
   //if (run_anti_ppi_reco) create_hf_directories(anti_ppi_reconstruction_name, anti_ppi_output_dir, anti_ppi_output_reco_file, processID);
   if (run_cascade_reco) create_hf_directories(cascade_reconstruction_name, cascade_output_dir, cascade_output_reco_file, processID);
 
   if (run_pipi_reco) reconstruct_pipi_mass();
+  if (run_pipi_likesign_reco) reconstruct_pipi_likesign_mass();
   if (run_ppi_reco || run_anti_ppi_reco) reconstruct_ppi_mass();
+  if (run_ppi_likesign_reco) reconstruct_ppi_likesign_mass();
   //if (run_anti_ppi_reco) reconstruct_ppi_mass();
   if (run_cascade_reco) reconstruct_Lambdapi_mass();
 
@@ -356,8 +372,8 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
   out->StripNode("G4HIT_INTT");
   out->StripNode("G4HIT_TPC");
   out->StripNode("G4HIT_MICROMEGAS");
-  out->StripNode("TRKR_HITSET");
-  out->StripNode("TRKR_HITTRUTHASSOC");
+  //out->StripNode("TRKR_HITSET");
+  //out->StripNode("TRKR_HITTRUTHASSOC");
   //out->StripNode("TRKR_CLUSTER");
   //out->StripNode("TRKR_CLUSTERHITASSOC");
   //out->StripNode("TRKR_CLUSTERCROSSINGASSOC");
@@ -380,7 +396,9 @@ int Fun4All_HFG_MB(std::string processID = "000000", std::string channel = "lamb
   se->End();
 
   if (run_pipi_reco) end_kfparticle(pipi_output_reco_file, pipi_output_dir);
+  if (run_pipi_likesign_reco) end_kfparticle(pipi_likesign_output_reco_file, pipi_likesign_output_dir);
   if (run_ppi_reco || run_anti_ppi_reco) end_kfparticle(ppi_output_reco_file, ppi_output_dir);
+  if (run_ppi_likesign_reco) end_kfparticle(ppi_likesign_output_reco_file, ppi_likesign_output_dir);
   //if (run_anti_ppi_reco) end_kfparticle(ppi_output_reco_file, ppi_output_dir);
   if (run_cascade_reco) end_kfparticle(cascade_output_reco_file, cascade_output_dir);
 

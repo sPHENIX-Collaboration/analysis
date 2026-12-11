@@ -13,16 +13,22 @@ AM_CPPFLAGS = \
   -isystem`root-config --incdir`
 
 pkginclude_HEADERS = \
-  Collect.h
+  Collect.h \
+  TpcOnlySeedDedup.h \
+  TrackVertexAssocFix.h
 
 libcollect_la_SOURCES = \
-  Collect.cc 
+  Collect.cc \
+  TpcOnlySeedDedup.cc \
+  TrackVertexAssocFix.cc
 
 libcollect_la_LDFLAGS = \
   -L$(libdir) \
   -L$(OFFLINE_MAIN)/lib \
   -lcalo_io \
   -lfun4all \
+  -lglobalvertex_io \
+  -ltrackbase_historic_io \
   -lg4detectors_io \
   -lphg4hit \
   -lg4dst \

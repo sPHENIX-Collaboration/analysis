@@ -60,8 +60,10 @@ std::string correct_truth_parent_cut(int pdgid, int n_daughters, bool include_op
 
   for(int i=1;i<=n_daughters;i++)
   {
-    std::string cut = "Sum$(track_"+std::to_string(i)+"_true_track_history_PDG_ID == "+std::to_string(pdgid)+") > 0";
-    std::string opposite_cut = "Sum$(track_"+std::to_string(i)+"_true_track_history_PDG_ID == "+std::to_string(-1*pdgid)+") > 0";
+    //std::string cut = "Sum$(track_"+std::to_string(i)+"_true_track_history_PDG_ID == "+std::to_string(pdgid)+") > 0";
+    //std::string opposite_cut = "Sum$(track_"+std::to_string(i)+"_true_track_history_PDG_ID == "+std::to_string(-1*pdgid)+") > 0";
+    std::string cut = "track_"+std::to_string(i)+"_true_track_history_PDG_ID[0] == "+std::to_string(pdgid);
+    std::string opposite_cut = "track_"+std::to_string(i)+"_true_track_history_PDG_ID[0] == "+std::to_string(-1*pdgid);
     daughter_cuts.push_back(cut);
     opposite_daughter_cuts.push_back(opposite_cut);
   }
@@ -97,7 +99,7 @@ std::string correct_daughter_PDGID_assignment_cut(int n_daughters)
   std::vector<std::string> daughter_cuts;
   for(int i=1;i<=n_daughters;i++)
   {
-    std::string cut = "abs(track_"+std::to_string(i)+"_PDG_ID) == abs(track_"+std::to_string(i)+"_true_ID)";
+    std::string cut = "fabs(track_"+std::to_string(i)+"_PDG_ID) == fabs(track_"+std::to_string(i)+"_true_ID)";
     daughter_cuts.push_back(cut);
   }
 
@@ -137,21 +139,21 @@ std::pair<int,int> posthadronization_history_info(std::vector<int>* pdgid_histor
   return {n_entries,primary_parent};
 }
 
-std::string full_truth_cut(const std::string& name, const int pdgid, const std::vector<int> daughters, const bool include_opposite)
+std::string full_truth_cut(const std::string& name, const int pdgid, const std::vector<int> daughters, const bool include_opposite, double min_daughter_pT)
 {
   std::string correct_truth_daughters = correct_truth_daughters_cut(daughters,include_opposite);
   std::string correct_truth_parent = correct_truth_parent_cut(pdgid,daughters.size(),include_opposite);
   std::string same_truth_parent = "fabs(track_1_true_track_history_pz[0] - track_2_true_track_history_pz[0])<1e-6";
-  std::string rapidity_cut = "fabs("+name+"_rapidity)<1.";
-  std::string geoaccept_cut = "track_1_pT>0.2 && track_2_pT>0.2 && track_1_MVTX_nHits>0 && track_2_MVTX_nHits>0 && fabs(primary_vertex_z)<10.";
+  //std::string rapidity_cut = "fabs("+name+"_rapidity)<1.";
+  std::string geoaccept_cut = "track_1_pT>"+std::to_string(min_daughter_pT)+" && track_2_pT>"+std::to_string(min_daughter_pT)+" && track_1_MVTX_nHits>0 && track_2_MVTX_nHits>0 && fabs(primary_vertex_z)<10.";
   std::string correct_daughter_pdgid = correct_daughter_PDGID_assignment_cut(daughters.size());
 
-  return "("+correct_truth_daughters+") && ("+correct_truth_parent+") && ("+same_truth_parent+") && ("+geoaccept_cut+") && ("+correct_daughter_pdgid+") && ("+rapidity_cut+") && ("+generate_fiducial_cuts(name,{BinInfo::final_pt_bins,BinInfo::final_eta_bins,BinInfo::final_phi_bins,BinInfo::final_rapidity_bins})+")";
+  return "("+correct_truth_daughters+") && ("+correct_truth_parent+") && ("+same_truth_parent+") && ("+geoaccept_cut+") && ("+correct_daughter_pdgid+") && ("+generate_fiducial_cuts(name,{BinInfo::final_pt_bins,BinInfo::final_eta_bins,BinInfo::final_phi_bins,BinInfo::final_rapidity_bins})+")";
 }
 
 std::string full_reco_cut(const std::string& name, const int pdgid, const std::vector<int> daughters, const bool include_opposite, const CutSettings& cuts, const std::vector<HistogramInfo>& variables, const HistogramInfo& massbins)
 {
-  std::string truth_cut = full_truth_cut(name,pdgid,daughters,include_opposite);
+  std::string truth_cut = full_truth_cut(name,pdgid,daughters,include_opposite,cuts.track_1_min_pT);
   std::string reco_cuts = generate_selection_cutstring(cuts,variables);
   // for sideband-subtraction yield extraction, must also include the restriction of the yield to the signal window
   std::string mass_window_cuts = name+"_mass>"+std::to_string(massbins.bins.front())+" && "+name+"_mass<"+std::to_string(massbins.bins.back());
@@ -314,10 +316,12 @@ void CutEfficiency_mjp(const std::string& numerator_name = "Lambda0",
 */
   }
 
-  std::string numerator_truth_cut = full_truth_cut(numerator_name,numerator_pdgid,numerator_daughters,numerator_include_opposite);
+  double min_daughter_pT = numerator_cuts.track_1_min_pT;
+
+  std::string numerator_truth_cut = full_truth_cut(numerator_name,numerator_pdgid,numerator_daughters,numerator_include_opposite,min_daughter_pT);
   std::string numerator_reco_cut = full_reco_cut(numerator_name,numerator_pdgid,numerator_daughters,numerator_include_opposite,numerator_cuts,variables,numerator_massbins);
 
-  std::string denominator_truth_cut = full_truth_cut(denominator_name,denominator_pdgid,denominator_daughters,denominator_include_opposite);
+  std::string denominator_truth_cut = full_truth_cut(denominator_name,denominator_pdgid,denominator_daughters,denominator_include_opposite,min_daughter_pT);
   std::string denominator_reco_cut = full_reco_cut(denominator_name,denominator_pdgid,denominator_daughters,denominator_include_opposite,denominator_cuts,variables,denominator_massbins);
 
   if(verbose)

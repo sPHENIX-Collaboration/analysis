@@ -71,7 +71,7 @@ bool JetAnalysis::processCondor(const std::string &dataFiles) {
    TTreeReader reader(tc);
    
    jet_container_ = new TTreeReaderValue<FullJetFinder::Container>(reader,"JetContainer");
-   TString filename = work_dir_ + "outtree_v2.root";
+   TString filename = work_dir_ + "outtree_old.root";
    //TFile *f = new TFile(filename,"RECREATE");
    //TTree *ttree_out = new TTree("Data", "Data");
    //MatchedJetContainer matched_jets_out;
@@ -217,7 +217,7 @@ bool JetAnalysis::processCondor(const std::string &dataFiles) {
 
 
    // Create a new ROOT file
-TFile *file = new TFile("/sphenix/tg/tg01/hf/jkvapil/JET30_R22_npile_full/HF_matched_jets.root", "RECREATE");
+TFile *file = new TFile("/sphenix/tg/tg01/hf/jkvapil/JET_r29_30GeV_July/HF_matched_jets_oldmerger.root", "RECREATE");
 
 // Create a new TTree
 TTree *tree = new TTree("Data", "A tree with various branches");
@@ -709,21 +709,21 @@ tree->Branch("track_ndf", &track_ndf);
                track_chisq.push_back(chtrk.chisq);
                track_ndf.push_back(chtrk.ndf);
 
-               if(abs(chtrk.sDCA3d) < 40){
+      //         if(abs(chtrk.sDCA3d) < 40){
                   //track quality parameters
-                  if (chtrk.n_mvtx < 3) continue;
-                  if (chtrk.n_intt < 2) continue;
-                  if (chtrk.n_tpc < 40) continue;
-                  if (chtrk.chisq/chtrk.ndf > 3.0) continue;
-                  if (chtrk.pt < 0.5) continue;
-                  if (chtrk.DCA_xy_unc > 3.0) continue;
+     //             if (chtrk.n_mvtx < 3) continue;
+     //             if (chtrk.n_intt < 2) continue;
+     //             if (chtrk.n_tpc < 40) continue;
+     //             if (chtrk.chisq/chtrk.ndf > 3.0) continue;
+     //             if (chtrk.pt < 0.5) continue;
+     //             if (chtrk.DCA_xy_unc > 3.0) continue;
 
-                  sDCA_cut.push_back(chtrk.sDCA3d);  
+       //           sDCA_cut.push_back(chtrk.sDCA3d);  
                   //matched_jets_out.reco_constituents_Sdxy.push_back(chtrk.sDCA3d);
-                  if (flavour.isLF) h_sDCA[0][0]->Fill(chtrk.sDCA3d);
-                  if (flavour.isC & !flavour.isB) h_sDCA[0][1]->Fill(chtrk.sDCA3d);
-                  if (flavour.isB) h_sDCA[0][2]->Fill(chtrk.sDCA3d);         
-               }  
+        //          if (flavour.isLF) h_sDCA[0][0]->Fill(chtrk.sDCA3d);
+         //         if (flavour.isC & !flavour.isB) h_sDCA[0][1]->Fill(chtrk.sDCA3d);
+        //          if (flavour.isB) h_sDCA[0][2]->Fill(chtrk.sDCA3d);         
+       //        }  
             }
 
             reco_sdxy_1N = -999;
@@ -871,7 +871,7 @@ tree->Branch("track_ndf", &track_ndf);
    return true;
 }
 
-JetAnalysis::Flavour JetAnalysis::getFlavour(FullJetFinder::TruthJets truth_jet){
+ JetAnalysis::Flavour JetAnalysis::getFlavour(FullJetFinder::TruthJets truth_jet){
    Flavour flavour = {false, false, false};
    if(!(truth_jet.constituents_PDG_ID.empty())){
       for(auto iPDGid : truth_jet.constituents_PDG_ID){
@@ -887,8 +887,39 @@ JetAnalysis::Flavour JetAnalysis::getFlavour(FullJetFinder::TruthJets truth_jet)
       flavour.isLF = true;
 
    return flavour;
-}
+} 
 
+/*
+JetAnalysis::Flavour JetAnalysis::getFlavour(FullJetFinder::TruthJets truth_jet)
+{
+  Flavour flavour = {false, false, false};
+
+//   If we have origin-quark info, use it
+  if (!truth_jet.constituents_origin_quark.empty()) {
+
+    for (const auto& q : truth_jet.constituents_origin_quark) {
+      const int apdg = std::abs(q.pdgid);
+
+      if (apdg == 4) {          // charm quark
+        flavour.isC = true;
+      } else if (apdg == 5) {   // bottom quark
+        flavour.isB = true;
+      }
+    }
+
+    // If no b/c origin quark was found, call it light flavour
+    if (!flavour.isB && !flavour.isC) {
+      flavour.isLF = true;
+    }
+  }
+  else {
+    // No origin info available => treat as light flavour (same behavior as your original)
+    flavour.isLF = true;
+  }
+
+  return flavour;
+}
+*/
 std::set<int> JetAnalysis::findDuplicates(std::vector<int> vec){
    std::set<int> duplicates;
    std::sort(vec.begin(), vec.end());

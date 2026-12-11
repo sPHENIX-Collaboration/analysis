@@ -23,3 +23,6 @@ build_ana578/
 *.o
 .libs/
 .deps/
+build_ana581/
+build_ana585/
+save/

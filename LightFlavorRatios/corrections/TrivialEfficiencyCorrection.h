@@ -9,7 +9,7 @@ struct TrivialEfficiencyCorrection : CorrectionHistogram1D
 
   TrivialEfficiencyCorrection(std::string a)
   {
-    h_corr = new TH1F(a.c_str(),"efficiency",1,-10.,10.);
+    h_corr = new TH1F(a.c_str(),"trackingefficiency",1,-10.,10.);
 
     for(int i=1; i<=h_corr->GetNbinsX(); i++)
     {
@@ -17,8 +17,8 @@ struct TrivialEfficiencyCorrection : CorrectionHistogram1D
       h_corr->SetBinError(1,0.);
     }
     h_corr->SetDirectory(nullptr);
-    name = "eff";
-    title = "efficiency";
+    name = "trackingefficiency";
+    title = "trackingefficiency";
   }
 
   TrivialEfficiencyCorrection(const TrivialEfficiencyCorrection& e)

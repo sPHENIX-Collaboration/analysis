@@ -1,0 +1,13 @@
+Universe	= vanilla
+Executable	= trackCaloQA_data_ohtest.sh
+notification	= Never
+Output		= /sphenix/user/bkimelman/logs/trackCaloQA/ohtest_data_run$(runnumber)_$(segment)_$(clusterId).$(process).txt
+Error		= /sphenix/user/bkimelman/logs/trackCaloQA/ohtest_data_run$(runnumber)_$(segment)_$(clusterId).$(process).err
+Log		= /tmp/condor_bkimelman_$(clusterId).$(process).log
+Initialdir	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/ohtest
+# OHCal-fraction / FastJetAlgoSub test: every 12th line of the golden ana581 run list, output in /sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_ohtest
+Arguments	= $(runnumber) $(segment) ana581_2026p005_v001 run3pp
+request_memory	= $(mem)MB
+retry_request_memory_increase = RequestMemory + 2000
+PeriodicHold = (NumJobStarts>=1 && JobStatus == 1)
+Queue runnumber, segment, mem from runlist_data_ohtest.list

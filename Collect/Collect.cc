@@ -426,6 +426,12 @@ int Collect::Init(PHCompositeNode *topNode){
 	ntpcmin	= 20;	// LL
 	nmvtmin	=  2;	// LL
 	nintmin	=  1;	// LL
+	if (fNmvtxMinOverride>=0) nmvtmin = fNmvtxMinOverride;	// setSiliconFloors()
+	if (fNinttMinOverride>=0) nintmin = fNinttMinOverride;
+	if (fTpcOnlyTracks){ nmvtmin = 0; nintmin = 0; }	// setTpcOnlyTracks(): no silicon on the tracks
+	cout<<"Collect::Init -- TPC-only tracks (matched silicon seed ignored) = "<<(fTpcOnlyTracks ? "TRUE" : "FALSE")<<endl;
+	cout<<"Collect::Init -- track map = "<<fTrackMapName<<endl;
+	cout<<"Collect::Init -- vertex map = "<<fVertexMapName<<endl;
 	cout<<"Collect::Init -- Ntpc  lower limit = "<<ntpcmin<<endl;
 	cout<<"Collect::Init -- Nmvtx lower limit = "<<nmvtmin<<endl;
 	cout<<"Collect::Init -- Nintt lower limit = "<<nintmin<<endl;
@@ -645,11 +651,11 @@ int Collect::process_event(PHCompositeNode *topNode){
 
 	//---- get some collections...
 	//
- 	auto trackmap 		= findNode::getClass<SvtxTrackMap>(topNode, "SvtxTrackMap");
+ 	auto trackmap 		= findNode::getClass<SvtxTrackMap>(topNode, fTrackMapName);	// "SvtxTrackMap" unless setTrackMapName()
 	auto clustermap 	= findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER");
 	if (!clustermap) clustermap = findNode::getClass<TrkrClusterContainer>(topNode, "TRKR_CLUSTER_SEED");	// ana573 seed/track DSTs - same fallback as KFParticle_Tools.cc
 //?	auto globvertexmap	= findNode::getClass<GlobalVertexMap>(topNode, "GlobalVertexMap");
-	auto svtxvertexmap	= findNode::getClass<SvtxVertexMap>(topNode, "SvtxVertexMap");
+	auto svtxvertexmap	= findNode::getClass<SvtxVertexMap>(topNode, fVertexMapName);	// "SvtxVertexMap" unless setVertexMapName()
 	auto siliconSeedMap	= findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");	// v5 seed-id lookup
 	auto tpcSeedMap		= findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
 	auto tpcGeom		= findNode::getClass<PHG4TpcGeomContainer>(topNode, "TPCGEOMCONTAINER");
@@ -728,7 +734,7 @@ int Collect::process_event(PHCompositeNode *topNode){
 	NfoundAL = GetKFP( topNode, ALambda_PDGID, "KFPrecoAL_KFParticle_Container", "KFPrecoAL_SvtxTrackMap" );
 	//
 	sumNfoundKS+=NfoundKS;  sumNfoundLA+=NfoundLA;  sumNfoundAL+=NfoundAL;
-	if (ievtSeen%10==0) std::cout << "processing event " << fEvtSeq << " (" << ievtSeen << ") from run " << fRunNum
+	if (ievtSeen%25==0) std::cout << "processing event " << fEvtSeq << " (" << ievtSeen << ") from run " << fRunNum
 					<< ".  SUM Nk,l,a: " << sumNfoundKS << " " << sumNfoundLA << " " << sumNfoundAL << std::endl;
 	bool v0found	= false;
 	if (NfoundKS||NfoundLA||NfoundAL) v0found = true;
@@ -1279,8 +1285,11 @@ int Collect::process_event(PHCompositeNode *topNode){
 				//if (DEBUG) cout<<"TrackLoop: done doing dedx..."<<endl;
 				//
 				if (DEBUG2) cout<<"TrackLoop: count silicon hits..."<<endl;
-				TrackSeed* silseed = track->get_silicon_seed();
-				if (!silseed) silseed = findSeedById(siliconSeedMap, track->get_silicon_seed_id());	// v5
+				TrackSeed* silseed = nullptr;
+				if (!fTpcOnlyTracks){	// TPC-only tracks: the matched silicon seed is not part of the fit (setTpcOnlyTracks)
+					silseed = track->get_silicon_seed();
+					if (!silseed) silseed = findSeedById(siliconSeedMap, track->get_silicon_seed_id());	// v5
+				}
 				if (silseed){
 					for (auto it = silseed->begin_cluster_keys(); it != silseed->end_cluster_keys(); ++it){
 						auto ckey = *it;

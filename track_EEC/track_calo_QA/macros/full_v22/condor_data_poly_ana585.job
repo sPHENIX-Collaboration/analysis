@@ -1,0 +1,13 @@
+# v22 on ana585_2026p006 (same golden run/segment list as ana581). v22 (Nov 30 2026, macros/v22_eec_plan.md): trackJetEEC in-jet track EEC (nominal busiest-near-MBD vertex + MBD-vertex cross-check, jet22 tree). Output in /sphenix/tg/tg01/jets/bkimelman/track_EEC/trackCaloQA_v22_eec/data_Jet10MBD_ana585
+Universe	= vanilla
+Executable	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/full_v22/trackJetEEC_data_poly_v22_ana585.sh
+notification	= Never
+Output		= /sphenix/user/bkimelman/logs/trackCaloQA/v22_ana585_data_poly_run$(runnumber)_$(segment)_$(clusterId).$(process).txt
+Error		= /sphenix/user/bkimelman/logs/trackCaloQA/v22_ana585_data_poly_run$(runnumber)_$(segment)_$(clusterId).$(process).err
+Log		= /tmp/condor_bkimelman_$(clusterId).$(process).log
+Initialdir	= /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros
+Arguments	= $(runnumber) $(segment) ana585_2026p006_v001 run3pp
+request_memory	= $(mem) + 1500
+retry_request_memory_increase = RequestMemory + 2000
+PeriodicHold = (NumJobStarts>=1 && JobStatus == 1)
+Queue runnumber, segment, mem from /sphenix/user/bkimelman/analysis/track_EEC/track_calo_QA/macros/runlist_trackCaloQA_data_ana581_golden.list

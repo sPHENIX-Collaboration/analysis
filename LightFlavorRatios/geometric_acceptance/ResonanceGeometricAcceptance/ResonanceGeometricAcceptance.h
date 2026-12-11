@@ -181,6 +181,8 @@ class ResonanceGeometricAcceptance : public SubsysReco
   HistogramInfo phi_bins = BinInfo::final_phi_bins;
   HistogramInfo rapidity_bins = BinInfo::final_rapidity_bins;
 
+  bool use_eta_fiducial_window = false; // use fiducial eta cut rather than (default) rapidity cut
+
   std::pair<float,float> zvertex_limits = {-10.,10.}; // cm
 
   std::pair<float,float> pt_limits = {BinInfo::final_pt_bins.bins.front(),BinInfo::final_pt_bins.bins.back()};
