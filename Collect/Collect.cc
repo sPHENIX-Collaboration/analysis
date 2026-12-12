@@ -2017,8 +2017,10 @@ void Collect::calc3DDCA(SvtxTrack* track, SvtxVertexMap* vertexmap, unsigned int
   rot(2,1) = 0;
   rot(2,2) = 1;
   rot_T = rot.transpose();
-  Acts::Vector3 pos_R = rot * pos;
-  Acts::ActsMatrix<3,3> rotCov = rot * posCov * rot_T;
+  // rotate INTO the track frame (transpose), as in TrackAnalysisUtils::get_dca;
+  // before 2026-12-11 this used rot, giving dcaxy = -DCA*cos(2 phi)
+  Acts::Vector3 pos_R = rot_T * pos;
+  Acts::ActsMatrix<3,3> rotCov = rot_T * posCov * rot;
   dca3d_xy= pos_R(0);
   dca3d_z = pos_R(2);
   dca3d_xy_error = sqrt(rotCov(0,0));

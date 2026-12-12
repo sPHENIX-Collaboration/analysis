@@ -38,6 +38,14 @@ attached it to that vertex. Choose any DCA cut downstream (e.g. Corral's
 AcceptTrack). Note the finder's attachment is loose, especially in z: in run
 81585, ~22% of attached tracks have |dca_z| > 1.5 cm.
 
+`dcaxy` bug, fixed 2026-12-11: before this fix `calc3DDCA` rotated the
+track position with the rotation matrix instead of its transpose, so
+`dcaxy` held -DCA*cos(2*phi) rather than the signed
+transverse DCA (zero at phi = ±45°, ±135°, exact only at 0°, 90°, 180°).
+`dcaz` was correct. All Collect output made before this fix (ana585
+and earlier productions) carries the old `dcaxy`; do not cut on it.
+Check: a profile of abs(dcaxy) vs track phi should be flat.
+
 V0s are reconstructed by KFParticle already quite cleanly, since KFP's own V0
 cuts are applied in the F4A macro itself. The mass windows intentionally leave
 enough room on either side of the peak to perform sideband subtraction and
