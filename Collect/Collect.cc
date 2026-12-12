@@ -81,7 +81,7 @@
 #include <TDatabasePDG.h>
 
 #include <kfparticle_sphenix/KFParticle_Container.h>
-#include <kfparticle_sphenix/KFParticle_Tools.h>
+#include <KFParticle.h>
 #include "KFPTrack.h"
 //KFParticle_Tools kf_tools;
 //#include <KFParticle.h>
