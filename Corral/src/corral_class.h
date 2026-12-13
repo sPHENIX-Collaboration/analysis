@@ -143,6 +143,8 @@ public :
 	//---- event |zvtx| max (cm), README_SplitTracks573 sec 30: "vzNN" (6-16), default 16 (under discussion: R2 per Zvtx
 	//---- slice is flat only at abs(zvtx) < ~6-8 cm)
 	double	valVzMax;
+	double	valVxyMax;	// event |vtx x|,|vtx y| max (cm), "vxyNN"
+	double	v0PeakMu[3], v0PeakSig[3];	// V0 mass peak (K0S, La, Lbar, GeV) for the in-peak test; V0PEAK_* defaults, tpconly own (Loop)
 	//---- event multiplicity class (README_CQcomparison.md sec 2.1): only events with valNchLo <= N_ch <= valNchHi (N_ch =
 	//---- accepted tracks, ntrkept = hntrk) reach CalcRm, so siblings, mixing pools and r2 are all within the class.
 	//---- "nchLLHH" sets both (LL 0-40, HH LL-99); default 0-9999 (all events).
