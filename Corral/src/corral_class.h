@@ -253,7 +253,14 @@ public :
 						//               Costs 6.6% of the old ZB events (ana578, all groups alike).
 	static constexpr int XNEAR_LO = -4;
 	static constexpr int XNEAR_HI =  2;
-	static constexpr int ZB_LO    =  14;
+	static constexpr int ZB_LO    =  14;	// productions before ana591
+	static constexpr int ZB_LO_591 = 25;	// 2026-12-14 (user, XingView_ana591_81585_Raw page 3: from ana591 on the trigger is wider
+						//   in time; <N_trk> recovers from its dip after crossing 0 and <pT> falls to its plateau by ~25)
+	int		zbLo = ZB_LO;	// the ZB lower limit used: ZBLoFor(data source), set at the start of Loop()
+	static int ZBLoFor(const TString &src){	// anaNNN with NNN >= 591 -> ZB_LO_591, else ZB_LO
+		TObjArray *m = TPRegexp("^ana([0-9]+)").MatchS(src);
+		int n = m->GetEntriesFast()>1 ? ((TObjString*)m->At(1))->GetString().Atoi() : 0; delete m;
+		return n>=591 ? ZB_LO_591 : ZB_LO; }
 	static constexpr int ZB_HI    = 390;	// pp
 	static constexpr int ZB_HI_OO = 375;	// 2026-12-11 (user, XingView_ana585oo_ZB: <N_trk> falls before 390 in O+O)
 	int		zbHi = ZB_HI;	// the ZB upper limit used: ZBHiFor(data source), set at the start of Loop() (ListName comes after the constructor)
