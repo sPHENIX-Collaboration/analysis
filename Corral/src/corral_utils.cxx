@@ -349,7 +349,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		saneOrDie("tsepmYYPP (dy)",valTSepDy,0.02,0.10);
 		saneOrDie("tsepmYYPP (dphi*)",valTSepDphi,1.0,4.0);
 	}
-	//---- near-vertex two-track cut (sec 29): ON by default at 2.0 deg (user, 2026-09-28). "noisep" turns it off (tested
+	//---- near-vertex two-track cut (sec 29): ON by default at 2.0 deg (user, 2026-09-28); OFF by default from ana591 on (Loop). "noisep" turns it off (tested
 	//---- first: it contains "isep"); "isepPPP" sets the half-width, 0.3-4.0 deg. No other token contains "isep".
 	if (RunString.Contains("noisep",TString::kIgnoreCase)){
 		valISepDphi	= 0.;
@@ -394,7 +394,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		valFinZMax	= sw.IsDigit() ? atoi(sw.Data()) : -1;
 		saneOrDie("fzNN",valFinZMax,2.,16.);
 	}
-	cout<<"reader::reader -- near-vertex two-track pair cut (isep) "<<(valISepDphi>0?Form("ON: reject abs(dphi*(R=3 cm))<%.1f deg at abs(dy)<1.0, LS and ULS, sibling and mixed",valISepDphi):"OFF")<<endl;
+	//---- the isep setting is printed at the start of Loop(), after the per-source default (ana591 on: OFF)
 	cout<<"reader::reader -- LS pregate: centred on the split peak, abs(dphi) within "<<valDPsW<<" deg of dphi0(R="<<valDPsR<<" m), deta semi-axis "<<valPregateDEta<<endl;
 	//---- "noMVTX": OFF switch for LS path 3 (the MVTX-match path), README_SplitTracks573 sec 22. Checked clean
 	//---- against every other token (none contains "mvtx").

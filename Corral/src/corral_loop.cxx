@@ -90,6 +90,13 @@ static const double AL_WORSEDCA_CUT	= 0.057;
 
 //---------------------------------------------------------------------------
 void corral::Loop(){
+	//---- isep (near-vertex two-track cut) OFF by default from ana591 on (user, 2026-12-14): the near-vertex LS loss is gone
+	//---- (README_SplitTracks591 C2: LS 0.99 only in the first 0.5 deg, cut removes 0.9% of pairs). "isepPPP" turns it back on.
+	//---- Set before the CalcRm objects are configured (SetInttSep).
+	{ TString src = getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
+	  if (ProdNumOf(src)>=591 && valISepDphi>0 && !RunString.Contains("isep",TString::kIgnoreCase)){
+		valISepDphi = 0.; cout<<"corral::Loop -- source "<<src<<" (ana591 on): isep OFF by default"<<endl; }
+	  cout<<"corral::Loop -- near-vertex two-track pair cut (isep) "<<(valISepDphi>0?Form("ON: reject abs(dphi*(R=3 cm))<%.1f deg at abs(dy)<1.0, LS and ULS, sibling and mixed",valISepDphi):"OFF")<<endl; }
 
 	if (fChain == 0) return;
 
