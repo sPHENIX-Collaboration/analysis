@@ -95,37 +95,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
     singleTrackTree->SetBranchAddress("charge", &charge);
 
 
-
-    // Questions // 
-    // high and low pt thresholds for good tracks??
-    // What does the quality distribution represent? Should we cut on it? 
-    // What are bspin quantities that are not +/- 1?? e.g. singleTrackTree->Draw("bspin","bspin > 100")
-      // For this... All crossings are negative. Though note all negative crossings give weird values... 
-    // Similarly for yspin, though these are not as randomly distributed. There are ~41k entries at -10 though.
-    // Looks like mutliplicity quantity should be the same for every track in the track map for a given "event"
-
-    // IMPORTANT -- I THINK I FOUND SOLUTION, DISCUSS WITH DEVON //
-    // This block is hugely reducing statistics, need to understand what is going on
-    // if (!usable_bco_tag || doublecount) 
-    // {
-    //     continue;
-    // }
-    // usable_bco_tag requirement reducing track count from 6e7 to 1.8e7
-    // together with !doublecount requirement the track count is further reduced to 1.58e7
-    // note that the !doublecount requirement alone reduces the track count to 5.24e7
-    // SOMETHING TO CHECK
-    // is the usable_bco_tag doing what we want when using a continue statement? If a trigger frame has usable_bco_tag set to false, then ONLY tracks from crossing 0 should be skipped. I suspect the way I have it implemented it is skipping all tracks in these trigger frames...
-    // This seems to be the case, I have updated the cut to only be applied for crossing 0. Now will all cuts applied the number of surviving tracks is 2.54e7, which is suspiciously close to the number of trigger frames (could be coincidence)
-    // This line reproduces the numbes exacly from the singleTrackTree
-    // singleTrackTree->Draw("phi", "((!usable_bco_tag&&crossing!=0)||(usable_bco_tag))&&(!doublecount)")
-    // This is very puzzling to us... It looks like ony ~5M are being removed from crossing 0, and we don't observe changes in other crossing numbers
-
-    // FOUND IN MEETING WITH DEVON //
-    // The real effect (without the doublecount) is about ~5M removed tracks. IMPORTANT! GetEntries for any hist in the TTree has a misleading number of counts, it quotes 6e7 when in reality it is about 3.7e7 (double check number)
-
-    // In total, it looks like there are ~25M trigger frames (2.5e7) in run 79507, leading to 6e7 tracks (does this sound right?)
-    // Of this, ~1.8e7 have crossing 0 tagged as unusable, and 0.7e7 have crossing 0 tagged as usable
-
     // Create output file
     TFile *outfile = new TFile("raw_trackTSSA_inputs.root", "RECREATE");
     outfile->cd();
@@ -161,8 +130,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
     TH1I *hsphnx_bunchnum = new TH1I("hsphnxbunchnum", "; sphnx bunchnum;", 120, 0, 120);
     TH1I *hbunchnum = new TH1I("hbunchnum", ";bunchnum;", 120, 0, 120);
     TH1I *htrackbunchnum = new TH1I("htrackbunchnum", ";track bunchnum;", 120, 0, 120);
-
-
 
 
     // Asymmetry Inputs
