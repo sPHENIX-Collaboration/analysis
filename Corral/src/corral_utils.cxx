@@ -24,7 +24,7 @@ TChain* corral::BuildInputChain(TTree *tree){
 	//---- no job list (-l): the whole production in one job (useful for testing). The file glob is
 	//---- $CORRAL_TREES if set, else all runs of the WSU copy of ana578 below (ana532 until 2026-09-27, ana573 795xx
 	//---- until 2026-10-26).
-	//----   e.g. export CORRAL_TREES='/path/to/production/outputCollect_*.root'  (quote the glob)
+	//----   e.g. export CORRAL_TREES='/path/to/production/Collect_*.root'  (quote the glob)
 	const char* env	= getenv("CORRAL_TREES");
 	TString GLOB	= (env && *env) ? TString(env) : TString("/rs/rs_grp_rhi/sPHENIX/ana578/*/outputCollect_*.root");
 	TChain *chain	= new TChain("outTree","Collect tree chain");

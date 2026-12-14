@@ -144,6 +144,8 @@
 #include <TFile.h>
 #include <TTree.h>
 
+#include <cctype>
+
 #include <ffamodules/CDBInterface.h>
 
 #include <fun4all/Fun4AllDstInputManager.h>
@@ -520,6 +522,22 @@ void Fun4All_PolySeedsAndTracks_ana585(
   const double baselineDIRA = TpcOnlyTracks ? 0.97 : (isPP ? 0.99 : 0.98);
   std::cout << "CUT MODE: " << (isPP ? "pp (run3pp)" : "O+O (run3oo)") << ", TpcOnlyTracks " << TpcOnlyTracks
             << ", cut set " << cutSet << ", baseline DIRA " << baselineDIRA << std::endl;
+
+  // Output name tag, also from the input file name (2026-12-14): production
+  // tag ana<NNN> + pp/oo (+ _tpconly, _xing0), e.g. ana591pp, ana591oo_tpconly.
+  // Collect file: Collect_<tag>_<run>_<segments>.root.
+  std::string anaTag = "anaUnknown";
+  {
+    const std::string &first = tracksDsts.front();
+    const std::string base = first.substr(first.find_last_of('/') + 1);
+    const size_t p = base.find("_ana");
+    size_t e = (p == std::string::npos) ? 0 : p + 4;
+    while (p != std::string::npos && e < base.size() && std::isdigit(static_cast<unsigned char>(base[e]))) ++e;
+    if (p != std::string::npos && e > p + 4) anaTag = base.substr(p + 1, e - p - 1);
+    else std::cout << "WARNING: no _ana<NNN>_ production tag in " << base << ", output tag uses " << anaTag << std::endl;
+  }
+  const std::string outTag = anaTag + (isPP ? "pp" : "oo") + modeTag + (ReqXing0 ? "_xing0" : "");
+  std::cout << "OUTPUT TAG: " << outTag << std::endl;
   // No setAddTowersToTrackTree() here: the tower grids need calo input,
   // which this macro doesn't read (see Fun4All_PolySeeding_ana573.C).
 
@@ -933,9 +951,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // Collect: single-pass track + KFParticle-v0 analysis tree, reading the
   // KFPreco{KS,LA,AL} containers/track maps registered above - see
   // README_CollectFirstLook.md.
-  std::string collFile = outDir + "outputCollect" + modeTag;
-  if (ReqXing0) collFile += "_xing0";
-  collFile += "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
+  const std::string collFile = outDir + "Collect_" + outTag + "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
 
   Collect *myCollect = new Collect("myCollect");
   myCollect->setVerbosity(0);

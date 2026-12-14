@@ -343,7 +343,7 @@ earlier every-TPC-seed chain.
 ### What changes in the output
 
 - All output files get `_tpconly` in their names:
-  `outputCollect_tpconly_<run>_<segment>.root` and
+  `Collect_<tag>_tpconly_<run>_<segment>.root` (tag e.g. `ana591oo`) and
   `outputKFParticle{KS,LA,AL}_tpconly_<run>_<segment>.root`.
 - The Collect trees have the same layout. The differences: the row vertex is
   the TPC-only vertex; `dcaxy`/`dcaz` are relative to it; `nmvtx`, `nintt`

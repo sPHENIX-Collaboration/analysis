@@ -29,7 +29,7 @@ mkdir -p $OUT
 if [ -s $OUT/segment_entries.txt ]; then
 	echo "using the existing $OUT/segment_entries.txt (no recount)"
 else
-	echo "counting events in $CDIR/outputCollect_*.root ${RUNS:+(runs $RUNS)} ..."
+	echo "counting events in $CDIR/Collect files ${RUNS:+(runs $RUNS)} ..."
 	root -l -b -q "$HERE/count_entries.C(\"$CDIR\",\"$OUT/segment_entries.txt\",\"$RUNS\")" 2>&1 | grep -E "files=|rror"
 fi
 python3 $HERE/make_lists.py $OUT $NEVT $CDIR "$BADSEG"
