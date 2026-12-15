@@ -11,6 +11,7 @@
 #         of <collect_dir>; it is the name used everywhere (root|pdf|log/<dataset>/, corral -d <dataset>).
 # Each list holds contiguous segments of one run, ~nevt_per_list events. Refuses to overwrite an
 # existing list set (move or rename the old folder first).
+# BADSEG=<bad_segments.txt> (env): good-file lists for the vetoed passes (make_lists.py; lists/make_good_lists.bash).
 if [ $# -lt 2 ] || [ $# -gt 4 ]; then
 	echo "usage: $0 <collect_dir> <nevt_per_list> [dataset] [runs]"; exit 1
 fi
@@ -28,8 +29,8 @@ mkdir -p $OUT
 if [ -s $OUT/segment_entries.txt ]; then
 	echo "using the existing $OUT/segment_entries.txt (no recount)"
 else
-	echo "counting events in $CDIR/outputCollect_*.root ${RUNS:+(runs $RUNS)} ..."
+	echo "counting events in $CDIR/Collect files ${RUNS:+(runs $RUNS)} ..."
 	root -l -b -q "$HERE/count_entries.C(\"$CDIR\",\"$OUT/segment_entries.txt\",\"$RUNS\")" 2>&1 | grep -E "files=|rror"
 fi
-python3 $HERE/make_lists.py $OUT $NEVT $CDIR
+python3 $HERE/make_lists.py $OUT $NEVT $CDIR "$BADSEG"
 echo "lists written to $OUT"

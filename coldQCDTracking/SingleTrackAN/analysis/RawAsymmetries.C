@@ -58,6 +58,26 @@ void RawAsym_RelLumi(TH2 *h2_rawAN, TH2 *h2_up, TH2 *h2_down, double rel_lumi)
 
 }
 
+void WeightedAverage(TH1 *h1_asym, TH1 *h1_blue, TH1 *h1_yellow)
+{
+    for (int i=1; i <= h1_blue->GetNbinsX(); i++)
+    {
+        double asym_blue = h1_blue->GetBinContent(i);
+        double asym_yellow = h1_yellow->GetBinContent(i);
+        double error_blue = h1_blue->GetBinError(i);
+        double error_yellow = h1_yellow->GetBinError(i);
+        double weight_blue = 1./std::pow(error_blue, 2);
+        double weight_yellow = 1./std::pow(error_yellow, 2);
+
+
+        double asym = (weight_blue * asym_blue + weight_yellow * asym_yellow ) / (weight_blue + weight_yellow);
+        double error = 1./std::sqrt(weight_blue + weight_yellow);
+
+        h1_asym->SetBinContent(i, asym);
+        h1_asym->SetBinError(i, error);
+    }
+}
+
 
 void RawAsymmetries(int Verbosity = 0)
 {
@@ -388,6 +408,24 @@ void RawAsymmetries(int Verbosity = 0)
         h1pt_yellow_neg_rawANfit_RL->SetBinError( i+1, AN_RL_yellow_neg_pt[i]->GetParError(0) );
     }
 
+    // Compute weighted averages from the blue and yellow beam results
+    TH1D *h1pt_rawANfit = new TH1D("h1pt_rawANfit", ";p_{T};A_{N}*P", nptbins, ptbins);
+    TH1D *h1pt_pos_rawANfit = new TH1D("h1pt_pos_rawANfit", ";p_{T};A_{N}*P", nptbins, ptbins);
+    TH1D *h1pt_neg_rawANfit = new TH1D("h1pt_neg_rawANfit", ";p_{T};A_{N}*P", nptbins, ptbins);
+
+
+    TH1D *h1pt_rawANfit_RL = new TH1D("h1pt_rawANfit_RL", ";p_{T};A_{N}*P", nptbins, ptbins);
+    TH1D *h1pt_pos_rawANfit_RL = new TH1D("h1pt_pos_rawANfit_RL", ";p_{T};A_{N}*P", nptbins, ptbins);
+    TH1D *h1pt_neg_rawANfit_RL = new TH1D("h1pt_neg_rawANfit_RL", ";p_{T};A_{N}*P", nptbins, ptbins);
+
+    WeightedAverage(h1pt_rawANfit, h1pt_blue_rawANfit, h1pt_yellow_rawANfit);
+    WeightedAverage(h1pt_pos_rawANfit, h1pt_blue_pos_rawANfit, h1pt_yellow_pos_rawANfit);
+    WeightedAverage(h1pt_neg_rawANfit, h1pt_blue_neg_rawANfit, h1pt_yellow_neg_rawANfit);
+
+    WeightedAverage(h1pt_rawANfit_RL, h1pt_blue_rawANfit_RL, h1pt_yellow_rawANfit_RL);
+    WeightedAverage(h1pt_pos_rawANfit_RL, h1pt_blue_pos_rawANfit_RL, h1pt_yellow_pos_rawANfit_RL);
+    WeightedAverage(h1pt_neg_rawANfit_RL, h1pt_blue_neg_rawANfit_RL, h1pt_yellow_neg_rawANfit_RL);
+
     // For xF asymmetry
     TH2D *h2xfphi_bspindown_pishift = (TH2D*)h2xfphi_bspindown->Clone("h2xfphi_bspindown_pishift");
     piShift(h2xfphi_bspindown, h2xfphi_bspindown_pishift);
@@ -640,6 +678,24 @@ void RawAsymmetries(int Verbosity = 0)
         h1xf_yellow_neg_rawANfit_RL->SetBinError( i+1, AN_RL_yellow_neg_xf[i]->GetParError(0) );      
 
     }
+
+    // Compute weighted averages from the blue and yellow beam results
+    TH1D *h1xf_rawANfit = new TH1D("h1xf_rawANfit", ";p_{T};A_{N}*P", nxfbins, xfbins);
+    TH1D *h1xf_pos_rawANfit = new TH1D("h1xf_pos_rawANfit", ";p_{T};A_{N}*P", nxfbins, xfbins);
+    TH1D *h1xf_neg_rawANfit = new TH1D("h1xf_neg_rawANfit", ";p_{T};A_{N}*P", nxfbins, xfbins);
+
+
+    TH1D *h1xf_rawANfit_RL = new TH1D("h1xf_rawANfit_RL", ";p_{T};A_{N}*P", nxfbins, xfbins);
+    TH1D *h1xf_pos_rawANfit_RL = new TH1D("h1xf_pos_rawANfit_RL", ";p_{T};A_{N}*P", nxfbins, xfbins);
+    TH1D *h1xf_neg_rawANfit_RL = new TH1D("h1xf_neg_rawANfit_RL", ";p_{T};A_{N}*P", nxfbins, xfbins);
+
+    WeightedAverage(h1xf_rawANfit, h1xf_blue_rawANfit, h1xf_yellow_rawANfit);
+    WeightedAverage(h1xf_pos_rawANfit, h1xf_blue_pos_rawANfit, h1xf_yellow_pos_rawANfit);
+    WeightedAverage(h1xf_neg_rawANfit, h1xf_blue_neg_rawANfit, h1xf_yellow_neg_rawANfit);
+
+    WeightedAverage(h1xf_rawANfit_RL, h1xf_blue_rawANfit_RL, h1xf_yellow_rawANfit_RL);
+    WeightedAverage(h1xf_pos_rawANfit_RL, h1xf_blue_pos_rawANfit_RL, h1xf_yellow_pos_rawANfit_RL);
+    WeightedAverage(h1xf_neg_rawANfit_RL, h1xf_blue_neg_rawANfit_RL, h1xf_yellow_neg_rawANfit_RL);
 
 
     outfile->Write();

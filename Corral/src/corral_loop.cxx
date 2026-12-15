@@ -32,6 +32,8 @@
 #include "PairTypes.h"
 #include "EtaLabels.h"		// h+, h- pages and maps in eta
 #include "finalize_hists.h"	// CorralDir(): where dedxGates_KFP.root lives
+#include "TPRegexp.h"
+#include "TObjString.h"
 
 double fDEDXexpected(double *x, double *par) {	// bichsel function...
 	double amass	= par[1];
@@ -88,6 +90,10 @@ static const double AL_WORSEDCA_CUT	= 0.057;
 
 //---------------------------------------------------------------------------
 void corral::Loop(){
+	//---- isep (near-vertex two-track cut) ON by default for every source. 2026-12-14: briefly OFF from ana591 (601f52260),
+	//---- back ON the same day (user): ana591_81585 isep ON vs OFF (README_ana591, NotchCheck_ana591 p3) -- isep only
+	//---- touches dphi 0-10 deg in R2 and lifts low-Q C(Q) (two-track merging loss removed from sib and mix alike).
+	{ cout<<"corral::Loop -- near-vertex two-track pair cut (isep) "<<(valISepDphi>0?Form("ON: reject abs(dphi*(R=3 cm))<%.1f deg at abs(dy)<1.0, LS and ULS, sibling and mixed",valISepDphi):"OFF")<<endl; }
 
 	if (fChain == 0) return;
 
@@ -159,7 +165,7 @@ void corral::Loop(){
 		if (m==0.0){ double m2 = v0ene[iv0]*v0ene[iv0] - v0ptot[iv0]*v0ptot[iv0]; m = (m2>0.) ? sqrt(m2) : 0.; }
 		int k	= (v0pid[iv0]==310) ? 0 : (v0pid[iv0]==3122) ? 1 : (v0pid[iv0]==-3122) ? 2 : -1;
 		if (k<0) return true;
-		return fabs(m-V0PEAK_MU[k]) < V0PEAK_NSIG*V0PEAK_SIG[k];
+		return fabs(m-v0PeakMu[k]) < V0PEAK_NSIG*v0PeakSig[k];
 	};
 	//---- PID of track it: 0 pi, 1 K, 2 p, 3 unidentified (README_PID.md sec 1)
 	auto pidOf	= [&](int it){
@@ -1193,6 +1199,20 @@ void corral::Loop(){
 	if (nentries>nentriesfile){ nentries = nentriesfile; }
 	cout<<"corral::Loop -- Event Loop over "<<nentries<<" events starting..."<<endl;	
 	//
+	//---- tpconly source defaults (2026-12-12, user), set before the pre-passes (they use the track cuts):
+	//---- SiPhiMask = a silicon defect (vertex phi [70,83) deg): no meaning without silicon, so OFF (SiPhi_tpconly.C on 79513:
+	//---- no hole in tpconly, 3.3-3.5% of tracks there vs 3.6% flat). |dcaxy| < 1.0 cm unless a "dxyNN" token is given: the
+	//---- rho0 region (prompt) is complete at 1 cm, the pi+pi- y~0 excess (secondaries) grows with dcaxy (DcaScan_tpconly,
+	//---- README_ana585pp_tpconly 12-12); K0S etc. come from KFP vertices, not from the track dcaxy.
+	{ TString src = getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
+	  if (src.Contains("_tpconly")){
+		if (doSiPhiMask){ doSiPhiMask = false; cout<<"corral::Loop -- tpconly source ("<<src<<"): SiPhiMask OFF (no silicon)"<<endl; }
+		if (!RunString.Contains("dxy",TString::kIgnoreCase)){ valDcaxyCut = 1.0; cout<<"corral::Loop -- tpconly source ("<<src<<"): track |dcaxy| < 1.0 cm (tpconly default)"<<endl; }
+		//---- V0 mass peaks of TPC-only tracking (wider, slightly lower): fit Gaussian + pol2, 79513 ~10M events, 100 Collect files
+		//---- (ana585_meta/V0Decay_ana585meta.C, 2026-12-12); window stays +-V0PEAK_NSIG sigma
+		const double muT[3] = {0.4912, 1.1149, 1.1143}, sgT[3] = {0.0094, 0.0041, 0.0033};
+		for (int k=0;k<3;k++){ v0PeakMu[k] = muT[k]; v0PeakSig[k] = sgT[k]; }
+		cout<<"corral::Loop -- tpconly source ("<<src<<"): V0 peaks K0S "<<muT[0]<<"+-"<<sgT[0]<<", La "<<muT[1]<<"+-"<<sgT[1]<<", Lbar "<<muT[2]<<"+-"<<sgT[2]<<" GeV (+-"<<V0PEAK_NSIG<<" sigma)"<<endl; } }
 	if (doXTFClean) BuildXTFLosers(nentries);	// sec 18.22
 	if (doTFDup)    BuildTFDupRows(nentries);	// overlapping-TF collision copies
 	if (doIsoVtx)   BuildIsoRows(nentries);		// isolated vertices only (isovtxNNZZ)
@@ -1223,12 +1243,19 @@ void corral::Loop(){
 	long nSkippedMultiVtx	= 0;	// nvtxXing > 1
 	long nRowsRead			= 0, nEvtTracks = 0;	// info/count_*: rows read, events reaching the track loop
 	TString segVetoFile		= "";
+	//---- ZB upper limit per data source (pp 390, O+O 375): CORRAL_SOURCE (run_m_array.slurm: the list is a node-local copy then),
+	//---- else the list's folder (lists/<set>/...), else the dataset name
+	{ const TString zsrc = getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
+	  zbHi	= ZBHiFor(zsrc); zbLo = ZBLoFor(zsrc); }	// ZB lower limit per production (2026-12-14: 25 from ana591 on)
+	if (xingSel==3) cout<<"corral::Loop -- ZB crossings "<<zbLo<<".."<<zbHi<<(zbHi==ZB_HI_OO ? " (O+O)" : "")<<endl;
 	if (doSegVeto){
 		if (getenv("CORRAL_SEGVETO")) segVetoFile = getenv("CORRAL_SEGVETO");
 		else if (ListName!=""){
 			TString ldir = gSystem->DirName(ListName.Data()), prod = gSystem->BaseName(ldir.Data());
-			int n = prod.BeginsWith("ana") ? 3 : 0; while (n>0 && n<prod.Length() && isdigit(prod[n])) n++;
-			if (n>3) prod.Remove(n);
+			//---- data source = anaNNN + collision system + tracking (2026-12-10): ana585 (pp Si+TPC), ana585oo,
+			//---- ana585pp_tpconly, ana585oo_tpconly, ana585auau ...; a run or group after it is not part of it
+			TObjArray* ms = TPRegexp("^(ana[0-9]+(pp|oo|auau)?(_tpconly)?)").MatchS(prod);
+			if (ms->GetEntriesFast()>1) prod = ((TObjString*)ms->At(1))->GetString(); delete ms;
 			segVetoFile = TString(gSystem->DirName(ldir.Data()))+"/"+prod+"/bad_segments.txt";
 		}
 		std::ifstream fv(segVetoFile.Data());
@@ -1302,7 +1329,7 @@ void corral::Loop(){
 		}
 		if (xingSel>0){
 			int xs	= (*crossing)==0 ? 1 : (((*crossing)>=XNEAR_LO && (*crossing)<=XNEAR_HI) ? 2 :
-					  (((*crossing)>=ZB_LO && (*crossing)<=ZB_HI) ? 3 : 4));		// 4 = readout edges, in no sample
+					  (((*crossing)>=zbLo && (*crossing)<=zbHi) ? 3 : 4));		// 4 = readout edges, in no sample
 			if (xs!=xingSel){
 				++nSkippedXing;
 				continue;
@@ -3866,7 +3893,7 @@ void corral::Loop(){
 			TLine *lx = 0;
 			for (double xn : {XNEAR_LO-0.5,XNEAR_HI+0.5}){ if (xn<xlo || xn>xhi) continue; lx = new TLine(xn,ylo,xn,yhi); lx->SetLineColor(kGray+1); lx->SetLineWidth(1); lx->Draw(); }
 			TLine *lz = 0;
-			for (double xz : {ZB_LO-0.5,ZB_HI+0.5}){ if (xz<xlo || xz>xhi) continue; lz = new TLine(xz,ylo,xz,yhi); lz->SetLineColor(kMagenta+2); lz->SetLineStyle(2); lz->SetLineWidth(2); lz->Draw(); }
+			for (double xz : {zbLo-0.5,zbHi+0.5}){ if (xz<xlo || xz>xhi) continue; lz = new TLine(xz,ylo,xz,yhi); lz->SetLineColor(kMagenta+2); lz->SetLineStyle(2); lz->SetLineWidth(2); lz->Draw(); }
 			for (int c=0;c<NXTRIGCL;c++) if (dh[c]->GetEntries()>0) dh[c]->Draw(Form("%s same",dopt));
 			if (row==0 && k==1){
 				TLegend *lg = new TLegend(0.15,0.80,0.96,0.90); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.032); lg->SetNColumns(4);	// 2 rows x 4 columns across the frame
@@ -3874,7 +3901,7 @@ void corral::Loop(){
 				TLine *lnx = new TLine(); lnx->SetLineColor(kGray+1); lnx->SetLineWidth(1);
 				lg->AddEntry(lnx,Form("NearX0 [%d,%d]",XNEAR_LO,XNEAR_HI),"l");
 				TLine *ll = new TLine(); ll->SetLineColor(kMagenta+2); ll->SetLineStyle(2); ll->SetLineWidth(2);
-				lg->AddEntry(ll,Form("ZB [%d,%d]",ZB_LO,ZB_HI),"l");
+				lg->AddEntry(ll,Form("ZB [%d,%d]",zbLo,zbHi),"l");
 				lg->Draw();
 			}
 		}
@@ -4961,10 +4988,8 @@ void corral::Loop(){
 
 //---------------------------------------------------------------------------
 bool corral::AcceptEvent(){
-	if (      (*vtxx)  < -0.5 ) return false;
-	if (      (*vtxx)  >  0.5 ) return false;
-	if (      (*vtxy)  < -0.5 ) return false;
-	if (      (*vtxy)  >  0.5 ) return false;
+	if ( fabs((*vtxx)) > valVxyMax ) return false;	// default 0.5 cm ("vxyNN" overrides)
+	if ( fabs((*vtxy)) > valVxyMax ) return false;
 	if ( fabs((*vtxz)) > valVzMax ) return false;	// default 16 cm ("vzNN" overrides), README_SplitTracks573 sec 30
 	return true;
 }

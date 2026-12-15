@@ -35,7 +35,7 @@
  *      (PHSimpleVertexFinder). Tracks and vertices go to the default
  *      SvtxTrackMap/SvtxVertexMap (PHTrackCleaner only works on SvtxTrackMap),
  *      which KFP (useTPConlyTracks) and Collect (setTpcOnlyTracks) read. Extends
- *      the V0 decay radius reach to ~30 cm. Output file names get
+ *      the V0 decay radius reach beyond 30 cm. Output file names get
  *      "_tpconly". Needs coresoftware PR 4505 (TPC-seed crossing in the
  *      fitter, PHActsVertexPropagator::setVertexMapName): until it is in a
  *      release, run with a build of it first in LD_LIBRARY_PATH and
@@ -144,6 +144,8 @@
 #include <TFile.h>
 #include <TTree.h>
 
+#include <cctype>
+
 #include <ffamodules/CDBInterface.h>
 
 #include <fun4all/Fun4AllDstInputManager.h>
@@ -223,10 +225,10 @@ namespace
   }
 
   // KFP cut sets (2026-12-06), applied on top of the baseline set in the
-  // macro. species: 0 KS, 1 LA, 2 AL. The pp Si+TPC set (e-cuts, from ana581)
-  // stays in the UseEcuts blocks of the macro. Derivation names in the
-  // authors' notes: OO_SiTPC = "oo1", pp_TPConly = "tpcppE",
-  // OO_TPConly = "tpcoo1", pp_SiTPC = "ana581e".
+  // macro. species: 0 KS, 1 LA, 2 AL. The pp Si+TPC set (S/sqrt(N) optimum on
+  // ana591 run 81585, 2026-12-13; ana581 e-cuts before) stays in the UseEcuts
+  // blocks of the macro. Derivation names in the authors' notes: OO_SiTPC =
+  // "oo1", pp_TPConly = "tpcppE", OO_TPConly = "tpcoo1", pp_SiTPC = "pp591".
   //   OO_SiTPC   : O+O, Si+TPC tracks. S/sqrt(N) optimum, incl. the preselection
   //                it was evaluated with (KS pair DCA <= 0.1, vertex chi2/nDoF <= 30)
   //   pp_TPConly : pp, TPC-only tracks. Efficiency first ("e-cuts"): stacked
@@ -235,12 +237,21 @@ namespace
   //                exists for O+O TPC-only: no narrow peak at loose cuts)
   // setMinTPChits counts TPC fit states; the offline cut was on TPC seed
   // clusters (26 = offline ">= 25.5").
+  // Upper transverse decay length of the TPC-only sets. Was 30 cm, which cut
+  // the TPC-only K0S off sharply at 30 cm (pp 79513, ana585). 80 cm = outer
+  // edge of the TPC; in practice the daughters' TPC hit floor limits the reach
+  // first.
+  const float maxDecayLengthXY_TPConly = 80.;
+  // Same for the Si+TPC sets (pp_SiTPC e-cut blocks, OO_SiTPC). Was 30 cm.
+  // Daughters need MVTX >= 2 and INTT >= 1 hits; the outer MVTX layer is at
+  // ~4 cm, so real V0s end at ~3-4 cm and candidates further out are fakes.
+  const float maxDecayLengthXY_SiTPC = 5.;
   void applyCutSet(KFParticle_sPHENIX *k, const std::string &set, int species)
   {
     const bool ks = (species == 0);
     if (set == "OO_SiTPC")
     {
-      k->setDecayLengthRange_XY(0, 30);
+      k->setDecayLengthRange_XY(0, maxDecayLengthXY_SiTPC);
       k->setMaximumVertexchi2nDOF(30);
       if (ks)
       {
@@ -267,7 +278,7 @@ namespace
       k->setMinDIRA(0.97);
       if (ks)
       {
-        k->setDecayLengthRange_XY(0.5, 30);
+        k->setDecayLengthRange_XY(0.5, maxDecayLengthXY_TPConly);
         k->setMotherPV_DCA(2.6);
         k->setMaximumTrackchi2nDOF(9);
         k->setMaximumDaughterDCA(0.4);
@@ -277,7 +288,7 @@ namespace
       }
       else
       {
-        k->setDecayLengthRange_XY(1.2, 30);
+        k->setDecayLengthRange_XY(1.2, maxDecayLengthXY_TPConly);
         k->setMaximumTrackchi2nDOF(40);
         k->setMinimumTrackPT(0.14);
       }
@@ -288,7 +299,7 @@ namespace
       if (ks)
       {
         k->setMinDIRA(0.98);
-        k->setDecayLengthRange_XY(2.5, 30);
+        k->setDecayLengthRange_XY(2.5, maxDecayLengthXY_TPConly);
         k->setMotherPV_DCA(1.0);
         k->setMaximumTrackchi2nDOF(9);
         k->setMaximumDaughterDCA(0.3);
@@ -299,7 +310,7 @@ namespace
       else
       {
         k->setMinDIRA(0.988);
-        k->setDecayLengthRange_XY(4, 30);
+        k->setDecayLengthRange_XY(4, maxDecayLengthXY_TPConly);
         k->setMotherPV_DCA(1.0);
         k->setMaximumTrackchi2nDOF(20);
         k->setMaximumDaughterDCA(0.2);
@@ -322,7 +333,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     // KFP cuts still have to be set - 2026-12-04)
     const bool SaveKFPRootfiles = false,
     // false (default): Si+TPC production tracks; true: TPC-only tracking
-    // (all TPC seeds, own vertices; V0s out to ~30 cm) - see top
+    // (all TPC seeds, own vertices; V0s beyond 30 cm) - see top
     const bool TpcOnlyTracks = false)
 {
   const std::vector<std::string> tracksDsts = tracksFiles(tracksInput);
@@ -470,8 +481,8 @@ void Fun4All_PolySeedsAndTracks_ana585(
   const bool ReqXing0 = false;
   // UseEcuts: false = baseline DIRA only (cut-derivation samples) -
   // everything else left open for downstream cut-tuning.
-  // true = additionally apply the ana581 "e-cuts" per species (derived
-  // 2026-10-31, README_settingKFPcuts_ana581.md) directly at
+  // true = additionally apply the pp Si+TPC cuts per species (ana591 run
+  // 81585 S/sqrt(N) optimum, 2026-12-13; ana581 e-cuts before) directly at
   // KFParticle_sPHENIX reconstruction time, layered on top of the
   // DIRA>=0.99 baseline below. Not a macro parameter (need not be settable externally per
   // author request 2026-09-18) - edit this line directly to switch modes.
@@ -493,7 +504,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // pp e-cuts were derived on silicon tracks (~50 um pointing) and remove
   // almost every TPC-only V0, so TPC-only tracks have their own sets.
   // Cut set per (system, tracks), 2026-12-06 (applyCutSet above):
-  //   pp  + Si+TPC  : pp_SiTPC   (UseEcuts blocks), baseline DIRA 0.99
+  //   pp  + Si+TPC  : pp_SiTPC   (UseEcuts blocks, ana591 cuts 2026-12-13), baseline DIRA 0.99
   //   O+O + Si+TPC  : OO_SiTPC,   baseline DIRA 0.98
   //   pp  + TPC-only: pp_TPConly, baseline DIRA 0.97
   //   O+O + TPC-only: OO_TPConly, baseline DIRA 0.97
@@ -511,6 +522,22 @@ void Fun4All_PolySeedsAndTracks_ana585(
   const double baselineDIRA = TpcOnlyTracks ? 0.97 : (isPP ? 0.99 : 0.98);
   std::cout << "CUT MODE: " << (isPP ? "pp (run3pp)" : "O+O (run3oo)") << ", TpcOnlyTracks " << TpcOnlyTracks
             << ", cut set " << cutSet << ", baseline DIRA " << baselineDIRA << std::endl;
+
+  // Output name tag, also from the input file name (2026-12-14): production
+  // tag ana<NNN> + pp/oo (+ _tpconly, _xing0), e.g. ana591pp, ana591oo_tpconly.
+  // Collect file: Collect_<tag>_<run>_<segments>.root.
+  std::string anaTag = "anaUnknown";
+  {
+    const std::string &first = tracksDsts.front();
+    const std::string base = first.substr(first.find_last_of('/') + 1);
+    const size_t p = base.find("_ana");
+    size_t e = (p == std::string::npos) ? 0 : p + 4;
+    while (p != std::string::npos && e < base.size() && std::isdigit(static_cast<unsigned char>(base[e]))) ++e;
+    if (p != std::string::npos && e > p + 4) anaTag = base.substr(p + 1, e - p - 1);
+    else std::cout << "WARNING: no _ana<NNN>_ production tag in " << base << ", output tag uses " << anaTag << std::endl;
+  }
+  const std::string outTag = anaTag + (isPP ? "pp" : "oo") + modeTag + (ReqXing0 ? "_xing0" : "");
+  std::cout << "OUTPUT TAG: " << outTag << std::endl;
   // No setAddTowersToTrackTree() here: the tower grids need calo input,
   // which this macro doesn't read (see Fun4All_PolySeeding_ana573.C).
 
@@ -718,26 +745,26 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_ks->setMotherPT(0);
   kfparticle_ks->setMaximumMotherVertexVolume(FLT_MAX);
   if (UseEcuts){
-    // ana581 e-cuts, derived 2026-10-31 from the ana581 dira99 batches
-    // (79516+79514 combined, Nmvtx>=2) - see README_settingKFPcuts_ana581.md.
-    // Efficiency/purity are vs a |PVz|<10 && decayLength_xy<=30 &&
-    // nPrimaryVerticesOfBC==1 baseline (the sample Corral keeps):
-    // eff=0.935, purity=0.989, S/B=90 (old ana532 e-cuts on the same data:
-    // 0.919/0.956/22). DIRA is back to the DIRA99 baseline (0.99) - the
-    // extra tightening cost efficiency once the PV_DCA_sig cut was in.
-    // PV_DCA_StdDev here = the tree's track_N_PV_DCA_sig: KFP's
-    // calcMinPV_DCA() only uses PVs in the track's own crossing (upstream fix,
-    // in ~/install_ana581), so for nvtxXing==1 crossings it is exactly the
-    // candidate's own-vertex value. decayLength_xy<=30 removes fake large-R
-    // candidates (no real V0s there today); kept loose on purpose so
-    // TPC-only V0s can show up as tracking improves.
+    // pp Si+TPC cuts for ana591, derived 2026-12-13 from a DIRA>=0.99-only
+    // sample of run 81585 (9000 segments, Nmvtx>=2) by maximizing the peak
+    // significance S/sqrt(N) (coordinate ascent over the cuts below, signal
+    // from a fixed-shape template fit), then rounding. Vs |PVz|<10 &&
+    // decayLength_xy<=5 && nPrimaryVerticesOfBC==1 (the sample Corral keeps):
+    // signal 0.98, purity 0.95, S/sqrt(N) 1144 (the ana581 cuts on the same
+    // data: 0.93 / 0.97 / 1129). Only track PV_DCA_StdDev and the decay
+    // length do real work; mother PV_DCA, track chi2/nDoF, pair DCA and
+    // vertex chi2/nDoF are the loose limits the optimization started from.
+    // PV_DCA_StdDev = the tree's track_N_PV_DCA_sig (KFP uses only PVs in the
+    // track's crossing, so for nvtxXing==1 it is the own-vertex value).
+    // Derived at high rate (81585); not checked on the low-rate golden runs.
     kfparticle_ks->setMinDIRA(0.99);
-    kfparticle_ks->setDecayLengthRange(0.1, FLT_MAX);
-    kfparticle_ks->setDecayLengthRange_XY(0, 30);
-    kfparticle_ks->setMotherPV_DCA(0.12);
-    kfparticle_ks->setMaximumTrackchi2nDOF(13.33);
-    kfparticle_ks->setMaximumDaughterDCA(0.0133);
-    kfparticle_ks->setMinimumTrackPV_DCA_StdDev(66.67);
+    kfparticle_ks->setDecayLengthRange(0.06, FLT_MAX);
+    kfparticle_ks->setDecayLengthRange_XY(0, maxDecayLengthXY_SiTPC);
+    kfparticle_ks->setMotherPV_DCA(0.5);
+    kfparticle_ks->setMaximumTrackchi2nDOF(60);
+    kfparticle_ks->setMaximumDaughterDCA(0.1);
+    kfparticle_ks->setMaximumVertexchi2nDOF(30);
+    kfparticle_ks->setMinimumTrackPV_DCA_StdDev(12);
   }
   applyCutSet(kfparticle_ks, cutSet, 0);  // O+O and TPC-only sets (2026-12-06)
 
@@ -804,22 +831,20 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_la->setMotherPT(0);
   kfparticle_la->setMaximumMotherVertexVolume(FLT_MAX);
   if (UseEcuts){
-    // ana581 e-cuts ("option C"), derived 2026-10-31 from the ana581 dira99
-    // batches (79516+79514 combined, Nmvtx>=2) - see
-    // README_settingKFPcuts_ana581.md. Same values for LA and AL
-    // (except mother PV_DCA, unchanged from ana532). Vs a |PVz|<10 &&
-    // decayLength_xy<=30 && nPrimaryVerticesOfBC==1 baseline: eff=0.889,
-    // purity=0.600, S/B=1.50 (old ana532 e-cuts on the same data: 0.956/0.333/0.50).
-    // New: track pT, pair DCA, track chi2/nDoF, track PV_DCA_sig (crossing-
-    // matched in KFP, exact for nvtxXing==1) and the decayLength_xy upper
-    // limit (fake large-R candidates; loose for future TPC-only V0s).
-    kfparticle_la->setMinDIRA(0.9915);
-    kfparticle_la->setDecayLengthRange_XY(0.0267, 30);
-    kfparticle_la->setMotherPV_DCA(1.6);
-    kfparticle_la->setMinimumTrackPT(0.1333);
-    kfparticle_la->setMaximumDaughterDCA(0.06);
-    kfparticle_la->setMaximumTrackchi2nDOF(33.33);
-    kfparticle_la->setMinimumTrackPV_DCA_StdDev(5.333);
+    // pp Si+TPC cuts for ana591 (see the K_S0 block): S/sqrt(N) optimum on
+    // run 81585, rounded, same values for LA and AL. Vs |PVz|<10 &&
+    // decayLength_xy<=5 && nPrimaryVerticesOfBC==1:
+    // signal 0.94, purity 0.87, S/sqrt(N) 353 (ana581 cuts: 0.94 / 0.75 / 328).
+    // Track chi2/nDoF, track PV_DCA_StdDev and the decayLength_xy lower limit
+    // do the work; no track pT cut (it only cost signal), DIRA at the 0.99
+    // floor of the derivation sample. Not checked on the low-rate golden runs.
+    kfparticle_la->setMinDIRA(0.99);
+    kfparticle_la->setDecayLengthRange_XY(0.09, maxDecayLengthXY_SiTPC);
+    kfparticle_la->setMotherPV_DCA(1.0);
+    kfparticle_la->setMaximumDaughterDCA(0.025);
+    kfparticle_la->setMaximumTrackchi2nDOF(11);
+    kfparticle_la->setMaximumVertexchi2nDOF(30);
+    kfparticle_la->setMinimumTrackPV_DCA_StdDev(11);
   }
   applyCutSet(kfparticle_la, cutSet, 1);
 
@@ -888,22 +913,20 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_al->setMotherPT(0);
   kfparticle_al->setMaximumMotherVertexVolume(FLT_MAX);
   if (UseEcuts){
-    // ana581 e-cuts ("option C"), derived 2026-10-31 from the ana581 dira99
-    // batches (79516+79514 combined, Nmvtx>=2) - see
-    // README_settingKFPcuts_ana581.md. Same values for LA and AL
-    // (except mother PV_DCA, unchanged from ana532). Vs a |PVz|<10 &&
-    // decayLength_xy<=30 && nPrimaryVerticesOfBC==1 baseline: eff=0.911,
-    // purity=0.529, S/B=1.12 (old ana532 e-cuts on the same data: 0.942/0.228/0.30).
-    // New: track pT, pair DCA, track chi2/nDoF, track PV_DCA_sig (crossing-
-    // matched in KFP, exact for nvtxXing==1) and the decayLength_xy upper
-    // limit (fake large-R candidates; loose for future TPC-only V0s).
-    kfparticle_al->setMinDIRA(0.9915);
-    kfparticle_al->setDecayLengthRange_XY(0.0267, 30);
-    kfparticle_al->setMotherPV_DCA(1.733);
-    kfparticle_al->setMinimumTrackPT(0.1333);
-    kfparticle_al->setMaximumDaughterDCA(0.06);
-    kfparticle_al->setMaximumTrackchi2nDOF(33.33);
-    kfparticle_al->setMinimumTrackPV_DCA_StdDev(5.333);
+    // pp Si+TPC cuts for ana591 (see the K_S0 block): S/sqrt(N) optimum on
+    // run 81585, rounded, same values for LA and AL. Vs |PVz|<10 &&
+    // decayLength_xy<=5 && nPrimaryVerticesOfBC==1:
+    // signal 0.93, purity 0.87, S/sqrt(N) 305 (ana581 cuts: 0.95 / 0.74 / 283).
+    // Track chi2/nDoF, track PV_DCA_StdDev and the decayLength_xy lower limit
+    // do the work; no track pT cut (it only cost signal), DIRA at the 0.99
+    // floor of the derivation sample. Not checked on the low-rate golden runs.
+    kfparticle_al->setMinDIRA(0.99);
+    kfparticle_al->setDecayLengthRange_XY(0.09, maxDecayLengthXY_SiTPC);
+    kfparticle_al->setMotherPV_DCA(1.0);
+    kfparticle_al->setMaximumDaughterDCA(0.025);
+    kfparticle_al->setMaximumTrackchi2nDOF(11);
+    kfparticle_al->setMaximumVertexchi2nDOF(30);
+    kfparticle_al->setMinimumTrackPV_DCA_StdDev(11);
   }
   applyCutSet(kfparticle_al, cutSet, 2);
 
@@ -928,9 +951,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // Collect: single-pass track + KFParticle-v0 analysis tree, reading the
   // KFPreco{KS,LA,AL} containers/track maps registered above - see
   // README_CollectFirstLook.md.
-  std::string collFile = outDir + "outputCollect" + modeTag;
-  if (ReqXing0) collFile += "_xing0";
-  collFile += "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
+  const std::string collFile = outDir + "Collect_" + outTag + "_" + std::to_string(runnumber) + "_" + segLabel + ".root";
 
   Collect *myCollect = new Collect("myCollect");
   myCollect->setVerbosity(0);
