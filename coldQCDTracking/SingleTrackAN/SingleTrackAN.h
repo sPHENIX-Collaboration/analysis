@@ -4,6 +4,9 @@
 #define SINGLETRACKAN_H
 
 #include <fun4all/SubsysReco.h>
+#include <bcolumicount/StreamingLumiInfo.h>
+#include <uspin/SpinDBContent.h>
+#include <uspin/SpinDBContentv1.h>
 
 #include <string>
 #include <array>
@@ -103,6 +106,9 @@ class SingleTrackAN : public SubsysReco
   uint64_t bcowindowhigh;
   bool usable_bco_tag;
   bool doublecount;
+
+  SpinDBContent* spindb = nullptr;
+  StreamingLumiInfo* streaming_lumi_info = nullptr;
 
   TTree *singleTrackTree = nullptr;
   TTree *runTree = nullptr;

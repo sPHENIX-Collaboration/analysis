@@ -24,7 +24,7 @@ TChain* corral::BuildInputChain(TTree *tree){
 	//---- no job list (-l): the whole production in one job (useful for testing). The file glob is
 	//---- $CORRAL_TREES if set, else all runs of the WSU copy of ana578 below (ana532 until 2026-09-27, ana573 795xx
 	//---- until 2026-10-26).
-	//----   e.g. export CORRAL_TREES='/path/to/production/outputCollect_*.root'  (quote the glob)
+	//----   e.g. export CORRAL_TREES='/path/to/production/Collect_*.root'  (quote the glob)
 	const char* env	= getenv("CORRAL_TREES");
 	TString GLOB	= (env && *env) ? TString(env) : TString("/rs/rs_grp_rhi/sPHENIX/ana578/*/outputCollect_*.root");
 	TChain *chain	= new TChain("outTree","Collect tree chain");
@@ -116,7 +116,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
   , NTPCCUT(18)				// LL=8 (inclusive), 18 is open but better
   , PTMINCUT(0.1)
   , valFullMVTX(2), valFullMVTXdinv(0.0), valPregateDEta(0.040)	// README_SplitTracks573 sec 14/15/18:
-  , valTSepDy(0.06), valTSepDphi(2.0), valISepDphi(2.), valVzMax(16.), valNchLo(0), valNchHi(9999), valFinZMax(8.)							// constants except dps / tsepm (tokens)
+  , valTSepDy(0.06), valTSepDphi(2.0), valISepDphi(2.), valVzMax(16.), valVxyMax(0.5), valNchLo(0), valNchHi(9999), valFinZMax(8.)							// constants except dps / tsepm (tokens)
   , valDPsW(2.0), valDPsR(0.06)
   , nentriesfile(0)
   , fChain(BuildInputChain(tree))
@@ -183,6 +183,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
   , v0indtr1(fReader,"v0indtr1")
   , v0indtr2(fReader,"v0indtr2")
 {
+	for (int k=0;k<3;k++){ v0PeakMu[k] = V0PEAK_MU[k]; v0PeakSig[k] = V0PEAK_SIG[k]; }	// tpconly sources override in Loop
 	//
 	gPrintViaErrorHandler = kTRUE;
 	gErrorIgnoreLevel = kWarning;
@@ -348,7 +349,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		saneOrDie("tsepmYYPP (dy)",valTSepDy,0.02,0.10);
 		saneOrDie("tsepmYYPP (dphi*)",valTSepDphi,1.0,4.0);
 	}
-	//---- near-vertex two-track cut (sec 29): ON by default at 2.0 deg (user, 2026-09-28). "noisep" turns it off (tested
+	//---- near-vertex two-track cut (sec 29): ON by default at 2.0 deg (user, 2026-09-28; kept for ana591, 2026-12-14). "noisep" turns it off (tested
 	//---- first: it contains "isep"); "isepPPP" sets the half-width, 0.3-4.0 deg. No other token contains "isep".
 	if (RunString.Contains("noisep",TString::kIgnoreCase)){
 		valISepDphi	= 0.;
@@ -366,6 +367,15 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		saneOrDie("vzNN",valVzMax,6.,16.);
 	}
 	cout<<"reader::reader -- event abs(zvtx) < "<<valVzMax<<" cm"<<endl;
+	//---- "vxyNN": event |vtx x|,|vtx y| max in NN/10 cm, 0.2-3.0 (default 0.5; tpconly vertices are ~0.3 cm wide in x,y,
+	//---- README_ana585pp_tpconly 12-12). Checked clean against every other token (none contains "vxy").
+	if (RunString.Contains("vxy",TString::kIgnoreCase)){
+		int ij	= RunString.Index("vxy",0,TString::kIgnoreCase);
+		TString sw = RunString(ij+3,2);
+		valVxyMax	= sw.IsDigit() ? atoi(sw.Data())/10. : -1;
+		saneOrDie("vxyNN",valVxyMax,0.2,3.0);
+	}
+	cout<<"reader::reader -- event abs(vtx x), abs(vtx y) < "<<valVxyMax<<" cm"<<endl;
 	//---- "nchLLHH": event multiplicity class LL <= N_ch <= HH (README_CQcomparison.md sec 2.1). Checked clean against every
 	//---- other token (none contains "nch").
 	if (RunString.Contains("nch",TString::kIgnoreCase)){
@@ -384,7 +394,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		valFinZMax	= sw.IsDigit() ? atoi(sw.Data()) : -1;
 		saneOrDie("fzNN",valFinZMax,2.,16.);
 	}
-	cout<<"reader::reader -- near-vertex two-track pair cut (isep) "<<(valISepDphi>0?Form("ON: reject abs(dphi*(R=3 cm))<%.1f deg at abs(dy)<1.0, LS and ULS, sibling and mixed",valISepDphi):"OFF")<<endl;
+	//---- the isep setting is printed at the start of Loop()
 	cout<<"reader::reader -- LS pregate: centred on the split peak, abs(dphi) within "<<valDPsW<<" deg of dphi0(R="<<valDPsR<<" m), deta semi-axis "<<valPregateDEta<<endl;
 	//---- "noMVTX": OFF switch for LS path 3 (the MVTX-match path), README_SplitTracks573 sec 22. Checked clean
 	//---- against every other token (none contains "mvtx").
@@ -568,7 +578,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	}
 	cout<<"reader::reader -- crossing selection: "<<(xingSel==1?TString("Xing0 -- crossing==0 only (triggered collision)"):
 		xingSel==2?TString::Format("NearX0 -- %d<=crossing<=%d, crossing!=0 (trigger neighbours)",XNEAR_LO,XNEAR_HI):
-		xingSel==3?TString::Format("ZB -- %d<=crossing<=%d (streaming, away from the trigger and the readout edges)",ZB_LO,ZB_HI):TString("all crossings"))<<endl;
+		xingSel==3?TString::Format("ZB -- %d(%d from ana591)<=crossing<=%d pp, %d O+O (streaming, away from the trigger and the readout edges; set in Loop from the data source)",ZB_LO,ZB_LO_591,ZB_HI,ZB_HI_OO):TString("all crossings"))<<endl;
 	//
 	if (RunString.Contains("548",TString::kIgnoreCase)){ FinePhiBinning = true; }
 	if (FinePhiBinning){ cout<<"reader::reader -- FinePhiBinning enabled..."<<endl; }
@@ -622,9 +632,9 @@ TString corral::SettingsText(){
 	TString s;
 	auto L	= [&](const TString &t){ s += t; s += "\n"; };
 	auto on	= [](bool b){ return b ? "ON" : "OFF"; };
-	L(Form("events: |vtx x|,|vtx y| < 0.5 cm, |z_{vtx}| < %.0f cm in %d slices (the physics range is chosen in Finalize, fz)",valVzMax,valZvtxNB));
+	L(Form("events: |vtx x|,|vtx y| < %.1f cm, |z_{vtx}| < %.0f cm in %d slices (the physics range is chosen in Finalize, fz)",valVxyMax,valVzMax,valZvtxNB));
 	L(TString("crossing selection: ")+(xingSel==0 ? TString("AllX (all crossings)") : xingSel==1 ? TString("Xing0 (crossing 0, the triggered collision)") :
-		xingSel==2 ? TString::Format("NearX0 (%d..%d without 0)",XNEAR_LO,XNEAR_HI) : TString::Format("ZB (%d..%d)",ZB_LO,ZB_HI)));
+		xingSel==2 ? TString::Format("NearX0 (%d..%d without 0)",XNEAR_LO,XNEAR_HI) : TString::Format("ZB (%d..%d)",zbLo,zbHi)));
 	L(Form("segment veto (default; AllSeg = off) %s;  isolated vertices (isovtx) %s",on(doSegVeto),doIsoVtx ? Form("ON: +-%d crossings, |dz| < %.0f cm",valIsoNX,valIsoDZ) : "OFF"));
 	if (!hasEtot) L("calorimeter totals (etotem..etotepd): not in these trees, calorimeter QA empty");
 	L(TString("multi-vertex crossings (nvtxXing > 1): ")+(!hasNvtxXing ? "no nvtxXing branch in these trees (Collect before 2026-10-13), all kept" : doSkipMultiVtx ? "skipped (default; multivtx = keep)" : "kept (multivtx)"));
@@ -640,7 +650,7 @@ TString corral::SettingsText(){
 	L(Form("pair p_{T} min: pi %.2f, K %.2f, p %.2f GeV/c;  |y| max: pi %.2f, K %.2f, p %.2f, V0 %.2f;  h+- |eta| < %.2f",
 		Species_ptmin[0],Species_ptmin[1],Species_ptmin[2],Species_yu[0],Species_yu[1],Species_yu[2],Species_yu[5],Hadron_etau));
 	L(Form("V0s in pairs: within %.0f sigma of the mass peak (K0S %.4f+-%.4f, La %.4f+-%.4f, Lbar %.4f+-%.4f GeV); daughters in no pair type",
-		V0PEAK_NSIG,V0PEAK_MU[0],V0PEAK_SIG[0],V0PEAK_MU[1],V0PEAK_SIG[1],V0PEAK_MU[2],V0PEAK_SIG[2]));
+		V0PEAK_NSIG,v0PeakMu[0],v0PeakSig[0],v0PeakMu[1],v0PeakSig[1],v0PeakMu[2],v0PeakSig[2]));
 	L(Form("LS split-track removal %s (SL < %.2f & SiSplitScore >= %.2f; RadialGap >= %.2f %s; MVTX path %s);  pregate dps %.1f deg",
 		on(doSplitRemoval),valSLCut,valSiKeyCut,valRadialGapCut,DISABLE_RG ? "OFF" : "ON",valFullMVTX>0 ? "ON" : "OFF",valDPsW));
 	L(Form("ULS veto %s (SiSplitScore >= %.2f);  V0-daughter partners (dau) %s;  looper veto %s (|p| < %.2f, p-sum < %.2f)",
@@ -662,7 +672,7 @@ void corral::WriteInfo(TDirectory *top, const std::vector<std::pair<TString,TStr
 	for (auto &c : counts) TParameter<double>(("count_"+c.first).Data(),c.second).Write("",TObject::kOverwrite);
 	//---- cut values for Finalize's QA pages (drawn on the summed histograms); Finalize takes them from the first chunk
 	const std::vector<std::pair<const char*,double>> cuts	= {{"ptmin",PTMINCUT},{"ntpc",(double)NTPCCUT},{"dcaxy",valDcaxyCut},{"dcaz",valDcazCut},
-		{"vzmax",valVzMax},{"vxymax",0.5},{"xingsel",(double)xingSel},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
+		{"vzmax",valVzMax},{"vxymax",valVxyMax},{"xingsel",(double)xingSel},{"zbhi",(double)zbHi},{"zblo",(double)zbLo},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
 	for (auto &c : cuts) TParameter<double>(Form("cut_%s",c.first),c.second).Write("",TObject::kOverwrite);
 	keep->cd();
 }

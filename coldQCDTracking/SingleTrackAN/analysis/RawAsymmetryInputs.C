@@ -95,37 +95,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
     singleTrackTree->SetBranchAddress("charge", &charge);
 
 
-
-    // Questions // 
-    // high and low pt thresholds for good tracks??
-    // What does the quality distribution represent? Should we cut on it? 
-    // What are bspin quantities that are not +/- 1?? e.g. singleTrackTree->Draw("bspin","bspin > 100")
-      // For this... All crossings are negative. Though note all negative crossings give weird values... 
-    // Similarly for yspin, though these are not as randomly distributed. There are ~41k entries at -10 though.
-    // Looks like mutliplicity quantity should be the same for every track in the track map for a given "event"
-
-    // IMPORTANT -- I THINK I FOUND SOLUTION, DISCUSS WITH DEVON //
-    // This block is hugely reducing statistics, need to understand what is going on
-    // if (!usable_bco_tag || doublecount) 
-    // {
-    //     continue;
-    // }
-    // usable_bco_tag requirement reducing track count from 6e7 to 1.8e7
-    // together with !doublecount requirement the track count is further reduced to 1.58e7
-    // note that the !doublecount requirement alone reduces the track count to 5.24e7
-    // SOMETHING TO CHECK
-    // is the usable_bco_tag doing what we want when using a continue statement? If a trigger frame has usable_bco_tag set to false, then ONLY tracks from crossing 0 should be skipped. I suspect the way I have it implemented it is skipping all tracks in these trigger frames...
-    // This seems to be the case, I have updated the cut to only be applied for crossing 0. Now will all cuts applied the number of surviving tracks is 2.54e7, which is suspiciously close to the number of trigger frames (could be coincidence)
-    // This line reproduces the numbes exacly from the singleTrackTree
-    // singleTrackTree->Draw("phi", "((!usable_bco_tag&&crossing!=0)||(usable_bco_tag))&&(!doublecount)")
-    // This is very puzzling to us... It looks like ony ~5M are being removed from crossing 0, and we don't observe changes in other crossing numbers
-
-    // FOUND IN MEETING WITH DEVON //
-    // The real effect (without the doublecount) is about ~5M removed tracks. IMPORTANT! GetEntries for any hist in the TTree has a misleading number of counts, it quotes 6e7 when in reality it is about 3.7e7 (double check number)
-
-    // In total, it looks like there are ~25M trigger frames (2.5e7) in run 79507, leading to 6e7 tracks (does this sound right?)
-    // Of this, ~1.8e7 have crossing 0 tagged as unusable, and 0.7e7 have crossing 0 tagged as usable
-
     // Create output file
     TFile *outfile = new TFile("raw_trackTSSA_inputs.root", "RECREATE");
     outfile->cd();
@@ -161,8 +130,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
     TH1I *hsphnx_bunchnum = new TH1I("hsphnxbunchnum", "; sphnx bunchnum;", 120, 0, 120);
     TH1I *hbunchnum = new TH1I("hbunchnum", ";bunchnum;", 120, 0, 120);
     TH1I *htrackbunchnum = new TH1I("htrackbunchnum", ";track bunchnum;", 120, 0, 120);
-
-
 
 
     // Asymmetry Inputs
@@ -222,14 +189,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
         runTree->GetEntry(i);
         // Need to revisit this if the run tree is more than 1 run long, at which point these values need to be zeroed out and the rel_lumi_blue and rel_lumi_yellow need to be saved into some kind of data structure
         // The current workflow requires all track DST segments to be processed to calculate the lumi, so for run 79516 alone there were already ~38000 trees to combine. 
-        /*
-        lumi_up_blue = 0.;
-        lumi_down_blue = 0.;
-        lumi_up_yellow = 0.;
-        lumi_down_yellow = 0.;
-        rel_lumi_blue = 0.;
-        rel_lumi_yellow = 0.;
-        */
         if (Verbosity > 1)
         {
             std::cout << "runnumber : " << runnum << std::endl;
@@ -237,9 +196,13 @@ void RawAsymmetryInputs(int Verbosity = 0)
             std::cout << " ypol +/- ypolerr : " << ypol << " +/- " << ypolerr << std::endl;
             std::cout << " lumi : " << lumi << std::endl;
         }
+
+        // Both the spin pattern array (for blue and yellow beams) and the bunchnumber_lumi array are of length 120 (number of bunches)
+        // They can be used together to calculate the relative luminosity in the streaming data, as shown below
         for (int bunch = 0; bunch < NBUNCHES; ++bunch)
         {
 
+            // Calculate inputs for relative luminosity for blue beam
             if (spinPatternBlue[bunch] == 1)
             {
                 lumi_up_blue += bunchnumber_lumi[bunch];
@@ -248,6 +211,7 @@ void RawAsymmetryInputs(int Verbosity = 0)
             {
                 lumi_down_blue += bunchnumber_lumi[bunch];
             }
+            // Calculate inputs for relative luminosity for yellow beam
             if (spinPatternYellow[bunch] == 1)
             {
                 lumi_up_yellow += bunchnumber_lumi[bunch];
@@ -262,8 +226,6 @@ void RawAsymmetryInputs(int Verbosity = 0)
         rel_lumi_yellow = lumi_up_yellow / lumi_down_yellow;
     }
     // If the worflow changes to processing multiple runs simultaneously, need to change to a TGraph with runnum, rel_lumi_(blue, yellow) or something
-    // How do we get an error estimate on the luminosity?
-    // Not currently saving this in the lumi workflow, ask Jin and Joe!
     TParameter<double> rl_blue("rel_lumi_blue", rel_lumi_blue);
     TParameter<double> rl_yellow("rel_lumi_yellow", rel_lumi_yellow);
 

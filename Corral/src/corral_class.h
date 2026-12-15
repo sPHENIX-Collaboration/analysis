@@ -1,6 +1,8 @@
 #ifndef corral_h
 #define corral_h
 
+#include <TPRegexp.h>
+#include <TObjString.h>
 #include <iostream>
 #include <vector>
 #include <TROOT.h>
@@ -141,6 +143,8 @@ public :
 	//---- event |zvtx| max (cm), README_SplitTracks573 sec 30: "vzNN" (6-16), default 16 (under discussion: R2 per Zvtx
 	//---- slice is flat only at abs(zvtx) < ~6-8 cm)
 	double	valVzMax;
+	double	valVxyMax;	// event |vtx x|,|vtx y| max (cm), "vxyNN"
+	double	v0PeakMu[3], v0PeakSig[3];	// V0 mass peak (K0S, La, Lbar, GeV) for the in-peak test; V0PEAK_* defaults, tpconly own (Loop)
 	//---- event multiplicity class (README_CQcomparison.md sec 2.1): only events with valNchLo <= N_ch <= valNchHi (N_ch =
 	//---- accepted tracks, ntrkept = hntrk) reach CalcRm, so siblings, mixing pools and r2 are all within the class.
 	//---- "nchLLHH" sets both (LL 0-40, HH LL-99); default 0-9999 (all events).
@@ -249,8 +253,21 @@ public :
 						//               Costs 6.6% of the old ZB events (ana578, all groups alike).
 	static constexpr int XNEAR_LO = -4;
 	static constexpr int XNEAR_HI =  2;
-	static constexpr int ZB_LO    =  14;
-	static constexpr int ZB_HI    = 390;
+	static constexpr int ZB_LO    =  14;	// productions before ana591
+	static constexpr int ZB_LO_591 = 25;	// 2026-12-14 (user, XingView_ana591_81585_Raw page 3: from ana591 on the trigger is wider
+						//   in time; <N_trk> recovers from its dip after crossing 0 and <pT> falls to its plateau by ~25)
+	int		zbLo = ZB_LO;	// the ZB lower limit used: ZBLoFor(data source), set at the start of Loop()
+	static int ProdNumOf(const TString &src){	// anaNNN... -> NNN (0 if none)
+		TObjArray *m = TPRegexp("^ana([0-9]+)").MatchS(src);
+		int n = m->GetEntriesFast()>1 ? ((TObjString*)m->At(1))->GetString().Atoi() : 0; delete m; return n; }
+	static int ZBLoFor(const TString &src){ return ProdNumOf(src)>=591 ? ZB_LO_591 : ZB_LO; }	// NNN >= 591 -> ZB_LO_591
+	static constexpr int ZB_HI    = 390;	// pp
+	static constexpr int ZB_HI_OO = 375;	// 2026-12-11 (user, XingView_ana585oo_ZB: <N_trk> falls before 390 in O+O)
+	int		zbHi = ZB_HI;	// the ZB upper limit used: ZBHiFor(data source), set at the start of Loop() (ListName comes after the constructor)
+	static int ZBHiFor(const TString &src){	// data source = anaNNN + system + tracking (ana585, ana585oo, ana585oo_tpconly, ...)
+		TObjArray *m = TPRegexp("^ana[0-9]+(pp|oo|auau)?").MatchS(src);
+		bool oo = m->GetEntriesFast()>1 && ((TObjString*)m->At(1))->GetString()=="oo"; delete m;
+		return oo ? ZB_HI_OO : ZB_HI; }
 	bool	ONLY_FIRST_TF;	// sec 18.21: opt-in diagnostic, OFF by default ("onlyfirsttf" turns it on).
 							// Keeps only the FIRST row seen for each (run,evt) -- evt IS the trigger
 							// frame's own EvtSequence (SDCC-claude, sec 18.20), constant across every row

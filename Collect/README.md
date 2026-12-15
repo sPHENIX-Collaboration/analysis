@@ -14,8 +14,8 @@ and vertices of the official track production. Daughters of these V0s
 need MVTX hits, so the V0 transverse decay length reach is ~3-4 cm. Instead,
 the user may do **TPC-only tracking** by changing one boolean switch in the
 call to the example macro (`TpcOnlyTracks`, its 5th argument, default
-`false`). This extends the V0 decay length acceptance to
-~30 cm. More details on TPC-only tracking are in the section
+`false`). This extends the V0 decay length acceptance beyond
+30 cm. More details on TPC-only tracking are in the section
 [TPC-only tracking](#tpc-only-tracking) at the
 bottom of this README.
 
@@ -37,6 +37,14 @@ vertex (`dcaxy`, `dcaz`), and `primary==1` means only that the vertex finder
 attached it to that vertex. Choose any DCA cut downstream (e.g. Corral's
 AcceptTrack). Note the finder's attachment is loose, especially in z: in run
 81585, ~22% of attached tracks have |dca_z| > 1.5 cm.
+
+`dcaxy` bug, fixed 2026-12-11: before this fix `calc3DDCA` rotated the
+track position with the rotation matrix instead of its transpose, so
+`dcaxy` held -DCA*cos(2*phi) rather than the signed
+transverse DCA (zero at phi = ±45°, ±135°, exact only at 0°, 90°, 180°).
+`dcaz` was correct. All Collect output made before this fix (ana585
+and earlier productions) carries the old `dcaxy`; do not cut on it.
+Check: a profile of abs(dcaxy) vs track phi should be flat.
 
 V0s are reconstructed by KFParticle already quite cleanly, since KFP's own V0
 cuts are applied in the F4A macro itself. The mass windows intentionally leave
@@ -215,9 +223,15 @@ In the default mode, KFParticle and Collect use the Si+TPC tracks of the
 official production. V0 daughters need MVTX hits (Nmvtx >= 2), so V0s that
 decay beyond ~3-4 cm in the transverse plane are lost. In TPC-only mode,
 every TPC seed is fitted with its TPC clusters only, and the vertices are
-found again from these tracks. This extends the V0 decay length reach to
-~30 cm (the KFP cut `setDecayLengthRange_XY(..., 30)`; the first TPC layer is at
-~30 cm). On the same events (O+O run 82674, ~198k events, cut sets `OO_SiTPC` and
+found again from these tracks. This extends the V0 decay length reach
+beyond 30 cm. The TPC-only cut sets allow transverse decay lengths up to
+80 cm (`maxDecayLengthXY_TPConly`, the outer edge of the TPC; in practice the
+daughters' TPC hit floor limits the reach first). Up to the ana585 passes
+this limit was 30 cm (`setDecayLengthRange_XY(..., 30)`), which cut the
+TPC-only K0S off sharply at 30 cm; output made before ana591 has this cut.
+The Si+TPC sets now stop at 5 cm (`maxDecayLengthXY_SiTPC`, was 30 cm):
+their daughters need MVTX and INTT hits, so real V0s end at ~3-4 cm and
+candidates further out are fakes. On the same events (O+O run 82674, ~198k events, cut sets `OO_SiTPC` and
 `OO_TPConly`), TPC-only tracking finds 4x more KS and 7-10x more Lambda and
 anti-Lambda than Si+TPC:
 
@@ -329,7 +343,7 @@ earlier every-TPC-seed chain.
 ### What changes in the output
 
 - All output files get `_tpconly` in their names:
-  `outputCollect_tpconly_<run>_<segment>.root` and
+  `Collect_<tag>_tpconly_<run>_<segment>.root` (tag e.g. `ana591oo`) and
   `outputKFParticle{KS,LA,AL}_tpconly_<run>_<segment>.root`.
 - The Collect trees have the same layout. The differences: the row vertex is
   the TPC-only vertex; `dcaxy`/`dcaz` are relative to it; `nmvtx`, `nintt`
