@@ -261,7 +261,7 @@ mkdir -p work/root work/pdf && cd work
 | `-s string` | run string: appended to the output name (`corral_<string>`) and scanned for the tokens below |
 
 Without `-l`, all files matching the environment variable `CORRAL_TREES` are read in one job
-(for example `export CORRAL_TREES='/path/to/production/outputCollect_*.root'`, quoted). This is
+(for example `export CORRAL_TREES='/path/to/production/Collect_*.root'`, quoted). This is
 useful for tests; if it is not set, a site default (the WSU copy of the production) is used, and the log
 says which glob was used and how many files matched.
 

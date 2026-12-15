@@ -1,6 +1,8 @@
-// Write "run segment entries path" for every outputCollect_<run>_<seg>.root in a Collect directory or in its
+// Write "run segment entries path" for every Collect file in a Collect directory or in its
 // run-number subfolders (<dir>/<run>/, the ana573 layout from 2026-10-08), sorted by run then segment (numeric).
 // Called by make_lists.bash; output feeds make_lists.py.
+// File names: Collect_<tag>_<run>_<seg>[-<last>].root (from ana591 on, e.g. Collect_ana591pp_81585_0-9.root)
+// or the older outputCollect_[<tag>_]<run>_<seg>[-<last>].root.
 // runs = optional comma-separated run numbers (e.g. "81584,81585,81586"); empty = every run in dir.
 void count_entries(const char* dir, const char* out, const char* runs=""){
 	TString rsel	= TString(",")+runs+",";
@@ -17,10 +19,9 @@ void count_entries(const char* dir, const char* out, const char* runs=""){
 		TIter next(files); TSystemFile* f;
 		while ((f=(TSystemFile*)next())){
 			TString n=f->GetName();
-			if (!n.BeginsWith("outputCollect_") || !n.EndsWith(".root")) continue;
+			if (!(n.BeginsWith("Collect_") || n.BeginsWith("outputCollect_")) || !n.EndsWith(".root")) continue;
 			int run=0, seg=0;
-			//---- run and first segment = the last two numbers: outputCollect_<run>_<seg>[-<last>].root, also with a tag
-			//---- between (outputCollect_tpconly_79510_0-9.root, ana585pp_tpconly 2026-12-10)
+			//---- run and first segment = the last two numbers, whatever tag comes before them
 			TObjArray* m = TPRegexp("_([0-9]+)_([0-9]+)(-[0-9]+)?\\.root$").MatchS(n);
 			bool ok = m->GetEntriesFast()>=3;
 			if (ok){ run = ((TObjString*)m->At(1))->GetString().Atoi(); seg = ((TObjString*)m->At(2))->GetString().Atoi(); }

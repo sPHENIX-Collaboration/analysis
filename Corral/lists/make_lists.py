@@ -27,7 +27,7 @@ for run, seg, ne, path in rows:
 	if int(ne) <= 0: continue
 	ne = int(ne)
 	if badseg:
-		m = re.search(r"_(\d+)-(\d+)\.root$", path)	# outputCollect_<run>_<first>-<last>.root
+		m = re.search(r"_(\d+)-(\d+)\.root$", path)	# Collect_<tag>_<run>_<first>-<last>.root
 		s0, s1 = (int(m.group(1)), int(m.group(2))) if m else (int(seg), int(seg))
 		ngood = sum((int(run), s) not in badseg for s in range(s0, s1 + 1))
 		if ngood == 0: nallbad += 1; evallbad += ne; continue
