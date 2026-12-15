@@ -37,12 +37,12 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
   TFile* f = TFile::Open(embf); TTree* T = f ? (TTree*) f->Get("T") : nullptr; if (!T) { printf("TRKEFF cannot read %s\n", embf); fo->Write(); fo->Close(); return; }
   TObject *ot = nullptr, *oh = nullptr, *os = nullptr, *otp = nullptr, *osi = nullptr; T->SetBranchAddress("DST#SVTX#SvtxTrackMap", &ot); T->SetBranchAddress("DST#EventHeader", &oh);
   T->SetBranchAddress("DST#SVTX#SvtxTrackSeedContainer", &os); T->SetBranchAddress("DST#SVTX#TpcTrackSeedContainer", &otp); T->SetBranchAddress("DST#SVTX#SiliconTrackSeedContainer", &osi);
-  long nden = 0, nnum = 0, nq = 0, nev = 0;
+  long nden = 0, nnum = 0, nq = 0, nev = 0, nnot = 0;
   for (Long64_t ie = 0; ie < T->GetEntries(); ie++) { T->GetEntry(ie); if (!oh || !ot) continue; seq = ((EventHeader*) oh)->get_EvtSequence(); nev++;
     auto pit = pm.find(seq); if (pit == pm.end()) continue; auto sit = side.find(pit->second); if (sit == side.end()) continue;
     std::set<SvtxTrack*> usedt;
     for (const auto& v : sit->second) {
-    pid = (int) v[1]; const int ap = abs(pid); if (ap != 211 && ap != 321 && ap != 2212) continue; z = v[5]; if (fabs(z) > 10) continue; vk = vok.count(seq) ? 1 : 0;
+    pid = (int) v[1]; const int ap = abs(pid); if (ap != 211 && ap != 321 && ap != 2212) continue; z = v[5]; if (fabs(z) > 10) continue; vk = vok.count(seq) ? 1 : 0; if (!vk) { nnot++; continue; }  // [emb-fix] no target vertex -> EmbMerge3 merged nothing, not in the denominator
     TLorentzVector P; P.SetXYZM(v[6], v[7], v[8], mass(pid)); pt = P.Pt(); eta = P.Eta(); y = P.Rapidity(); phi = P.Phi(); const int qt = pid > 0 ? 1 : -1;
     if (pt < ptmin || pt > ptmax || y < ymin || y > ymax) continue;
     // fitted track
@@ -65,4 +65,5 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
     for (int a = 0; a < 4; a++) for (int s = 0; s < 1 + vk; s++) { std::string sf = s ? "_vtx" : "";
       H["den_vs" + std::string(ax[a].n) + sf]->Fill(xv[a]); if (matched) H["num_vs" + std::string(ax[a].n) + sf]->Fill(xv[a]); if (q) H["numq_vs" + std::string(ax[a].n) + sf]->Fill(xv[a]); } } }
   printf("TRKEFF %s: DST events %ld | generated (|z|<10) %ld | matched track %ld (%.4f) | + quality MVTX>=1 INTT>=1 TPC>=20 %ld (%.4f)\n", sidef, nev, nden, nnum, nden ? double(nnum) / nden : 0., nq, nden ? double(nq) / nden : 0.);
+  printf("TRKEFF %s: not embedded (no target vertex, skipped) %ld\n", sidef, nnot);
   f->Close(); fo->cd(); fo->Write(); fo->Close(); }

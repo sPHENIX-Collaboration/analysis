@@ -28,7 +28,7 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
   const std::string py = getenv("SIMPYTHIA") ? getenv("SIMPYTHIA") : "";  // [emb-py] "MB": PYTHIA8 inelastic (sample (d) card); "V0": same with the sample (d) V0/cascade trigger
   if (!py.empty()) {
     Input::SIMPLE = false; Input::PYTHIA8 = true; Input::VERBOSITY = 0;
-    PYTHIA8::config_file[0] = getenv("SIMPYCARD") ? getenv("SIMPYCARD") : "/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/config/pythia8_MB_Detroit_Tony_K0decay.cfg";
+    PYTHIA8::config_file[0] = getenv("SIMPYCARD") ? getenv("SIMPYCARD") : "/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding/config/pythia8_MB_Detroit_Tony_K0decay.cfg";
     InputInit();
     if (py == "V0") {  // [pkg 20261209] trigger from env: SIMPYTRIG_PIDS (default "310 3122 -3122"), SIMPYTRIG_PTMIN (0.5), SIMPYTRIG_YMAX (1.1), SIMPYTRIG_ETAMAX (no cut)
       const double tpt = getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5, ty = getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1;

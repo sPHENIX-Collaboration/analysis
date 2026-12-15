@@ -8,7 +8,7 @@
 // (config/cuts.h, data_* settings, fiducial pT/eta/y/phi), truth-matched to the embedded V0 of the paired sim event.
 // eps = matched candidates (reco variable) / generated V0 in the charged channel within the fiducial region (true variable),
 // same definition as the slim-MC direct efficiency (geo module 'all' truth: correct channel, |z_vtx|<=10, pT/eta/phi/y fiducial).
-#include "/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/config/cuts.h"
+#include "/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding/config/cuts.h"
 R__LOAD_LIBRARY(libg4dst.so)
 struct Tru { int sp; double pt, eta, phi, y; int q[2]; double dpt[2], deta[2], dphi[2]; double lxy = 0, tau = 0; };
 static const HistogramInfo PTW("pT", "pT", {0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.4,1.5,1.8,2.1,2.4,2.6,2.8,3.0,3.25,3.5,3.75,4.0,4.5,5.0,5.99999}, "pT [GeV/c]");  // [emb-2v] 0.3-6 GeV/c
@@ -31,9 +31,10 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
   std::map<int, std::vector<std::vector<double>>> side; long nline = 0; { std::ifstream in(simf); std::string l; while (std::getline(in, l)) { std::istringstream ss(l); std::vector<double> v; double x; while (ss >> x) v.push_back(x); if (v.size() >= 23) { side[(int) v[0]].push_back(v); nline++; } }
     printf("EFFEMB3T side file %s: %zu events, %ld V0s\n", simf, side.size(), nline); }
   std::map<int, std::vector<Tru>> truth;  // seq -> generated V0s (charged channel, fiducial)
-  long nden[3] = {0, 0, 0}; double ptrsum[3] = {0, 0, 0};
+  long nden[3] = {0, 0, 0}, nnotev = 0; double ptrsum[3] = {0, 0, 0};
   for (auto& [seq, is] : pmap) {
     auto sit = side.find(is); if (sit == side.end()) continue; std::vector<Tru>& vt = truth[seq];
+    if (!vok.count(seq)) { nnotev++; continue; }  // [emb-fix] no target vertex -> nothing merged, not in the denominator
     for (const auto& v : sit->second) { if (fabs(v[5]) > 10.) continue;
     int s = -1; for (int k = 0; k < 3; k++) if ((int) v[1] == pdg[k]) s = k; if (s < 0) continue;
     TLorentzVector L; L.SetXYZM(v[6], v[7], v[8], s ? 1.115683 : 0.497611);
@@ -79,6 +80,7 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
             if (inw) { H[std::string("numw_") + spn[s] + "_vs" + vars[iv].name]->Fill(xv[iv]); if (vok.count(seq)) H[std::string("numw_") + spn[s] + "_vs" + vars[iv].name + "_vtx"]->Fill(xv[iv]); } }
           break; } } }
     if (getenv("EFFSTEPS")) for (int s : sps) { printf("EFFSTEPS %-10s matched (loose KFP) %ld", spn[s], nst[s][0]); for (size_t q = 0; q < steps.size(); q++) printf(" | %s %ld", steps[q].first.c_str(), nst[s][q + 1]); printf(" | + data cuts (no crossing window) %ld\n", nst[s][steps.size() + 1]); } }
+  printf("EFFEMB events not embedded (no target vertex, skipped) %ld\n", nnotev);
   for (int s = 0; s < 3; s++) printf("EFFEMB %-10s generated (fiducial, charged channel) %6ld | candidates passing data cuts %6ld | truth-matched %5ld | eps %.4f | with data crossing window %5ld\n", spn[s], nden[s], ncand[s], nnum[s], nden[s] ? double(nnum[s]) / nden[s] : 0., nnumw[s]);
   int nmk = 0; for (int q : kseq) nmk += truth.count(q); printf("EFFEMB KFP event numbers seen %zu, found in pairs %d\n", kseq.size(), nmk);
   fo->Write(); fo->Close(); }
