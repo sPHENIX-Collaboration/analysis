@@ -8,11 +8,12 @@ Three programs in the `new` release read the `provenance` tree:
 | `extract-cdb-info` | **Which** payloads did they use? As YAML, or as a file to rerun the job with them |
 | `cdb-frozen-tag-check` | Do the payloads match a **frozen tag** (e.g. calo001)? This is the proof for the IRC |
 
-Input files (from Tutorial 1, or ready-made):
+Input files come from Tutorial 1, or use the ready-made ones:
 
 ```bash
 source /opt/sphenix/core/bin/sphenix_setup.sh -n new
-cp /sphenix/user/dlis/Projects/metadata_tutorial/run1/jets_*.root .
+../tutorial1_jettree/make_tutorial2_inputs.sh     # makes them in tutorial1_jettree/run/ (~1 min)
+# or: cp /sphenix/user/dlis/Projects/metadata_tutorial/run1/jets_*.root .
 ```
 
 | File | DST segment | Tag |
@@ -21,7 +22,15 @@ cp /sphenix/user/dlis/Projects/metadata_tutorial/run1/jets_*.root .
 | `jets_calo001_seg1.root` | 47289-00001 | calo001 |
 | `jets_newcdbtag_seg1.root` | 47289-00001 | newcdbtag |
 
-`run_tutorial2.sh` in this folder runs every command below.
+`run_tutorial2.sh` in this folder runs every command below:
+
+```bash
+./run_tutorial2.sh                  # reads ../tutorial1_jettree/run/ (Tutorial 1's files)
+./run_tutorial2.sh DIR              # any folder with the three files, e.g. .../metadata_tutorial/run1
+./run_tutorial2.sh -r [DIR]         # also reruns segment 1 with the extracted payloads (section 2)
+```
+
+Work files (YAML, calibration file, merged file, rerun output) go to `tutorial2_work/` in the current folder.
 
 All three programs take `-t TREE` (default `provenance`) and any number of files. They work on
 `hadd`ed files and accept wildcards.
