@@ -52,7 +52,7 @@ R__LOAD_LIBRARY(libsingletrackan.so)
 
 
 void Fun4All_SingleTrackAN(const int nevnt = -1, 
-  const char *inputfile = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana573_2026p003_v001/DST_TRKR_TRACKS/run_00079500_00079600/DST_TRKR_TRACKS_run3pp_ana573_2026p003_v001-00079516-00000.root",
+  const char *inputfile = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana585_2026p006_v001/DST_TRKR_TRACKS/79516/DST_TRKR_TRACKS_run3pp_ana585_2026p006_v001-00079516-00000.root",
   const std::string &inputfile_bco = "../streamingbcodsts/DST_BCOINFO-00079516.root",
   const std::string& outputdir = "/sphenix/tg/tg01/coldqcd/dillfitz/singletrackan/"
 )

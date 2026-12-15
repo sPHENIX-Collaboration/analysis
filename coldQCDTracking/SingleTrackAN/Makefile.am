@@ -33,7 +33,6 @@ libsingletrackan_la_LIBADD = \
   -lSubsysReco \
   -ltrackbase_historic \
   -ltrackbase_historic_io \
-  -lbcolumicount_io \
   -lbcolumicount
 
 ################################################
@@ -47,7 +46,6 @@ testexternals_SOURCES = testexternals.cc
 
 testexternals_LDADD = \
   libsingletrackan.la \
-  -lbcolumicount_io \
   -lbcolumicount \
   -ltrackbase_historic \
   -ltrackbase_historic_io
