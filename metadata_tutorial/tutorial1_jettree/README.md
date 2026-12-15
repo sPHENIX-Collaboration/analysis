@@ -116,6 +116,16 @@ Note `HCALIN_BadTowerMap_default`: calo001 has no per-run IHCal bad tower map fo
 
 ## 6. Make the files for Tutorial 2
 
+One command (from `tutorial1_jettree/`). It builds the module into `install/` if it isn't set up
+yet, runs the three jobs in parallel (about 1 min), and checks each file has both trees:
+
+```bash
+./make_tutorial2_inputs.sh            # -> run/jets_calo001.root, jets_calo001_seg1.root, jets_newcdbtag_seg1.root
+./make_tutorial2_inputs.sh DIR 500    # other output folder / number of events
+```
+
+Or by hand, from `run/`:
+
 ```bash
 M=../macros/Fun4All_JetMetaTest.C
 D1=DST_JETCALO_run2pp_ana521_2025p007_v001-00047289-00001.root

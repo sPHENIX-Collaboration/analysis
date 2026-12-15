@@ -8,8 +8,10 @@ questions about MetaDataTree, MetaDataTreeWriter or the three programs).
 - `tutorial1_jettree/`: module `JetMetaTest` (src/) and macro `macros/Fun4All_JetMetaTest.C`
   (Calo calib → MbdReco + GlobalVertexReco → RetowerCEMC + anti-kT R=0.4 tower jets → `ttree`, plus
   `MetaDataTreeWriter` into the same file). Args: `(dst, nevents, outfile, cdbtag, calibfile="")`.
+  `make_tutorial2_inputs.sh [outdir] [nevents]` builds the module if needed and makes the three
+  Tutorial 2 inputs in `tutorial1_jettree/run/`.
 - `tutorial2_programs/`: `check_provenance`, `extract-cdb-info`, `cdb-frozen-tag-check`, with real outputs;
-  `run_tutorial2.sh [dir]` runs them all.
+  `run_tutorial2.sh [-r] [dir]` runs them all (default dir: Tutorial 1's `run/`; `-r` adds the replay job).
 
 ## Environment
 - Runs only on RCF (sphnxuser*), after `source /opt/sphenix/core/bin/sphenix_setup.sh -n new`.
