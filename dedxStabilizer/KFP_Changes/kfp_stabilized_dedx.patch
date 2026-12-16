@@ -1,0 +1,159 @@
+diff --git a/KFParticle_Config.h b/KFParticle_Config.h
+index c86e915..78483cc 100644
+--- a/KFParticle_Config.h
++++ b/KFParticle_Config.h
+@@ -36,6 +36,9 @@ struct KFParticle_Config
+   // PID (dE/dx)
+   bool usePID = false;
+   bool useLocalPIDFile = false;
++  // if not empty, the dE/dx of a track is read from this TrackDedxMap node (DedxStabilizer: dE/dx
++  // stabilized per segment onto the reference runs) instead of being computed; -1 if the track is not in it
++  std::string stabilizedDedxNode;
+   std::string localPIDFilename;
+   float dEdxBandWidth = 0.2;  // accepted fraction around the expected dE/dx
+ 
+diff --git a/KFParticle_candidateSelection.cc b/KFParticle_candidateSelection.cc
+index 2d2bfdb..4ac497e 100644
+--- a/KFParticle_candidateSelection.cc
++++ b/KFParticle_candidateSelection.cc
+@@ -63,6 +63,9 @@
+ #include <memory>   // for allocator_traits<>::va...
+ #include <numeric>  // for iota
+ #include <utility>
++#include <string>
++#include <utility>
++#include <vector>
+ 
+ namespace
+ {
+@@ -697,11 +700,20 @@ std::tuple<KFParticle, bool> KFParticle_candidateSelection::buildMother(KFPartic
+         }
+         float calculated_dEdx_value = KFParticle_util::get_dEdx(topNode, vDaughters[i], m_config);
+         double expected_dEdx_value = get_dEdx_fitValue((Int_t) vDaughters[i].GetQ() * vDaughters[i].GetP(), track_PDG_ID);
+-        bool accept_dEdx = KFParticle_util::isInRange((1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
++        double lower_dEdx_bound = (1 - m_config.dEdxBandWidth) * expected_dEdx_value;
++        double upper_dEdx_bound = (1 + m_config.dEdxBandWidth) * expected_dEdx_value;
++        if (m_explicitGates)
++        {
++          // explicit gates from the local PID file, evaluated at |p|
++          const auto &gate = gateMap.at(std::abs(track_PDG_ID));
++          lower_dEdx_bound = gate.first->Eval(vDaughters[i].GetP());
++          upper_dEdx_bound = gate.second->Eval(vDaughters[i].GetP());
++        }
++        bool accept_dEdx = KFParticle_util::isInRange(lower_dEdx_bound, calculated_dEdx_value, upper_dEdx_bound);
+ 
+         if (m_config.verbosity >= 11)
+         {
+-          KFParticle_util::printSelectionCheck("dE/dx check", (1 - m_config.dEdxBandWidth) * expected_dEdx_value, calculated_dEdx_value, (1 + m_config.dEdxBandWidth) * expected_dEdx_value);
++          KFParticle_util::printSelectionCheck("dE/dx check", lower_dEdx_bound, calculated_dEdx_value, upper_dEdx_bound);
+         }
+ 
+         if (!accept_dEdx)
+@@ -1021,6 +1033,36 @@ bool KFParticle_candidateSelection::init_dEdx_fits()
+     return false;
+   }
+ 
++  // explicit gates (lower / upper dE/dx vs |p|) in a local PID file
++  m_explicitGates = false;
++  gateMap.clear();
++  if (m_config.useLocalPIDFile)
++  {
++    bool all = true;
++    for (const auto &[pdg, sp] : std::vector<std::pair<int, std::string>>{{211, "pi"}, {321, "K"}, {2212, "p"}})
++    {
++      TF1 *lo = nullptr;
++      TF1 *hi = nullptr;
++      filefit->GetObject((sp + "_lo").c_str(), lo);
++      filefit->GetObject((sp + "_hi").c_str(), hi);
++      const bool needed = (pdg == 211 && needPion) || (pdg == 321 && needKaon) || (pdg == 2212 && needProton);
++      if (lo && hi)
++      {
++        gateMap[pdg] = {lo, hi};
++      }
++      else if (needed)
++      {
++        all = false;
++      }
++    }
++    m_explicitGates = all && !gateMap.empty();
++    if (m_explicitGates)
++    {
++      gateMap[11] = gateMap[211];  // electrons use the pion gates, as they use the pion band
++      std::cout << __FILE__ << " [INFO] - explicit dE/dx gates (lower/upper vs |p|) from " << dedx_fitparams << std::endl;
++    }
++  }
++
+   pidMap.emplace(-11, f_pion_plus);
+   pidMap.emplace(211, f_pion_plus);
+   pidMap.emplace(321, f_kaon_plus);
+diff --git a/KFParticle_candidateSelection.h b/KFParticle_candidateSelection.h
+index a158d3e..ebafbe9 100644
+--- a/KFParticle_candidateSelection.h
++++ b/KFParticle_candidateSelection.h
+@@ -131,6 +131,10 @@ class KFParticle_candidateSelection
+   TF1 *f_proton_minus{nullptr};
+ 
+   std::map<int, TF1 *> pidMap;
++  // explicit dE/dx gates from a local PID file ("<sp>_lo", "<sp>_hi" vs |p|, sp = pi, K, p). When a
++  // file has them for every species of the decay, they are the cut as they stand: no scale, no band fraction, no floor.
++  std::map<int, std::pair<TF1 *, TF1 *>> gateMap;  // |PDG| -> (lower, upper)
++  bool m_explicitGates = false;
+ };
+ 
+ #endif  // KFPARTICLESPHENIX_KFPARTICLECANDIDATESELECTION_H
+diff --git a/KFParticle_sPHENIX.h b/KFParticle_sPHENIX.h
+index 6702697..da6a3fd 100644
+--- a/KFParticle_sPHENIX.h
++++ b/KFParticle_sPHENIX.h
+@@ -424,6 +424,8 @@ class KFParticle_sPHENIX : public SubsysReco, public KFParticle_nTuple, public K
+   void usePID(bool use = true) { m_config.usePID = use; }
+ 
+   void useLocalPIDFile(bool use = true) { m_config.useLocalPIDFile = use; }
++  // read dE/dx from the DedxStabilizer node instead of computing it
++  void useStabilizedDedx(const std::string &node = "TrackDedxStabilized") { m_config.stabilizedDedxNode = node; }
+ 
+   void setLocalPIDFilename(const std::string &filename) { m_config.localPIDFilename = filename; }
+ 
+diff --git a/KFParticle_util.cc b/KFParticle_util.cc
+index 8af955b..07520e8 100644
+--- a/KFParticle_util.cc
++++ b/KFParticle_util.cc
+@@ -15,6 +15,8 @@
+ #include <trackbase_historic/TrackSeed.h>
+ #include <trackbase_historic/TrackSeedContainer.h>
+ 
++#include <dedxstab/TrackDedxMap.h>  // stabilized dE/dx node (dedxStabilizer)
++
+ #include <g4detectors/PHG4TpcGeom.h>
+ #include <g4detectors/PHG4TpcGeomContainer.h>
+ 
+@@ -228,6 +230,17 @@ TrackSeed *KFParticle_util::findSeed(const TrackSeedContainer *container, unsign
+ 
+ float KFParticle_util::get_dEdx(PHCompositeNode *topNode, const KFParticle &daughter, const KFParticle_Config &config)
+ {
++  // stabilized dE/dx from the DedxStabilizer node
++  if (!config.stabilizedDedxNode.empty())
++  {
++    auto *stab = findNode::getClass<TrackDedxMap>(topNode, config.stabilizedDedxNode);
++    if (!stab)
++    {
++      return -1.0;
++    }
++    const float v = stab->stabilized(daughter.Id());
++    return std::isfinite(v) ? v : -1.0F;
++  }
+   SvtxTrackMap *trackmap = KFParticle_util::getNode<SvtxTrackMap>(topNode, config.trackMapNode);
+   auto *clusterMap = getNode<TrkrClusterContainer>(topNode, config.clusterMapNode);
+   auto *geomContainer = getNode<PHG4TpcGeomContainer>(topNode, config.tpcGeometryNode);
+diff --git a/Makefile.am b/Makefile.am
+index 64d0932..a91d89d 100644
+--- a/Makefile.am
++++ b/Makefile.am
+@@ -59,6 +59,7 @@ libkfparticle_sphenix_io_la_LIBADD = \
+ 
+ libkfparticle_sphenix_la_LIBADD = \
+   libkfparticle_sphenix_io.la \
++  -ldedxstab_io \
+   -lcalo_io \
+   -lcalotrigger \
+   -lCLHEP \
