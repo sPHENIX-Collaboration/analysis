@@ -14,8 +14,9 @@ collision rate, or a poor fit) are not corrected but flagged, and left out of th
 
 The plot shows the result for the ana591 production: the pion (black) and proton (red) dE/dx peak of every sampled
 segment relative to the reference runs, before stabilization (top), with a single gain factor per segment (middle) and
-with gain and offset (bottom). Grey bands are flagged (left out) runs; the blue band is O+O, which needs its own
-reference runs (see section 2).
+with gain and offset (bottom). Grey bands are runs with MBD10 > 650 kHz that are rejected (as uncorrectable with
+the above approach) from further analysis. The blue band is O+O. It is shown in the plot below using the reference
+dE/dx curves from p+p. O+O will get its own reference set in a future update.
 
 ![dE/dx of pions and protons along the run, before and after stabilization](plots/dedx_stability_timeline.png)
 
