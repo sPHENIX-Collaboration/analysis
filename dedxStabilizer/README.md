@@ -37,7 +37,8 @@ narrow momentum bins and compares each with the same bin in the reference runs (
   factor vs gain + offset).
 * The pion line shape does not change: the peak moves and its width scales with it, it does not develop a tail.
   The rms of the pion band increases as the mean does with luminosity, suggesting this is a multiplicative effect,
-  not an additive one.
+  not an additive one. The offset in the model describes how this factor differs between the pion and proton
+  dE/dx levels.
 
 ![rate dependence: effect, r_p/r_pi per run, and fit quality vs MBD rate](plots/dedx_rate_dependence.png)
 
