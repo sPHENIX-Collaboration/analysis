@@ -36,6 +36,8 @@ narrow momentum bins and compares each with the same bin in the reference runs (
   can no longer describe both; a gain plus an offset can, up to about 650 kHz (right panel: fit quality of a single gain
   factor vs gain + offset).
 * The pion line shape does not change: the peak moves and its width scales with it, it does not develop a tail.
+  The rms of the pion band increases as the mean does with luminosity, suggesting this is a multiplicative effect,
+  not an additive one.
 
 ![rate dependence: effect, r_p/r_pi per run, and fit quality vs MBD rate](plots/dedx_rate_dependence.png)
 
@@ -48,16 +50,21 @@ spread of the peak positions in p+p below 550 kHz drops from 3.7% to 0.6% (pions
 
 * **Rate:** runs with an MBD10 rate of 650 kHz or more (flag 1).
 * **Fit quality:** segments where the rolling median (5 sampled segments) of the gain + offset fit χ²/ndf exceeds 3
-  (flag 2). A run with more than 30% of its sampled segments failing is left out as a whole (in ana591 p+p: 80858).
+  (flag 2). A run with more than 30% of its sampled segments failing is left out as a whole (in ana591 p+p only 1 run of 58, run 80858, failed this test).
 * **No calibration:** a run or segment not in the table is never corrected with a fallback; it is skipped.
 
 ### O+O
 
 The O+O pion band has a slightly different momentum dependence than p+p, so the p+p reference does not describe it and
-most O+O segments are flagged. O+O gets its own reference runs (low-rate, well-behaved O+O runs) and its own table
+most O+O segments are flagged. In a future update, O+O data will get its own reference runs (low-rate, well-behaved
+O+O runs) and its own table
 (in preparation; the tables directory has the p+p table of ana591 so far).
 
 ### The calibration table
+
+This is a two-pass calibration. The observer pass is meant to be lean and fast; its output is summarized into the
+calibration table in `dedxStabilizer/tables`, which the Stabilizer subsequently reads to fix the dE/dx drift. The form
+of this table is described here.
 
 One ROOT file per production and collision system, `tables/dedxStabilizer_<tag>_<system>.root`:
 
