@@ -128,7 +128,7 @@ kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_s
 
 The patch is made against coresoftware 16dc8dc93 (KFParticle_sPHENIX of ana.591). Besides reading the stabilized
 dE/dx it lets a local PID file carry explicit lower and upper gates per species, which are then the cut as they stand.
-The gates file here is derived on the stabilized dE/dx of the ana591 p+p runs (μ ± 2.5σ per species); see
+The gates file here is derived on the stabilized dE/dx of the ana591 p+p runs (μ ± 3σ per species); see
 [`KFP_Changes/README.md`](KFP_Changes/README.md) and the gates drawn over the data in
 `KFP_Changes/dedxGates_stabilized_ana591_pp.pdf`.
 

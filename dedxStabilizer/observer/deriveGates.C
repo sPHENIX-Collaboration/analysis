@@ -11,7 +11,7 @@
 // Output (KFP local PID file, explicit gates): TF1 pi_band, K_band, p_band (centres), pi_lo, pi_hi, K_lo, K_hi, p_lo,
 // p_hi; TGraphs of the measured mu, sigma; a species is measured only in p bins where its expected peak is at least
 // minSep (relative) away from the other species' expected peaks; TNamed "settings". Plus a check PDF (gates over the stabilized and raw dE/dx).
-//   root -b -q -l 'deriveGates.C+("work/gates/gh_sum_pp.root","work/gates/dedxGates_stabilized_ana591_pp.root",2.5)'
+//   root -b -q -l 'deriveGates.C+("work/gates/gh_sum_pp.root","work/gates/dedxGates_stabilized_ana591_pp.root",3.0)'
 #include <TCanvas.h>
 #include <TF1.h>
 #include <TFile.h>
@@ -58,7 +58,7 @@ namespace gates
   }
 }  // namespace gates
 
-void deriveGates(const char *in, const char *out, double nSigma = 2.5, double minSep = 0.5, const char *refCurves = "dedxReferenceCurves.root")
+void deriveGates(const char *in, const char *out, double nSigma = 3.0, double minSep = 0.5, const char *refCurves = "dedxReferenceCurves.root")
 {
   using namespace gates;
   gErrorIgnoreLevel = kError;

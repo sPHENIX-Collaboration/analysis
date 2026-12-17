@@ -48,7 +48,7 @@ kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_s
   width σ(p); a species is measured only where its band is well separated from the others;
 * μ/(reference curve) and σ/μ are smoothed over neighbouring bins; outside the measured momentum range μ follows the
   shape of the reference curve and σ/μ keeps its edge value;
-* gates: μ ± 2.5 σ (`<sp>_lo`, `<sp>_hi`); the centres are stored as `pi_band`, `K_band`, `p_band`;
+* gates: μ ± 3 σ (`<sp>_lo`, `<sp>_hi`); the centres are stored as `pi_band`, `K_band`, `p_band`;
 * the measured points (`meas_mu_<sp>`, `meas_sigma_over_mu_<sp>`) and the settings (`TNamed settings`) are in the
   file; `dedxGates_stabilized_ana591_pp.pdf` shows the gates over the stabilized and the raw dE/dx.
 
