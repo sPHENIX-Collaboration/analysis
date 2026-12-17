@@ -2,7 +2,7 @@
 # localio.sh - keep HTCondor job I/O on the worker node's scratch disk, touch the TG area only at the start and end.
 #
 # Source it at the top of a job script (after the sPHENIX setup):
-#     source /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/condor/localio.sh
+#     source /sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding/condor/localio.sh
 # then
 #     IN=$(lio_in  /sphenix/tg/.../input.root)        # default: returns the TG path (read in place); copies only if LIO_COPY_INPUTS=1
 #     OUT=$(lio_out /sphenix/tg/.../output.root)      # prints a scratch path; the file is copied to the TG path by lio_flush

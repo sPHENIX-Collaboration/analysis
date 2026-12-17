@@ -1,5 +1,8 @@
 #!/bin/bash
-# Embedding of single particles into run-3 p+p data (run 79516), with dead-channel masking of the embedded hits.
+# Embedding of single particles into run-3 p+p (run3pp, e.g. 79516) or O+O (run3oo, e.g. 82690) data, with dead-channel masking of
+# the embedded hits. The collision system is taken from the config (SYSTEM = auto | pp | oo; auto = whichever of run3pp / run3oo has
+# the DST_COMBINED segment). If the reconstruction release has no production DST_TRKR_TRACKS for the segment yet, the data vertices
+# come from a pre-pass (track fit of the production DST_TRKR_SEED, or a data-only reconstruction of the chunk; same macros as pass 2).
 # Species, generated pT and rapidity ranges come from the config file (default emb/emb.cfg). One species per chunk, rotating with
 # (SEG + CHUNK) % N over the SPECIES list. Per data event: one particle at the crossing-0 vertex (bit-12 events, crossing-0 vertex
 # with most tracks) and one at a crossing-1..359 vertex (random vertex with >= 2 tracks). pT and rapidity flat.
@@ -10,16 +13,19 @@
 # PYTHIA mode (XING_X = pythia_mb | pythia_v0 in the config): no particle at crossing 0 and SPECIES is ignored; one PYTHIA8 p+p event
 # (200 GeV; inelastic, or with at least one trigger particle) at the crossing-1..359 vertex. Analysis: KFParticle, V0 efficiency
 # (effemb3t.C) and single-track efficiency of the charged primaries (trkeff.C), truth from the Geant4 truth of the event (g4side.C).
-# Steps: vertex dump (ana.581) -> pass 1 x2 (sim1_v2l.C, ana.585, run CDB/readout, static TPC distortion map, silicon hit shift)
-# -> pass 2 (poly_emb3.C + EmbMerge3.h: TPC dead pads + INTT dead half-ladders masked; jobc_emb.C; ana.581) -> analysis.
+# Steps: [vertex pre-pass if no production tracks] -> vertex dump (REL_ANA) -> pass 1 x2 (sim1_v2l.C, REL_SIM, run CDB/readout, static
+# TPC distortion map, silicon hit shift) -> pass 2 (poly + EmbMerge3.h: TPC dead pads + INTT dead half-ladders masked; jobc; REL_RECO,
+# macros of the matching data production: prod591 = ana591_2026p007, prod581 = ana581_2026p005) -> analysis (REL_ANA).
+# Releases default to ana.591 (config REL_RECO / REL_SIM / REL_ANA).
 # All outputs (incl. sim and embedded DSTs) are written on the worker scratch disk and copied to $D/out/<RUN>/<tag> at the end.
 # args: RUN SEG CHUNK NEV [CONFIG=$D/emb.cfg] [SHIFT=7]
 RUN=$1; SEG=$2; CH=$3; N=$4
-T=/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209; D=$T/emb; C=$D/code; A=$D/allv; V=$D/v2l/code
+T=${EMBTOP:-/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding}; D=$T/emb; C=$D/code; A=$D/allv; V=$D/v2l/code
 CFG=${5:-$D/emb.cfg}; SH=${6:-7}
 export USER="$(id -u -n)"; export LOGNAME=${USER}; export HOME=/sphenix/u/${LOGNAME}
 source $T/condor/localio.sh
 source $CFG || { echo "EMBJOB STOP: cannot read config $CFG"; exit 2; }
+[ -n "$TPCSHIFT" ] && SH=$TPCSHIFT   # config override of the sim TPC time-bin shift (diagnostics)
 read -r -a SPL <<< "$SPECIES"; NSP=${#SPL[@]}; [ $NSP -gt 0 ] || { echo "EMBJOB STOP: empty SPECIES in $CFG"; exit 2; }
 SPN=${SPL[$(( (SEG + CH) % NSP ))]}
 case "$SPN" in
@@ -37,11 +43,39 @@ PYC=${PY_CARD:-Detroit_Tony}; case "$PYC" in Detroit_Tony) PYCF=$T/config/pythia
   /*) PYCF=$PYC; PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9);; *) PYCF=$T/config/$PYC; PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9);; esac
 [ -n "$PYM" ] && [ ! -s "$PYCF" ] && { echo "EMBJOB STOP: PYTHIA card '$PYC' not found ($PYCF)"; exit 2; }
 [ -n "$PYM" ] && { KEY=PY$(echo $PYM | tr A-Z a-z)$PYCK; SPN=none; PID=0; KIND=pythia; PT0=${PY_TRK_PTMIN:-0.2}; PT1=${PY_TRK_PTMAX:-6.0}; Y0=-${PY_TRK_YMAX:-1.1}; Y1=${PY_TRK_YMAX:-1.1}; }
-export SIMSHIFT=$D/shift/shift_table_79516.txt  # silicon alignment table of run 79516
 R8=$(printf %08d $RUN); S5=$(printf %05d $SEG); LO=$(( RUN / 100 * 100 )); RD=run_$(printf %08d $LO)_$(printf %08d $(( LO + 100 )))
-PD=/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana581_2026p005_v001
-IN=$PD/DST_COMBINED/$RD/DST_COMBINED_run3pp_ana581_2026p005_v001-$R8-$S5.root; TF=$PD/DST_TRKR_TRACKS/$RD/DST_TRKR_TRACKS_run3pp_ana581_2026p005_v001-$R8-$S5.root
-DIST=$D/lut/fwd${RUN}_static.root; MASK=$D/mask/tpcdead_$RUN.txt
+# collision system: SYSTEM = auto | pp | oo (auto = whichever of run3pp / run3oo has the DST_COMBINED segment)
+# releases: REL_RECO (pass 2 + vertex pre-pass; ana.591 -> emb/code/prod591 macros = ana591_2026p007 production, ana.581 -> prod581
+# = ana581_2026p005), REL_SIM (pass 1), REL_ANA (vertex dump, KFParticle, efficiencies); DBTAG = CDB global tag of the reconstruction
+REL_RECO=${REL_RECO:-ana.591}; REL_SIM=${REL_SIM:-$REL_RECO}; REL_ANA=${REL_ANA:-$REL_RECO}
+case "$REL_RECO" in
+  ana.591) DBT=${DBTAG:-2026p007}; TTAG=${TRKTAG:-ana591_2026p007_v001}; RM=$C/prod591; PM=poly_emb591; JM=jobc_emb591;;
+  ana.581) DBT=${DBTAG:-2026p005}; TTAG=${TRKTAG:-ana581_2026p005_v001}; RM=$C/prod581; PM=poly_emb3; JM=jobc_emb;;
+  ana.585) DBT=${DBTAG:-2026p005}; TTAG=${TRKTAG:-ana581_2026p005_v001}; RM=$C/prod581; PM=poly_emb3; JM=jobc_emb;;   # ana581_2026p005 production macros run in ana.585 (release of the 79516 static map)
+  *) echo "EMBJOB STOP: REL_RECO '$REL_RECO' has no embedding macros (ana.591, ana.581 or ana.585)"; exit 2;;
+esac
+[ $PM = poly_emb3 ] && PMF=$D/emb3/poly_emb3.C || PMF=$RM/$PM.C
+CTAG=${COMBTAG:-ana581_2026p005_v001}; SYS=${SYSTEM:-auto}   # DST_COMBINED (raw hits): ana581_2026p005 for run3pp and run3oo
+pdir() { echo /sphenix/lustre01/sphnxpro/production/run3$1/physics/$2; }
+dstc() { echo $(pdir $1 $CTAG)/DST_COMBINED/$RD/DST_COMBINED_run3$1_$CTAG-$R8-$S5.root; }
+if [ "$SYS" = auto ]; then SYS=pp; [ -s $(dstc pp) ] || { [ -s $(dstc oo) ] && SYS=oo; }; fi
+case "$SYS" in pp|oo) ;; *) echo "EMBJOB STOP: unknown SYSTEM '$SYS' in $CFG"; exit 2;; esac
+SP=run3$SYS; IN=$(dstc $SYS); export EMBSYS=$SYS
+# production track / seed DSTs of the reconstruction release (directory layout run_XXXXXX00_XXXXXX00 (ana581) or <run> (ana591))
+pfind() { local f; for f in $(pdir $SYS $TTAG)/$1/$RD/$1_${SP}_$TTAG-$R8-$S5.root $(pdir $SYS $TTAG)/$1/$RUN/$1_${SP}_$TTAG-$R8-$S5.root; do [ -s $f ] && { echo $f; return; }; done; }
+TF=$(pfind DST_TRKR_TRACKS); TSEED=$(pfind DST_TRKR_SEED)
+[ "$SYS" = oo ] && [ -n "$PYM" ] && { echo "EMBJOB STOP: XING_X=$XX embeds a PYTHIA8 p+p event; not available for O+O (SYSTEM=oo). Use XING_X=particle"; exit 2; }
+# [emb-align] the simulated geometry must match the TRACKINGALIGNMENT of the reconstruction CDB tag $DBT:
+#   silicon hit-shift table shift_table_<run>_<tag>.txt (SiG4Shift), TPC hit-shift table tpc_shift_table_<run>_<tag>.txt (TpcG4Shift),
+#   per run if present, else of SHIFT_RUN (default 79516). 2026p005 has no TPC alignment (no TPC table) and its silicon table is the
+#   original shift_table_<run>.txt. Other tags without tables stop the job (a mismatch biases pT charge-asymmetrically).
+SR=${SHIFT_RUN:-79516}; SIMSHIFT=""; SIMTPCSHIFT=""
+for r in $RUN $SR; do [ -z "$SIMSHIFT" ] && [ -s $D/shift/shift_table_${r}_$DBT.txt ] && SIMSHIFT=$D/shift/shift_table_${r}_$DBT.txt; [ -z "$SIMTPCSHIFT" ] && [ -s $D/shift/tpc_shift_table_${r}_$DBT.txt ] && SIMTPCSHIFT=$D/shift/tpc_shift_table_${r}_$DBT.txt; done
+if [ "$DBT" = 2026p005 ]; then [ -n "$SIMSHIFT" ] || { SIMSHIFT=$D/shift/shift_table_$RUN.txt; [ -s $SIMSHIFT ] || SIMSHIFT=$D/shift/shift_table_$SR.txt; }; fi
+[ -n "$SIMSHIFTOVR" ] && SIMSHIFT=$SIMSHIFTOVR; [ -n "$SIMTPCSHIFTOVR" ] && SIMTPCSHIFT=$SIMTPCSHIFTOVR; [ "$SIMTPCSHIFTOVR" = none ] && SIMTPCSHIFT=""
+export SIMSHIFT SIMTPCSHIFT
+# static TPC distortion map for pass 1: fwd<run>_static_<tag>.root if present (map from the PolySeeding inputs of that tag), else fwd<run>_static.root
+DIST=$D/lut/fwd${RUN}_static_$DBT.root; [ -s $DIST ] || DIST=$D/lut/fwd${RUN}_static.root; MASK=$D/mask/tpcdead_$RUN.txt
 TAG=w${KEY}${RUN}_s${S5}_c${CH}; OD=${EMBOUT:-$D/out/$RUN}/$TAG; mkdir -p $OD; SKIP=$(( CH * N )); SEED=$(( 300000 + (RUN % 1000) * 1000000 + SEG * 10 + CH ))
 WK=${_CONDOR_SCRATCH_DIR:-/tmp/yz_emb_$$}/work; mkdir -p $WK; cd $WK; cp $A/vtxdump2.C .
 LOG=$(lio_out $OD/log_$TAG.txt); V0=$(lio_out $OD/vtx0_$TAG.txt); VX=$(lio_out $OD/vtxx_$TAG.txt); PAIRS=$(lio_out $OD/pairs_$TAG.root)
@@ -49,28 +83,57 @@ SD0=$(lio_out $OD/side0_$TAG.txt); SDX=$(lio_out $OD/sidex_$TAG.txt); E0=$(lio_o
 S0=$(lio_out $OD/sim0_$TAG.root); SX=$(lio_out $OD/simx_$TAG.root); EMB=$(lio_out $OD/emb_$TAG.root)
 echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SPN (pid $PID, $KIND) pT $PT0-$PT1 y $Y0..$Y1$( [ $KIND = v0 ] && echo " L_xy<=$LXY") | shift $SH seed $SEED host $(hostname)" > $LOG
 [ -n "$PYM" ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$( [ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >> $LOG
-echo "EMBJOB config $CFG | release sim/KFP ana.585, reco ana.581 | dist $DIST | mask $MASK" >> $LOG
+echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $( [ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >> $LOG
 t0=$(date +%s); st=0
 [ -s $DIST ] || { echo "EMBJOB STOP: no distortion map $DIST" >> $LOG; st=2; }
 [ -s $MASK ] || { echo "EMBJOB STOP: no TPC dead map $MASK" >> $LOG; st=2; }
-[ $st = 0 ] && ( source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.581 > /dev/null 2>&1; root -l -b -q "vtxdump2.C(\"$IN\",\"$TF\",\"$V0\",\"$VX\")" 2>&1 | grep "VTXDUMP2\| error" ) >> $LOG 2>&1
+[ -n "$SIMSHIFT" ] && [ -s $SIMSHIFT ] || { echo "EMBJOB STOP: no silicon shift table for CDB $DBT (shift/shift_table_<run>_$DBT.txt)" >> $LOG; st=2; }
+[ "$DBT" = 2026p005 ] || [ -n "$SIMTPCSHIFT" ] || [ "$SIMTPCSHIFTOVR" = none ] || { echo "EMBJOB STOP: no TPC shift table for CDB $DBT (shift/tpc_shift_table_<run>_$DBT.txt; SIMTPCSHIFTOVR=none to run without)" >> $LOG; st=2; }
+[ -s $IN ] || { echo "EMBJOB STOP: no data DST $IN" >> $LOG; st=2; }
+# data vertices (vtxdump2.C) from the production DST_TRKR_TRACKS of the reconstruction release; if missing, from a pre-pass:
+#   production DST_TRKR_SEED exists -> track fit + vertexing only ($JM on the seed segment, chunk events +- 20)
+#   otherwise                       -> data-only reconstruction of the chunk ($PM + $JM, no embedded hits)
+# vtxdump2.C matches events by sequence number; events without tracks get ok = 0 (no target).
+if [ $st = 0 ] && [ -z "$TF" ]; then
+ DREF=$(lio_out $OD/dataref_$TAG.root); [ "${KEEP_DATAREF:-0}" = 1 ] || DREF=$WK/dataref_$TAG.root
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO > /dev/null 2>&1; mkdir p0; cd p0; cp $PMF $RM/$JM.C $D/emb3/EmbMerge3.h $D/emb3/HitOcc.h .
+   unset SIMDST SIMDST2; t1=$(date +%s); s1=-; t2=$t1
+   if [ -n "$TSEED" ]; then JS=$(( SKIP > 20 ? SKIP - 20 : 0 )); echo $TSEED > jc.list; MODE="jobC on production seeds $(basename $TSEED)"
+     EMBJCSKIP=$JS root.exe -q -b "$JM.C($(( N + 40 )),\"TRK_data-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?
+   else MODE="data-only reconstruction"
+     EMBSKIP=$SKIP root.exe -q -b "$PM.C($N,\"$IN\",\"SEED_data-$R8-$S5.root\",\"$DBT\")" > log_poly.txt 2>&1; s1=$?; t2=$(date +%s)
+     echo SEED_data-$R8-$S5.root > jc.list; root.exe -q -b "$JM.C($N,\"TRK_data-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?; fi
+   mv TRK_data-$R8-$S5.root $DREF 2>/dev/null; rm -f SEED_data-$R8-$S5.root
+   echo "PREPASS no production DST_TRKR_TRACKS ($TTAG): $MODE | poly rc $s1 $(( t2 - t1 )) s | jobc rc $s2 $(( $(date +%s) - t2 )) s"
+   grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt 2>/dev/null | sort | uniq -c | head -4 | cut -c1-200 ) >> $LOG 2>&1
+ TF=$DREF; [ -s $TF ] || { echo "EMBJOB STOP: vertex pre-pass gave no output" >> $LOG; st=2; }
+fi
+echo "EMBJOB data vertices from $TF" >> $LOG
+[ $st = 0 ] && ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; root -l -b -q "vtxdump2.C(\"$IN\",\"$TF\",\"$V0\",\"$VX\")" 2>&1 | grep "VTXDUMP2\| error" ) >> $LOG 2>&1
 tail -n +$(( SKIP + 1 )) $V0 | head -$N > v0_chunk.txt; tail -n +$(( SKIP + 1 )) $VX | head -$N > vx_chunk.txt; [ $st = 0 ] && { [ -s v0_chunk.txt ] || { echo "EMBJOB STOP: no events" >> $LOG; st=3; }; }
 SIMK="0 x"; [ -n "$PYM" ] && SIMK="x"
 for k in $SIMK; do [ $st = 0 ] || break
- ( source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.585 > /dev/null 2>&1; mkdir s$k; cd s$k; cp $V/sim1_v2l.C $V/V0DecayGen.h $C/SiG4Shift.h $C/G4Setup_sPHENIX.C $C/VtxSetter.h .
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM > /dev/null 2>&1; mkdir s$k; cd s$k; cp $V/sim1_v2l.C $V/V0DecayGen.h $C/SiG4Shift.h $C/TpcG4Shift.h $C/G4Setup_sPHENIX.C $C/VtxSetter.h .
    export SIMRUN=$RUN SIMDIST=1 SIMVTXFILE=$WK/v${k}_chunk.txt SIMDISTFILE=$DIST SIMONLY=$PID SIMPTMIN=$PT0 SIMPTMAX=$PT1 SIMYMIN=$Y0 SIMYMAX=$Y1 SIMV0LXY=$LXY; OUT=$S0; SD=$SEED; SIMV0SIDE=$SD0; [ $k = x ] && { OUT=$SX; SD=$(( SEED + 50000 )); SIMV0SIDE=$SDX; }; export SIMV0SIDE; t1=$(date +%s)
+   [ -n "$SIMNODIST" ] && unset SIMDIST; [ -n "$SIMDISTOVR" ] && export SIMDISTFILE=$SIMDISTOVR   # diagnostics: pass-1 distortion off / other map
    if [ -n "$PYM" ]; then export SIMPYTHIA=$PYM SIMPYCARD=$PYCF SIMPYTRIG_PIDS="${PY_TRIG_PIDS:-310 3122 -3122}" SIMPYTRIG_PTMIN=${PY_TRIG_PTMIN:-0.5} SIMPYTRIG_YMAX=${PY_TRIG_YMAX:-1.1}
      [ -n "$PY_TRIG_ETAMAX" ] && export SIMPYTRIG_ETAMAX=$PY_TRIG_ETAMAX; fi
-   root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" > log_sim.txt 2>&1; echo "PASS1 $k rc $? wall $(( $(date +%s) - t1 )) s"; grep -m5 "V0DECAYGEN\|SIG4SHIFT\|SIM1 run\|SIM1 PYTHIA8" log_sim.txt | cut -c1-220; grep -m3 "error:\|Break" log_sim.txt ) >> $LOG 2>&1
+   root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" > log_sim.txt 2>&1; rc=$?; echo $rc > $WK/rc_sim$k; echo "PASS1 $k rc $rc wall $(( $(date +%s) - t1 )) s release $REL_SIM"; grep -m7 "V0DECAYGEN\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 static" log_sim.txt | cut -c1-220; grep -m3 "error:\|Break" log_sim.txt
+   if [ $rc != 0 ]; then   # crash diagnostics: last event processed and the stack trace
+     echo "PASS1 $k FAILED: last event lines:"; grep -a -i "event [0-9]\|processing event\|run\.event\|Fun4AllServer::run" log_sim.txt | tail -2 | cut -c1-200
+     echo "PASS1 $k FAILED: stack trace:"; grep -a -A40 "\*\*\* Break\|signal\|There was a crash" log_sim.txt | grep -a "^#\|Break\|signal\|G4Exception\|-------- EEEE\|Issued by\|ERROR" | head -30 | cut -c1-230
+     echo "PASS1 $k FAILED: G4 exceptions:"; grep -a -A6 "G4Exception-START" log_sim.txt | head -14 | cut -c1-200
+     cp log_sim.txt $(lio_out $OD/log_sim${k}_$TAG.txt) 2>/dev/null; fi ) >> $LOG 2>&1
+ [ "$(cat $WK/rc_sim$k 2>/dev/null)" = 0 ] || { echo "EMBJOB STOP: pass 1 ($k) failed" >> $LOG; st=4; }
 done
 [ $st = 0 ] && { { [ -n "$PYM" ] || [ -s $S0 ]; } && [ -s $SX ] || { echo "EMBJOB STOP: no sim output" >> $LOG; st=4; }; }
 : > $WK/nox0.txt  # PYTHIA mode: empty crossing-0 target list -> nothing merged at crossing 0
 if [ $st = 0 ]; then
- ( source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.581 > /dev/null 2>&1; mkdir p2; cd p2; cp $D/emb3/poly_emb3.C $C/prod581/jobc_emb.C $D/emb3/EmbMerge3.h .
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO > /dev/null 2>&1; mkdir p2; cd p2; cp $PMF $RM/$JM.C $D/emb3/EmbMerge3.h $D/emb3/HitOcc.h .
    export SIMDST=$S0 SIMDST2=$SX EMBTPCSHIFT=$SH EMBPAIRS=$PAIRS EMBSKIP=$SKIP EMBXINGFILE=$VX EMBX0FILE=$V0 EMBTPCDEAD=$MASK; t1=$(date +%s)
    [ -n "$PYM" ] && export SIMDST=$SX EMBX0FILE=$WK/nox0.txt
-   root.exe -q -b "poly_emb3.C($N,\"$IN\",\"SEED_$TAG-$R8-$S5.root\",\"2026p005\")" > log_poly.txt 2>&1; s1=$?; t2=$(date +%s)
-   echo SEED_$TAG-$R8-$S5.root > jc.list; root.exe -q -b "jobc_emb.C($N,\"TRK_$TAG-$R8-$S5.root\",\"2026p005\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?
+   root.exe -q -b "$PM.C($N,\"$IN\",\"SEED_$TAG-$R8-$S5.root\",\"$DBT\")" > log_poly.txt 2>&1; s1=$?; t2=$(date +%s)
+   echo SEED_$TAG-$R8-$S5.root > jc.list; root.exe -q -b "$JM.C($N,\"TRK_$TAG-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?
    mv TRK_$TAG-$R8-$S5.root $EMB 2>/dev/null
    echo "PROD $TAG poly rc $s1 $(( t2 - t1 )) s | jobc rc $s2 $(( $(date +%s) - t2 )) s"; grep -h "EMBMERGE\|EMBPROD\|EMBSKIP\|ConfigurePTCorrectedField\|final kEff" log_poly.txt | grep -v "EMBMERGE. ev " | head -12 | cut -c1-220
    grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt | sort | uniq -c | head -4 | cut -c1-200 ) >> $LOG 2>&1
@@ -78,9 +141,9 @@ if [ $st = 0 ]; then
 fi
 if [ $st = 0 ] && [ $KIND = v0 ]; then
  KP=$(lio_out $OD/kfp_pipi_$TAG.root); KL=$(lio_out $OD/kfp_ppi_$TAG.root)
- ( source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.585 > /dev/null 2>&1
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1
    mkdir kf; cd kf; cp $C/kfp/Fun4All_HF_Polyseed.C $C/kfp/HF_selections_Oct26.C $V/effemb3t.C .
-   KIN=DST_TRKR_TRACKS_run3pp_emb_${TAG//_/x}-$R8-$S5.root; ln -s $EMB $KIN; t1=$(date +%s)
+   KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root; ln -s $EMB $KIN; t1=$(date +%s)
    root -l -q -b "Fun4All_HF_Polyseed.C(-1,\"$KIN\",\"$WK/kout/\",0)" > kfp.txt 2>&1; echo "KFP rc $? wall $(( $(date +%s) - t1 )) s"; grep -m5 "error\|Error in <TFile\|Break" kfp.txt | cut -c1-200
    fp=$(find $WK/kout -name "*pipi_reco*.root" | head -1); fl=$(find $WK/kout -name "*ppi_reco*.root" | grep -v pipi | head -1); [ -n "$fp" ] && cp $fp $KP; [ -n "$fl" ] && cp $fl $KL
    for k in 0 x; do EF=$E0; SDF=$SD0; VF=$V0; [ $k = x ] && { EF=$EX; SDF=$SDX; VF=$VX; }
@@ -88,17 +151,17 @@ if [ $st = 0 ] && [ $KIND = v0 ]; then
  rm -rf $WK/kout
 fi
 if [ $st = 0 ] && [ $KIND = trk ]; then
- ( source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.581 > /dev/null 2>&1; mkdir te; cd te; cp $V/trkeff.C .
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; mkdir te; cd te; cp $V/trkeff.C .
    for k in 0 x; do EF=$E0; SDF=$SD0; VF=$V0; [ $k = x ] && { EF=$EX; SDF=$SDX; VF=$VX; }
      root -l -b -q "trkeff.C(\"$EMB\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\",$PT0,$PT1,$Y0,$Y1)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[$k] /"; done ) >> $LOG 2>&1
 fi
 if [ $st = 0 ] && [ -n "$PYM" ]; then
  KP=$(lio_out $OD/kfp_pipi_$TAG.root); KL=$(lio_out $OD/kfp_ppi_$TAG.root); GV=$(lio_out $OD/sidev0x_$TAG.txt); GT=$(lio_out $OD/sidetrkx_$TAG.txt)
  EV=$(lio_out $OD/effv0x_$TAG.root); ET=$(lio_out $OD/efftrkx_$TAG.root)
- ( source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.585 > /dev/null 2>&1
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1
    mkdir pa; cd pa; cp $C/kfp/Fun4All_HF_Polyseed.C $C/kfp/HF_selections_Oct26.C $V/effemb3t.C $V/trkeff.C $V/g4side.C .
    root -l -b -q "g4side.C(\"$SX\",\"$GV\",\"$GT\")" 2>&1 | grep "G4SIDE\| error"
-   KIN=DST_TRKR_TRACKS_run3pp_emb_${TAG//_/x}-$R8-$S5.root; ln -s $EMB $KIN; t1=$(date +%s)
+   KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root; ln -s $EMB $KIN; t1=$(date +%s)
    root -l -q -b "Fun4All_HF_Polyseed.C(-1,\"$KIN\",\"$WK/kout/\",0)" > kfp.txt 2>&1; echo "KFP rc $? wall $(( $(date +%s) - t1 )) s"; grep -m5 "error\|Error in <TFile\|Break" kfp.txt | cut -c1-200
    fp=$(find $WK/kout -name "*pipi_reco*.root" | head -1); fl=$(find $WK/kout -name "*ppi_reco*.root" | grep -v pipi | head -1); [ -n "$fp" ] && cp $fp $KP; [ -n "$fl" ] && cp $fl $KL
    root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$GV\",\"$PAIRS\",\"$VX\",\"$EV\")" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[x] /"

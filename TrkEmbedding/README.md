@@ -1,4 +1,4 @@
-# Single-particle embedding into run-3 p+p data, run 79516, with dead-channel masking (package of 2026-12-09)
+# Single-particle embedding into run-3 p+p data, run 79516, with dead-channel masking (package of 2026-12-09, updated 2026-12-17)
 
 This directory has everything needed to embed π±, K±, p, p̄, K0S, Λ and Λ̄ into run 79516: the code, plus the input files that are not in the CDB.
 
@@ -31,6 +31,53 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
 - **`PY_TRIG_PIDS`, `PY_TRIG_PTMIN`, `PY_TRIG_YMAX` (and optional `PY_TRIG_ETAMAX`):** the `pythia_v0` trigger, i.e. any of these PDG ids above the pT threshold and within |y| (and |η| if set). Default: K0S, Λ, Λ̄, pT > 0.5 GeV/c, |y| < 1.1, no η cut.
 - **`PY_TRK_PTMIN`, `PY_TRK_PTMAX`, `PY_TRK_YMAX`:** the range of charged primaries counted in the PYTHIA single-track efficiency. Default 0.2–6 GeV/c, |y| < 1.1.
 
+## Reconstruction release and CDB tag (pass 2)
+
+Pass 2 must use the same release and CDB global tag as the data reconstruction the efficiency is meant for, and the simulation (pass 1) must
+match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
+
+- **Selection.** `REL_RECO` in the config chooses the release; `DBTAG` overrides the default tag of that release. `emb/emb3/job_emb.sh` sets
+  `DBT` from them and passes it as `dbtag` to the pass-2 macros, which do `rc->set_StringFlag("CDB_GLOBALTAG", dbtag)`.
+
+  | `REL_RECO` | default tag | pass-2 macros |
+  |---|---|---|
+  | `ana.581` | 2026p005 | `emb3/poly_emb3.C`, `code/prod581/jobc_emb.C` |
+  | `ana.585` | 2026p005 (`DBTAG=2026p006` for the p006 production) | same |
+  | `ana.591` | 2026p007 | `code/prod591/poly_emb591.C`, `code/prod591/jobc_emb591.C` |
+
+- **Inputs chosen from the tag** (by `job_emb.sh`; the job stops if a non-p005 tag has no tables, rather than running with a wrong geometry):
+  - silicon hit shift `emb/shift/shift_table_<run>_<tag>.txt` (`code/SiG4Shift.h`); 2026p005 uses `shift_table_<run>.txt`;
+  - TPC hit shift `emb/shift/tpc_shift_table_<run>_<tag>.txt` (`code/TpcG4Shift.h`, one transform per Acts TPC surface, 48 layers × 144 × 2 sides).
+    2026p005 has no TPC alignment and no table. 2026p006 and 2026p007 move the TPC surfaces by ~3 mm RMS (up to 5.5 mm);
+  - static distortion map `emb/lut/fwd<run>_static_<tag>.root`, else `fwd<run>_static.root`;
+  - tables of another run with `SHIFT_RUN` (default 79516); `SIMSHIFTOVR` / `SIMTPCSHIFTOVR` (`none` = no TPC shift) / `SIMDISTOVR` for tests.
+  - The chosen tables and map are printed in the `EMBJOB config` line of the chunk log; pass 1 prints `SIG4SHIFT` and `TPCG4SHIFT` summaries.
+- **How the inputs were made.**
+  - Tables: Acts surface transforms dumped for the ideal geometry (zero local alignment file) and for each tag; silicon table fitted per
+    sensor as before (the 2026p005 rebuild reproduces `shift_table_79516.txt` exactly); TPC: D = I·A⁻¹ per surface, applied to the G4 TPC hits
+    before digitisation so the aligned reconstruction puts them back at their true position.
+  - Maps: `emb/prep/fwdmapr.C` (forward drift with `PHGarfieldForwardTransport`, run via `emb/prep/job_prep.sh` mode `fwd`) with the
+    CM field, kEff and IFC offset averaged over 5 InitRun segments. `fwd79516_static_2026p006.root` = the ana.585 map (the PolySeeding inputs
+    of 2026p006 equal those of 2026p005); `fwd79516_static_2026p007.root` uses the ana.591 second-order inputs (EField3D_v2 + static field, p007 frames).
+  - ana.591 maps need `emb/prep/FwdStatic591.h`: `PHGarfieldForwardTransport` switches second-order mode off in `InitRun` and its `ForwardDrift`
+    has no static-field term, while the ana.591 reconstruction corrects for `Tpc_PolySeeding_StaticEField3D` (+ its kEff part). `FwdStatic591.h`
+    loads the static maps after `InitRun` (`FWDLOADSTATIC=1`) and drifts with a copy of `ForwardDrift` that adds the static field
+    (`FWDREPLICA=2`; `FWDREPLICA=1` reproduces the library map bin by bin). `job_prep.sh` sets both for `REL_RECO=ana.591`. The static field
+    changes the map by ≈ 0.09 cm RMS in r·φ (up to 0.7 cm). Also set from the ana.591 reco `InitRun`: `FWDCMF0/1` (CM-field factors) and `FWDSKREF`
+    (CDB base side-0 kEff of the static kEff field); `job_prep.sh` has the 79516 values (1.0013996, 1.0009003, 1.40651), other runs must pass them.
+- **Validation** (run 79516, π⁺/π⁻, 16 chunks, mean pT_reco/pT_true − 1 at 4–6 GeV/c, crossing 0 / crossings 1–359):
+  - ana.585 + 2026p005: ≈ +1% for both charges (reference);
+  - **ana.585 + 2026p006: validated**, π⁺ +1.2 / +0.9%, π⁻ −0.8 / +0.5% (±0.4%). Without the p006 tables the same setup gives π⁺ +5.6%, π⁻ −1.5%;
+  - **ana.585 + 2026p007: validated** (p007 tables, first-order p007 map): π⁺ −0.2 / −0.1%, π⁻ −0.2 / +1.5% (±0.6–0.9%, 8 chunks);
+  - **ana.591 + 2026p007 (second order on, as in production): validated** with the static-field map: π⁺ −0.1 / −0.1%, π⁻ +0.5 / +0.8%
+    (±0.3–0.5%), resolution 0.060–0.076, matched + quality 0.75–0.77. The previous map without the static field gave π⁺ +2.3 / +2.7%,
+    π⁻ −2.0 / −2.2%. The small π⁻ crossing 1–359 excess (+0.8–1.5%, ≈ 2σ) appears in every release/tag and is not map related.
+- **Known issue.** The 2026p006 INTT alignment moves a few INTT sensors by up to 35 mm / 1.1 rad (2026p007 is sane, ≤ 4 mm).
+- **Diagnostics** (environment, default off): `EMBNODRIFTCORR` (ana.591 pass 2 without CDB t0 / drift velocity), `EMBNOSECOND`
+  (ana.591 pass 2 without second-order corrections), `EMBRECONODIST`, `KEEPCLUS` (keep `TRKR_CLUSTER`).
+- **O+O runs 82690 / 82702** (`SYSTEM=auto`): maps `fwd82690_static.root`, `fwd82702_static.root` and dead-pad masks are included; the
+  O+O efficiency is still under study.
+
 ## What one chunk does (`emb/emb3/job_emb.sh RUN SEG CHUNK NEV [CONFIG] [SHIFT=7]`)
 
 **Events and particles.** One chunk takes NEV data events of one segment, skipping CHUNK×NEV events. Into every event it embeds two particles of the chunk's species:
@@ -39,14 +86,14 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
 
 **Steps.**
 1. **Vertex dump** (ana.581). `emb/allv/vtxdump2.C` writes the data vertices of the segment to `vtx0_*` and `vtxx_*`.
-2. **Pass 1** (ana.585). `emb/v2l/code/sim1_v2l.C` with the generator `V0DecayGen.h` runs once for each crossing set and writes `sim0_*` and `simx_*`. Truth goes to the side files `side0_*` and `sidex_*`.
+2. **Pass 1** (`REL_SIM`, default ana.585). `emb/v2l/code/sim1_v2l.C` with the generator `V0DecayGen.h` runs once for each crossing set and writes `sim0_*` and `simx_*`. Truth goes to the side files `side0_*` and `sidex_*`.
    - **π±, K±, p, p̄:** one Geant4 primary at the vertex. Geant4 handles the physics, including π/K decays in flight.
    - **K0S, Λ, Λ̄:** decayed by hand into the charged channel (π⁺π⁻, pπ⁻, p̄π⁺), with true L_xy ≤ LXY.
    - **Geant4 settings:**
      - the run-79516 CDB and TPC readout;
-     - the static TPC distortion map `emb/lut/fwd79516_static.root`;
-     - silicon hits shifted to the data alignment, using `emb/shift/shift_table_79516.txt` (`SiG4Shift.h`).
-3. **Pass 2** (ana.581, same release as the data production `ana581_2026p005_v001`).
+     - the static TPC distortion map of the pass-2 tag (see above);
+     - silicon and TPC hits shifted to the alignment of the pass-2 tag (`SiG4Shift.h`, `TpcG4Shift.h`).
+3. **Pass 2** (`REL_RECO` and its CDB tag, see above; ana.581 is the release of the data production `ana581_2026p005_v001`).
    - **Merge:** `emb/emb3/poly_emb3.C` merges the simulated hits into the data with `EmbMerge3.h`, including:
      - TPC pedestal 74.4 ADC, ZS thresholds 10/20/20 ADC, time-bin shift 7;
      - **masking:**
@@ -78,15 +125,16 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
 
 ## Input files that are not in the CDB
 
-- **`emb/lut/fwd79516_static.root`:** static TPC distortion map for run 79516, used in pass 1.
-- **`emb/shift/shift_table_79516.txt`:** per-sensor MVTX/INTT hit shift (data alignment vs simulation geometry), from run 79516.
+- **`emb/lut/fwd79516_static.root`:** static TPC distortion map for run 79516 (ana.585 / 2026p005), used in pass 1; `fwd79516_static_2026p006.root`, `fwd79516_static_2026p007.root` for those tags.
+- **`emb/shift/shift_table_79516.txt`:** per-sensor MVTX/INTT hit shift (data alignment vs simulation geometry), from run 79516, CDB 2026p005; `shift_table_79516_2026p006.txt`, `shift_table_79516_2026p007.txt` for those tags.
+- **`emb/shift/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`:** per-surface TPC hit shift for the TPC alignment of those tags.
 - **`emb/mask/tpcdead_79516.txt`:** TPC dead-pad map: 20,500 pads (12.9%), built from 5 segments spread over the run.
 - **`config/cuts.h`, `config/binning.h`:** cuts and binning of the V0 efficiency. `binning.h` includes `util/HistogramTools.h`.
 
 ## How to run
 
 ```bash
-P=/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209
+P=/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding   # this checkout; EMBTOP overrides it in job_emb.sh
 vi $P/emb/emb.cfg                            # species, pT and rapidity ranges
 mkdir -p /tmp/log_$USER                      # Condor user log directory on the submit host
 cd $P/emb/emb3
@@ -102,4 +150,4 @@ condor_submit emb.job LST=lists/all_79516.txt
 
 **Cost.** About 3 CPU-h per 200-event chunk (estimated from the earlier V0 production), with a 4 GB memory request.
 
-**Releases.** ana.585 for the simulation and KFParticle; ana.581 for the reconstruction of the embedded events and the track efficiency.
+**Releases.** `REL_SIM` (default ana.585) for the simulation, `REL_ANA` for KFParticle and the efficiency, `REL_RECO` (+ `DBTAG`) for the reconstruction of the embedded events; see "Reconstruction release and CDB tag".

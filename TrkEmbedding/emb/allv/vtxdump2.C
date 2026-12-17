@@ -12,11 +12,11 @@ void vtxdump2(const char* fcomb, const char* ftrk, const char* out0, const char*
       if (best) { v0[seq] = {best->get_x(), best->get_y(), best->get_z(), (double) best->size_tracks()}; n0++; }
       if (!cand.empty()) { TRandom3 r(7919 + seq); auto* v = cand[r.Integer(cand.size())]; vx[seq] = {v->get_x(), v->get_y(), v->get_z(), (double) v->get_beam_crossing()}; nx++; sumN += cand.size(); sumNt += v->size_tracks(); } }
     t->Close(); }
-  TFile* c = TFile::Open(fcomb); TTree* C = (TTree*) c->Get("T"); TObject* oh = nullptr; TObject* og = nullptr; C->SetBranchAddress("DST#EventHeader", &oh); C->SetBranchAddress("DST#GL1#GL1RAWHIT", &og); int nb12 = 0, nogl1 = 0;
+  TFile* c = TFile::Open(fcomb); TTree* C = (TTree*) c->Get("T"); TObject* oh = nullptr; TObject* og = nullptr; C->SetBranchAddress("DST#EventHeader", &oh); C->SetBranchAddress("DST#GL1#GL1RAWHIT", &og); int nb12 = 0, nogl1 = 0; const int tbit = getenv("EMBTRIGBIT") ? atoi(getenv("EMBTRIGBIT")) : 12;  // crossing-0 trigger: GL1 scaled bit (12 = MBD N&S>=1, |z|<10 cm, same index in run3pp and run3oo)
   FILE* f0 = fopen(out0, "w"); FILE* fx = fopen(outx, "w"); int m0 = 0, mx = 0, n = C->GetEntries();
   for (int i = 0; i < n; i++) { C->GetEntry(i); int seq = ((EventHeader*) oh)->get_EvtSequence();
-    auto* gp = dynamic_cast<Gl1Packet*>(og); bool b12 = false; if (gp) b12 = (((ULong64_t) gp->lValue(0, "ScaledVector")) >> 12) & 1; else nogl1++; if (b12) nb12++;
+    auto* gp = dynamic_cast<Gl1Packet*>(og); bool b12 = false; if (gp) b12 = (((ULong64_t) gp->lValue(0, "ScaledVector")) >> tbit) & 1; else nogl1++; if (b12) nb12++;
     auto a = v0.find(seq); if (a != v0.end() && b12) { fprintf(f0, "%d %d %.4f %.4f %.4f %d 1\n", i, seq, a->second[0], a->second[1], a->second[2], (int) a->second[3]); m0++; } else fprintf(f0, "%d %d -0.068 0.134 -999 0 0\n", i, seq);
     auto b = vx.find(seq); if (b != vx.end()) { fprintf(fx, "%d %d %.4f %.4f %.4f %d 1\n", i, seq, b->second[0], b->second[1], b->second[2], (int) b->second[3]); mx++; } else fprintf(fx, "%d %d -0.068 0.134 -999 0 0\n", i, seq); }
   fclose(f0); fclose(fx);
-  printf("VTXDUMP2 combined events %d | scaled bit 12 %d (no GL1 packet %d) | crossing-0 target (vertex and bit 12) %d | crossing-1..359 target %d (mean candidates per event %.2f, mean tracks of the chosen vertex %.2f)\n", n, nb12, nogl1, m0, mx, nx ? sumN / nx : 0., nx ? sumNt / nx : 0.); }
+  printf("VTXDUMP2 combined events %d | scaled bit %d: %d (no GL1 packet %d) | crossing-0 target (vertex and bit 12) %d | crossing-1..359 target %d (mean candidates per event %.2f, mean tracks of the chosen vertex %.2f)\n", n, tbit, nb12, nogl1, m0, mx, nx ? sumN / nx : 0., nx ? sumNt / nx : 0.); }

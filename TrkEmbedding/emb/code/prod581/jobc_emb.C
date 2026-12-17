@@ -355,6 +355,7 @@ void jobc_emb(
   out->AddNode("SvtxTrackSeedContainer");
   out->AddNode("SvtxTrackMap");
   out->AddNode("SvtxVertexMap");
+  if (getenv("KEEPCLUS")) out->AddNode("TRKR_CLUSTER");  // [emb-diag] full cluster container
   out->AddNode("TRKR_CLUSTER_SEED");
   out->AddNode("TpcTrackSeedContainer");
   out->AddNode("SiliconTrackSeedContainer");

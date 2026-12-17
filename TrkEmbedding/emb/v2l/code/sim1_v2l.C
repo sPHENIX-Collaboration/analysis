@@ -14,6 +14,7 @@
 #include "VtxSetter.h"
 #include "V0DecayGen.h"  // [emb-v2l]
 #include "SiG4Shift.h"  // [emb-shift] hit shift
+#include "TpcG4Shift.h"  // [emb-align] TPC hit shift for an aligned-TPC reconstruction tag
 #include <phpythia8/PHPy8ParticleTrigger.h>
 R__LOAD_LIBRARY(libPHPythia8.so)
 R__LOAD_LIBRARY(libfun4all.so)
@@ -71,6 +72,7 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
     std::cout << "SIM1 MVTX misalignment + INTT survey geometry ON" << std::endl; }
   G4Init(); G4Setup();
   if (getenv("SIMSHIFT")) se->registerSubsystem(new SiG4Shift(getenv("SIMSHIFT")));  // [emb-shift] move MVTX/INTT G4 hits to the aligned sensors
+  if (getenv("SIMTPCSHIFT")) se->registerSubsystem(new TpcG4Shift(getenv("SIMTPCSHIFT")));  // [emb-align] move TPC G4 hits by I*A^-1 of the TPC alignment
   Mvtx_Cells(); Intt_Cells(); TPC_Cells(); Micromegas_Cells();
   se->registerInputManager(new Fun4AllDummyInputManager("JADE"));
   auto* o = new Fun4AllDstOutputManager("SIMOUT", out);

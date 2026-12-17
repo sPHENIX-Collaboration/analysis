@@ -19,6 +19,7 @@
 #include <Trkr_TpcReadoutInit.C>
 #include <fun4all/Fun4AllNoSyncDstInputManager.h>
 #include "EmbMerge3.h"  // [emb-mask]
+#include "HitOcc.h"  // [emb-mask] data occupancy pass (TPC dead-pad mask, emb/prep)
 
 #include <trackreco/DSTClusterPruning.h>
 #include <cdbobjects/CDBTTree.h>
@@ -203,6 +204,7 @@ void poly_emb3(
     }
   }
   Micromegas_HitUnpacking();
+  if (getenv("HITOCC")) { se->registerSubsystem(new HitOcc(getenv("HITOCC"))); if (getenv("HITOCCONLY")) { se->run(nEvents); se->End(); delete se; gSystem->Exit(0); return; } }  // [emb-mask] data occupancy pass (emb/prep/job_prep.sh)
   if (getenv("SIMDST")) se->registerSubsystem(new EmbMerge3(std::string(getenv("EMBPAIRS"))));  // [emb-2v]  // [emb-prod] simulated hits -> TRKR_HITSET, after unpacking, before clustering
 
   //==============================================================
@@ -338,6 +340,7 @@ void poly_emb3(
   out->AddNode("LaserEventInfo");
   out->AddNode("GL1RAWHIT");
   out->AddNode("TRKR_CLUSTER_SEED");
+  if (getenv("KEEPCLUS")) out->AddNode("TRKR_CLUSTER");  // [emb-diag] full cluster container
   out->AddNode("LASER_AGGREGATED_PADS");
   if (G4TPC::ENABLE_CENTRAL_MEMBRANE_CLUSTERING)
   {
