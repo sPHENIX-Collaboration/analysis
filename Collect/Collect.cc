@@ -81,6 +81,7 @@
 #include <TDatabasePDG.h>
 
 #include <kfparticle_sphenix/KFParticle_Container.h>
+#include <dedxstab/TrackDedxMap.h>
 #include <KFParticle.h>
 #include "KFPTrack.h"
 //KFParticle_Tools kf_tools;
@@ -356,6 +357,7 @@ int Collect::Init(PHCompositeNode *topNode){
 		outTree->Branch("dedx70n" ,fTdedx70n    ,"dedx70n[ntr]/b");		//  70% of the hits! - sec.12c: was /I
 		outTree->Branch("dedx70s" ,fTdedx70s    ,"dedx70s[ntr]/F");		//  70% of the hits! - sec.12c: was /D
 		outTree->Branch("dedxKFP" ,fTdedxKFP    ,"dedxKFP[ntr]/F");		//  TrackAnalysisUtils::calc_dedx() - see Collect.h - sec.12c: was /D
+		outTree->Branch("dedxStab",fTdedxStab   ,"dedxStab[ntr]/F");	//  stabilized dE/dx (dedxStabilizer), -999 without the node - 2026-12-16
 		outTree->Branch("layermask",fTlayermask ,"layermask[ntr]/l");	// bit per absolute TrkrDefs layer (0-2 MVTX, 3-6 INTT, 7-54 TPC) with a cluster on this track - lets outread_stream compute STAR-style SL itself for any pair, sibling or mixed (see README_SplitTracks.md sec. 8)
 		outTree->Branch("siclukey" ,fTsiclukey   ,"siclukey[ntr][7]/l");	// raw silicon cluster key per absolute Si layer 0-6 (slot == layermask bit index); sentinel ~0ULL means no cluster on that layer (see README_SplitTracks.md sec. 12)
 		outTree->Branch("tpcsector",fTtpcsector  ,"tpcsector[ntr][48]/b");	// TpcDefs sector*2+side per TPC layer (slot = layer-7, 0-47); 255 = no cluster (see README_SplitTracks.md sec. 12b)
@@ -658,6 +660,7 @@ int Collect::process_event(PHCompositeNode *topNode){
 	auto svtxvertexmap	= findNode::getClass<SvtxVertexMap>(topNode, fVertexMapName);	// "SvtxVertexMap" unless setVertexMapName()
 	auto siliconSeedMap	= findNode::getClass<TrackSeedContainer>(topNode, "SiliconTrackSeedContainer");	// v5 seed-id lookup
 	auto tpcSeedMap		= findNode::getClass<TrackSeedContainer>(topNode, "TpcTrackSeedContainer");
+	auto dedxStabMap	= findNode::getClass<TrackDedxMap>(topNode, "TrackDedxStabilized");	// DedxStabilizer output, absent if not run
 	auto tpcGeom		= findNode::getClass<PHG4TpcGeomContainer>(topNode, "TPCGEOMCONTAINER");
 	auto geometry 		= findNode::getClass<ActsGeometry>(topNode, "ActsGeometry");
 	//auto mvtxGeom		= findNode::getClass<PHG4CylinderGeomContainer>(topNode, "CYLINDERGEOM_MVTX");
@@ -1166,6 +1169,11 @@ int Collect::process_event(PHCompositeNode *topNode){
 				double	dedx70n		=    0;
 				double	dedx70s		= -999;
 				double	dedxKFP		= -999;
+				double	dedxStab	= -999;
+				if (dedxStabMap && dedxStabMap->has(iter.first)){
+					const float v = dedxStabMap->stabilized(iter.first);
+					if (std::isfinite(v)) dedxStab = v;
+				}
 				int 	nmaps	=    0;
 				int 	nintt	=    0;
 				int 	ntpc	=    0;
@@ -1750,6 +1758,7 @@ int Collect::process_event(PHCompositeNode *topNode){
 						fTdedx70n[fNTracks]		= (int)dedx70n;
 						fTdedx70s[fNTracks]		= dedx70s;
 						fTdedxKFP[fNTracks]		= dedxKFP;
+						fTdedxStab[fNTracks]	= dedxStab;
 						fTlayermask[fNTracks]	= layermask;
 						for (int isl=0;isl<7;isl++){ fTsiclukey[fNTracks][isl] = siclukey_local[isl]; }
 						for (int itl=0;itl<48;itl++){

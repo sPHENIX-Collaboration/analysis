@@ -76,6 +76,11 @@ A few extra things Collect does to keep the trees clean:
 `Makefile.am`), meant to be built against an sPHENIX offline software
 environment.
 
+**Requires dedxStabilizer.** `libcollect` links the dedxStabilizer node library (`libdedxstab_io`), so build and
+install [`../dedxStabilizer`](../dedxStabilizer) (section 3.4 of its README) into the same `$MYINSTALL` first.
+Collect writes the stabilized dE/dx of each track to the `dedxStab` branch when `DedxStabilizer` runs before it in
+the macro; without it `dedxStab` is -999 and everything else is unchanged.
+
 ```sh
 # Inside an sPHENIX environment (OFFLINE_MAIN and MYINSTALL set, e.g. via
 # `source setup.sh <build>` from sPHENIX's cvmfs area or your own build):

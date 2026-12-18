@@ -323,6 +323,7 @@ class Collect : public SubsysReco
 	//
 	UChar_t	fTdedx70n[MAXNTRACKS];	// sec.12c: was Int_t, now UChar_t
 	Float_t	fTdedx70s[MAXNTRACKS];	// sec.12c: was Double_t, now Float_t
+	Float_t	fTdedxStab[MAXNTRACKS];	// stabilized dE/dx from the DedxStabilizer node (TrackDedxMap "TrackDedxStabilized"); -999 if absent (2026-12-16)
 	Float_t	fTdedxKFP[MAXNTRACKS];	// TrackAnalysisUtils::calc_dedx() - the exact function KFParticle_Tools::get_dEdx()
 									// calls internally for the usePID() dE/dx cut - written alongside our own
 									// dedx70s as a direct apples-to-apples cross-check (2026-09-18)
