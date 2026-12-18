@@ -1,9 +1,11 @@
 // deriveGates.C (2026-12-16): KFP dE/dx gates on stabilized dE/dx.
 //
 // Input: hStab (dE/dx vs p, stabilized; gateHists.C, summed). Per p bin and species (pi, K, p) an iterative Gaussian
-// around the expected peak gives centre mu(p) and width sigma(p). The starting point is the golden-run peak: the
-// stabilized dE/dx sits on the reference runs, where peak = r_gold x (KFP gate-centre curve), r_gold = 0.769 / 0.84 / 0.927.
-// A bin is used when the fit converges near the start (+-15%) with enough entries. mu and sigma/mu are smoothed over
+// around the expected peak gives centre mu(p) and width sigma(p). The starting point is the reference-run peak: the
+// stabilized dE/dx sits on the reference runs of the table, where peak = r x (KFP gate-centre curve); r per species is an
+// argument (rPi, rK, rP): p+p (golden runs) 0.769 / 0.84 / 0.927 (default), O+O (reference run 82630) 0.6756 / 0.738 / 0.812.
+// A bin is used when the fit converges near the start (+-15%) with enough entries and its fit window lies inside the
+// histogram (peaks close to the dE/dx range end give truncated fits). mu and sigma/mu are smoothed over
 // neighbouring bins; outside the measured range mu follows the shape of the gate-centre curve (scaled to the edge bins)
 // and sigma/mu stays at its edge value.
 // Gates: lo = mu - nSigma * sigma, hi = mu + nSigma * sigma (per species, vs |p|).
@@ -11,7 +13,8 @@
 // Output (KFP local PID file, explicit gates): TF1 pi_band, K_band, p_band (centres), pi_lo, pi_hi, K_lo, K_hi, p_lo,
 // p_hi; TGraphs of the measured mu, sigma; a species is measured only in p bins where its expected peak is at least
 // minSep (relative) away from the other species' expected peaks; TNamed "settings". Plus a check PDF (gates over the stabilized and raw dE/dx).
-//   root -b -q -l 'deriveGates.C+("work/gates/gh_sum_pp.root","work/gates/dedxGates_stabilized_ana591_pp.root",3.0)'
+//   root -b -q -l 'deriveGates.C+("gh_sum_pp.root","dedxGates_stabilized_ana591_pp.root",3.0)'
+//   root -b -q -l 'deriveGates.C+("gh_sum_oo.root","dedxGates_stabilized_ana591_oo.root",3.0,0.5,"dedxReferenceCurves.root",0.6756,0.738,0.812)'
 #include <TCanvas.h>
 #include <TF1.h>
 #include <TFile.h>
@@ -53,19 +56,21 @@ namespace gates
       mu = f.GetParameter(1);
       sig = std::abs(f.GetParameter(2));
       if (!(sig > 0) || std::abs(mu / start - 1) > 0.15) return false;
+      if (mu + 1.3 * sig > h.GetXaxis()->GetXmax()) return false;  // fit window must lie inside the histogram
     }
     return true;
   }
 }  // namespace gates
 
-void deriveGates(const char *in, const char *out, double nSigma = 3.0, double minSep = 0.5, const char *refCurves = "dedxReferenceCurves.root")
+void deriveGates(const char *in, const char *out, double nSigma = 3.0, double minSep = 0.5, const char *refCurves = "dedxReferenceCurves.root",
+                 double rPi = 0.769, double rK = 0.84, double rP = 0.927)
 {
   using namespace gates;
   gErrorIgnoreLevel = kError;
   TFile fg(refCurves);  // expected dE/dx curves g_<sp>_center vs p
   const char *gname[3] = {"g_pi_center", "g_K_center", "g_p_center"};
   const char *sp[3] = {"pi", "K", "p"};
-  const double rGold[3] = {0.769, 0.84, 0.927};
+  const double rGold[3] = {rPi, rK, rP};  // start peaks = r x gate-centre curve
   std::array<TGraph *, 3> cen{};
   for (int s = 0; s < 3; ++s)
   {
@@ -169,8 +174,8 @@ void deriveGates(const char *in, const char *out, double nSigma = 3.0, double mi
     gs.Write(Form("meas_sigma_over_mu_%s", sp[s]));
   }
   TNamed("settings", Form("stabilized dE/dx (%s); gates = mu +- %.2f sigma per species vs |p|; mu, sigma from Gaussian peak fits per p bin, "
-                          "smoothed, extended along the gate-centre curve shape outside the measured range",
-                          in, nSigma))
+                          "smoothed, extended along the gate-centre curve shape outside the measured range; start r pi/K/p %.4f/%.4f/%.4f",
+                          in, nSigma, rPi, rK, rP))
       .Write();
   fo.Close();
   std::printf("deriveGates: wrote %s (n sigma %.2f)\n", out, nSigma);

@@ -12,11 +12,11 @@ describes each segment by two numbers, a gain *g* and an offset *δ*, and maps t
 of reference runs: dE/dx<sub>stabilized</sub> = (dE/dx − δ) / *g*. Segments it cannot describe this way (very high
 collision rate, or a poor fit) are not corrected but flagged, and left out of the analysis on purpose.
 
-The plot shows the result for the ana591 production: the pion (black) and proton (red) dE/dx peak of every sampled
-segment relative to the reference runs, before stabilization (top), with a single gain factor per segment (middle) and
-with gain and offset (bottom). Grey bands are runs with MBD10 > 650 kHz that are rejected (as uncorrectable with
-the above approach) from further analysis. The blue band is O+O. It is shown in the plot below using the reference
-dE/dx curves from p+p. O+O will get its own reference set in a future update.
+The plot shows the result for the ana591 production, all sampled runs: the pion (black) and proton (red) dE/dx peak of
+every sampled segment relative to the reference runs (p+p: golden runs 79509-79516, O+O: run 82630), before
+stabilization (top), with a single gain factor per segment (middle) and with gain and offset (bottom). The blue band is
+O+O. Grey bands are runs above the rate limit (MBD10 ≥ 650 kHz in p+p, ≥ 220 kHz in O+O) that are rejected (as
+uncorrectable with the above approach) from further analysis. Run numbers are small; zoom in to read them.
 
 ![dE/dx of pions and protons along the run, before and after stabilization](plots/dedx_stability_timeline.png)
 
@@ -49,17 +49,23 @@ spread of the peak positions in p+p below 550 kHz drops from 3.7% to 0.6% (pions
 
 ### What is left out
 
-* **Rate:** runs with an MBD10 rate of 650 kHz or more (flag 1).
+* **Rate:** runs with an MBD10 rate of 650 kHz or more in p+p, 220 kHz or more in O+O (flag 1).
 * **Fit quality:** segments where the rolling median (5 sampled segments) of the gain + offset fit χ²/ndf exceeds 3
   (flag 2). A run with more than 30% of its sampled segments failing is left out as a whole (in ana591 p+p only 1 run of 58, run 80858, failed this test).
 * **No calibration:** a run or segment not in the table is never corrected with a fallback; it is skipped.
 
 ### O+O
 
-The O+O pion band has a slightly different momentum dependence than p+p, so the p+p reference does not describe it and
-most O+O segments are flagged. In a future update, O+O data will get its own reference runs (low-rate, well-behaved
-O+O runs) and its own table
-(in preparation; the tables directory has the p+p table of ana591 so far).
+O+O has its own reference and its own table (`tables/dedxStabilizer_ana591_2026p007_v001_oo.root`): mapped onto the
+p+p reference with gain and offset, most O+O segments fail the fit-quality test, so O+O dE/dx is stabilized onto one
+low-rate, well-behaved O+O run, 82630 (171 kHz). The rate effect in O+O is stronger than in p+p per kHz: gain and
+offset describe the drift up to about 220 kHz, which is the O+O rate limit. In ana591, 22 of the 56 sampled O+O runs
+have calibrated segments.
+
+Because the two systems sit on different reference levels, they also have their own dE/dx gates
+(`KFP_Changes/dedxGates_stabilized_ana591_oo.root`, same construction as for p+p). The O+O peaks are 12-15% below
+p+p, by a different factor per species (a gain plus an offset, not one scale), and the O+O bands are 3-10% wider, so
+one set of gates scaled by a single factor would not do.
 
 ### The calibration table
 
@@ -92,7 +98,7 @@ Build the module (section 3.4), then in your Fun4All macro, after every module t
 R__LOAD_LIBRARY(libdedxstab.so)
 
 auto *stab = new DedxStabilizer();
-stab->setTableFile("tables/dedxStabilizer_ana591_2026p007_v001_pp.root");
+stab->setTableFile("tables/dedxStabilizer_ana591_2026p007_v001_pp.root");  // O+O: ..._oo.root
 stab->setSegmentInputManager("SeedInputManager");  // the input manager whose file name gives run and segment
 se->registerSubsystem(stab);
 ```
@@ -123,14 +129,15 @@ git apply /path/to/dedxStabilizer/KFP_Changes/kfp_stabilized_dedx.patch
 kfparticle->usePID(true);
 kfparticle->useStabilizedDedx();  // read dE/dx from "TrackDedxStabilized"
 kfparticle->useLocalPIDFile(true);
-kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_stabilized_ana591_pp.root");
+kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_stabilized_ana591_pp.root");  // O+O: ..._oo.root
 ```
 
 The patch is made against coresoftware 16dc8dc93 (KFParticle_sPHENIX of ana.591). Besides reading the stabilized
 dE/dx it lets a local PID file carry explicit lower and upper gates per species, which are then the cut as they stand.
-The gates file here is derived on the stabilized dE/dx of the ana591 p+p runs (μ ± 3σ per species); see
+There is one gates file per collision system, derived on the stabilized dE/dx (μ ± 3σ per species): p+p from the
+ana591 p+p runs, O+O from the O+O reference run 82630. Use each with the table of the same system; see
 [`KFP_Changes/README.md`](KFP_Changes/README.md) and the gates drawn over the data in
-`KFP_Changes/dedxGates_stabilized_ana591_pp.pdf`.
+`KFP_Changes/dedxGates_stabilized_ana591_{pp,oo}.pdf`.
 
 ### 3.3 New runs or a new production: the observer pass
 
@@ -141,8 +148,11 @@ The gates file here is derived on the stabilized dE/dx of the ana591 p+p runs (�
 3. **Table:**
    ```
    root -b -q -l 'makeDedxTable.C+("<tag>","pp","<sum2 dirs>","<sum dirs>","<rate file>","tables","79509-79516",79000,81999)'
+   root -b -q -l 'makeDedxTable.C+("<tag>","oo","<sum2 dirs>","<sum dirs>","<O+O rate file>","tables","82630",82000,82999,220)'
    ```
-   The rate file has one `run MBD10_kHz` line per run.
+   The rate file has one `run MBD10_kHz` line per run; the last argument is the rate limit (default 650 kHz).
+   Gates: `observer/gateHists.C` on observer seeds (stabilized with the new table), then `observer/deriveGates.C`
+   with the reference-run peak positions as start values (defaults p+p; O+O values in its header).
 4. **Job lists:** `scripts/dedx_filter_chunks.sh <status file> <listdir> <run>...` rebuilds the job chunks from the
    calibrated segments only, and lists the rest with their reason.
 5. **Macro pre-check:** `scripts/DedxSegmentStatus.h` drops uncalibrated segments from a job's input list at the top of

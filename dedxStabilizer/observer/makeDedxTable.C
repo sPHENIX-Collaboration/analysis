@@ -29,6 +29,7 @@
 //
 //   root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","pp","<sum2 dir>[,<sum2 dir>]","<sum dir>[,<sum dir>]",
 //                  "<rate file>","tables","79509-79516",79000,81999)'
+//   O+O:  ... ("ana591_2026p007_v001","oo",...,"<O+O rate file>","tables","82630",82000,82999,220)   (rate cut 220 kHz)
 
 #include <TFile.h>
 #include <TGraphErrors.h>

@@ -41,8 +41,9 @@ kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_s
 
 ## The gates file
 
-`dedxGates_stabilized_ana591_pp.root`, made by `observer/deriveGates.C` from the stabilized dE/dx of all observer seeds
-(≥ 30 TPC clusters, |η| < 1) in calibrated segments of the ana591 p+p runs:
+`dedxGates_stabilized_ana591_pp.root` (p+p) and `dedxGates_stabilized_ana591_oo.root` (O+O), made by
+`observer/deriveGates.C` from the stabilized dE/dx of observer seeds (≥ 30 TPC clusters, |η| < 1) in calibrated
+segments: all ana591 p+p runs for p+p, the O+O reference run 82630 (over 500 segments) for O+O:
 
 * per momentum bin and species, an iterative Gaussian fit to the stabilized dE/dx peak gives the centre μ(p) and
   width σ(p); a species is measured only where its band is well separated from the others;
@@ -50,7 +51,7 @@ kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_s
   shape of the reference curve and σ/μ keeps its edge value;
 * gates: μ ± 3 σ (`<sp>_lo`, `<sp>_hi`); the centres are stored as `pi_band`, `K_band`, `p_band`;
 * the measured points (`meas_mu_<sp>`, `meas_sigma_over_mu_<sp>`) and the settings (`TNamed settings`) are in the
-  file; `dedxGates_stabilized_ana591_pp.pdf` shows the gates over the stabilized and the raw dE/dx.
+  file; `dedxGates_stabilized_ana591_{pp,oo}.pdf` show the gates over the stabilized and the raw dE/dx.
 
 The gates belong to the stabilized dE/dx of the table they were derived with: use them together with
-`useStabilizedDedx()` and the matching table in `../tables/`.
+`useStabilizedDedx()` and the table of the same production and system in `../tables/`.
