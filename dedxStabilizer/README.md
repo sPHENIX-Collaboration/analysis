@@ -16,7 +16,8 @@ The plot shows the result for the ana591 production, all sampled runs: the pion 
 every sampled segment relative to the reference runs (p+p: golden runs 79509-79516, O+O: run 82630), before
 stabilization (top), with a single gain factor per segment (middle) and with gain and offset (bottom). The blue band is
 O+O. Grey bands are runs above the rate limit (MBD10 ≥ 650 kHz in p+p, ≥ 220 kHz in O+O) that are rejected (as
-uncorrectable with the above approach) from further analysis. Run numbers are small; zoom in to read them.
+uncorrectable with the above approach) from further analysis. Run numbers are small: zoom in, or open the vector
+[PDF](plots/dedx_stability_timeline.pdf).
 
 ![dE/dx of pions and protons along the run, before and after stabilization](plots/dedx_stability_timeline.png)
 
@@ -41,6 +42,8 @@ narrow momentum bins and compares each with the same bin in the reference runs (
   dE/dx levels.
 
 ![rate dependence: effect, r_p/r_pi per run, and fit quality vs MBD rate](plots/dedx_rate_dependence.png)
+
+([PDF](plots/dedx_rate_dependence.pdf))
 
 Closure test: fitting g and δ to the pions and the protons below 0.55 GeV/c predicts the protons at 0.55-0.80 GeV/c to
 within ±0.5% up to about 600 kHz (a single gain factor misses by up to 4%). After stabilization the segment-to-segment
@@ -196,4 +199,4 @@ the peaks.
 | `scripts/` | `dedx_filter_chunks.sh`, `DedxSegmentStatus.h` |
 | `tables/` | calibration tables and status files per production and system |
 | `KFP_Changes/` | KFParticle patch, dE/dx gates file (+ check PDF), its README |
-| `plots/` | the figures in this README |
+| `plots/` | the figures in this README (PNG, 300 dpi, and vector PDF) |
