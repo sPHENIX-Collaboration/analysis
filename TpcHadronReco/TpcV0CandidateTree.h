@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class PHCompositeNode;
@@ -24,6 +26,7 @@ class TTree;
 class Tpc_PolyClusterContainer;
 class Tpc_PolyTrackContainer;
 class Tpc_PolyTrackVertexContainer;
+class TpcCrossingDecision;
 class TpcCrossingDecisionContainer;
 
 namespace tpchadronreco
@@ -50,6 +53,24 @@ namespace tpchadronreco
     void set_tpc_sa_track_vertex_node(const std::string &name) { m_tpc_sa_track_vertex_node = name; }
     void set_tpc_crossing_decision_node(const std::string &name) { m_tpc_crossing_decision_node = name; }
     void set_require_same_crossing(const bool value = true) { m_require_same_crossing = value; }
+    // Crossing alignment of V0 daughters whose TPC crossings differ.
+    //   0 = off (pairs with different crossings are rejected if require_same_crossing)
+    //   1 = move the lower-pT daughter to the crossing of the higher-pT daughter
+    //   2 = common crossing in {c1, c2} that minimises |z1 - z2| at the beamline PCA
+    //   3 = common crossing in [min(c1,c2), max(c1,c2)] with all moved clusters in the
+    //       TPC drift volume, then the one whose pair points closest to z = 0
+    // A move by dc crossings shifts every cluster by dz = s * vdrift * dc * period
+    // (s = +1 North, -1 South); the shifted track is refitted.
+    void set_crossing_align_mode(const int mode) { m_crossing_align_mode = mode; }
+    void set_crossing_align_vdrift(const double cm_per_ns) { m_crossing_align_vdrift_cm_ns = cm_per_ns; }
+    void set_crossing_align_period(const double ns) { m_crossing_align_period_ns = ns; }
+    void set_crossing_align_zmax(const double cm) { m_crossing_align_zmax_cm = cm; }
+    void set_crossing_align_tolerance(const double cm) { m_crossing_align_tolerance_cm = cm; }
+    void set_crossing_align_max_dcrossing(const int value) { m_crossing_align_max_dcrossing = value; }
+    // mode 4: North-South pairs (daughters in different TPC halves) choose the common crossing at which
+    // their z meet at the secondary vertex (also for equal crossings); |c - c_i| <= window, residual z gap <= max_dz
+    void set_crossing_align_ns_window(const int value) { m_crossing_align_ns_window = value; }
+    void set_crossing_align_ns_max_dz(const double cm) { m_crossing_align_ns_max_dz_cm = cm; }
     void use_pattern_cluster_tracks(const bool value = true) { m_use_pattern_cluster_tracks = value; }
     void set_use_truth_primary_vertex(const bool value) { m_use_truth_primary_vertex = value; }
     void set_primary_vertex(const double x, const double y, const double z);
@@ -486,6 +507,23 @@ namespace tpchadronreco
       bool crossing_valid{false};
       short crossing{0};
       unsigned char crossing_status{0};
+      // crossing-decision QA (TpcCrossingFinder), xs_* = selected crossing, xs_c.. = best candidates by (tier, score)
+      int xs_tier{255};
+      float xs_score{-1.0F};        // selected |dz to vertex| (tier 0/1) or |z0| (tier 2) [cm]
+      float xs_second{-1.0F};       // second best score in the same tier, -1 if none
+      int xs_ntested{0};
+      int xs_nvalid{0};             // tpc-valid crossing hypotheses
+      int xs_nvtxok{0};             // hypotheses with a vertex within maxVertexDz
+      int xs_sel_ntrk{-1};          // ntracks of the selected crossing's closest vertex
+      int xs_ncand{0};
+      short xs_c[12]{};             // candidate crossing
+      unsigned char xs_t[12]{};     // candidate tier
+      float xs_dz[12]{};            // tpc_z0 - closest vertex z at that crossing (999 if none)
+      float xs_z0[12]{};            // tpc z0 at the beam line for that crossing
+      short xs_nt[12]{};            // ntracks of that closest vertex (0 if none)
+      short crossing_orig{0};       // crossing the clusters were placed with
+      bool crossing_moved{false};   // clusters shifted to another crossing
+      double crossing_dz_cm{0.0};   // z shift applied (track-side sign)
       int shower_id{0};
       int pid{0};
       int parent_id{0};
@@ -947,6 +985,43 @@ namespace tpchadronreco
       short crossing1{0};
       short crossing2{0};
       int same_crossing{0};
+      short crossing_orig1{0};
+      short crossing_orig2{0};
+      int crossing_align{0};
+      int crossing_moved1{0};
+      int crossing_moved2{0};
+      float crossing_dz1{0.0F};
+      float crossing_dz2{0.0F};
+      int tpc_side1{-1};   // daughter TPC half: 0 South, 1 North
+      int tpc_side2{-1};
+      int xs_status1{0};
+      int xs_tier1{255};
+      float xs_score1{-1.0F};
+      float xs_second1{-1.0F};
+      int xs_ntested1{0};
+      int xs_nvalid1{0};
+      int xs_nvtxok1{0};
+      int xs_sel_ntrk1{-1};
+      int xs_ncand1{0};
+      short xs_c1[12]{};
+      unsigned char xs_t1[12]{};
+      float xs_dz1[12]{};
+      float xs_z01[12]{};
+      short xs_nt1[12]{};
+      int xs_status2{0};
+      int xs_tier2{255};
+      float xs_score2{-1.0F};
+      float xs_second2{-1.0F};
+      int xs_ntested2{0};
+      int xs_nvalid2{0};
+      int xs_nvtxok2{0};
+      int xs_sel_ntrk2{-1};
+      int xs_ncand2{0};
+      short xs_c2[12]{};
+      unsigned char xs_t2[12]{};
+      float xs_dz2[12]{};
+      float xs_z02[12]{};
+      short xs_nt2[12]{};
       int pid1{0};
       int pid2{0};
       int parent_id1{0};
@@ -1139,10 +1214,24 @@ namespace tpchadronreco
     Vec3 get_primary_vertex(PHG4TruthInfoContainer *truth_info) const;
     std::map<int, Tracklet> build_tracklets(PHG4HitContainer *truth_points,
                                             PHG4TruthInfoContainer *truth_info) const;
+    static void fill_crossing_qa(const TpcCrossingDecision &decision, Tracklet &tracklet);
     std::map<int, Tracklet> build_pattern_tracklets(Tpc_PolyClusterContainer *clusters,
                                                     Tpc_PolyTrackContainer *tracks,
                                                     const TpcCrossingDecisionContainer *crossing_decisions) const;
-    bool finalize_pattern_tracklet(Tracklet &tracklet, bool has_upstream_state) const;
+    bool finalize_pattern_tracklet(Tracklet &tracklet, bool has_upstream_state,
+                                   bool apply_correction = true) const;
+    void cache_tracklet_derived(Tracklet &tracklet, const Vec3 &primary_vertex) const;
+    bool make_crossing_shifted_tracklet(const Tracklet &source, short target_crossing,
+                                        const Vec3 &primary_vertex, Tracklet &out) const;
+    bool crossing_shift_in_acceptance(const Tracklet &source, short target_crossing) const;
+    const Tracklet *crossing_shifted_tracklet(const Tracklet &source, short target_crossing,
+                                              const Vec3 &primary_vertex);
+    bool ns_pair_vertex_dz(const Tracklet &track1, const Tracklet &track2, double &dz) const;
+    bool process_ns_pair(const Tracklet &track1, const Tracklet &track2, const Vec3 &primary_vertex,
+                         int run_number, int event_number, std::vector<LambdaCandidate> *lambda_candidates);
+    void process_pair(const Tracklet &track1, const Tracklet &track2,
+                      const Vec3 &primary_vertex, int run_number, int event_number,
+                      std::vector<LambdaCandidate> *lambda_candidates);
     bool make_pair_row(const Tracklet &track1, const Tracklet &track2,
                        const Vec3 &primary_vertex, const int run_number,
                        const int event_number,
@@ -1417,6 +1506,28 @@ namespace tpchadronreco
     bool m_write_cluster_residual_tree{false};
     bool m_write_track_tree{false};
     bool m_require_same_crossing{true};
+    int m_crossing_align_mode{0};
+    double m_crossing_align_vdrift_cm_ns{0.00755};
+    double m_crossing_align_period_ns{106.56};
+    double m_crossing_align_zmax_cm{105.5};
+    double m_crossing_align_tolerance_cm{1.0};
+    int m_crossing_align_max_dcrossing{1000};
+    int m_crossing_align_ns_window{30};
+    double m_crossing_align_ns_max_dz_cm{1.0};
+    // Shifted copies of tracklets, keyed by (track id, target crossing). Cleared at
+    // the start of every event's pair loop; std::map keeps addresses stable for the
+    // Lambda candidates used by the Sigma/cascade reconstruction.
+    std::map<std::pair<int, short>, Tracklet> m_crossing_shift_cache;
+    std::set<std::pair<int, short>> m_crossing_shift_failed;
+    std::uint64_t m_counter_crossing_pairs_diff{0};
+    std::uint64_t m_counter_crossing_pairs_aligned{0};
+    std::uint64_t m_counter_crossing_reject_dc{0};
+    std::uint64_t m_counter_crossing_reject_acceptance{0};
+    std::uint64_t m_counter_crossing_reject_refit{0};
+    std::uint64_t m_counter_crossing_ns_pairs{0};
+    std::uint64_t m_counter_crossing_ns_moved{0};
+    std::uint64_t m_counter_crossing_ns_moved_dc0{0};
+    std::uint64_t m_counter_crossing_ns_reject{0};
     bool m_write_kshort_daughter_details{false};
     bool m_exclude_tpc_transition_layers{true};
 
