@@ -1033,6 +1033,14 @@ namespace tpchadronreco
 
   int TpcV0CandidateTree::End(PHCompositeNode * /*topNode*/)
   {
+    if (m_crossing_slide)
+    {
+      std::cout << Name() << ": crossing slide clusters ok=" << m_crossing_slide_ok
+                << " rigid-fallback=" << m_crossing_slide_fail
+                << " mean |dxy| [um]=" << (m_crossing_slide_ok ? 1e4 * m_crossing_slide_sum_dxy / m_crossing_slide_ok : 0.0)
+                << " mean |dz - dz_rigid| [um]=" << (m_crossing_slide_ok ? 1e4 * m_crossing_slide_sum_dzdiff / m_crossing_slide_ok : 0.0)
+                << std::endl;
+    }
     if (m_file)
     {
       m_file->cd();
@@ -1500,6 +1508,7 @@ namespace tpchadronreco
         point.position = {cluster->get_centroid_x(),
                           cluster->get_centroid_y(),
                           cluster->get_centroid_z()};
+        point.source_cluster = cluster;
         point.momentum = tracklet.momentum;
         point.t = 0.0;
         point.path = point.layer >= 0 ? static_cast<double>(point.layer)
@@ -2120,7 +2129,30 @@ namespace tpchadronreco
                           static_cast<double>(target_crossing - source.crossing_orig);
     for (auto &point : out.points)
     {
-      point.position.z += crossing_side_sign(point.position.z, source.side) * dz_mag;
+      const double dz_rigid = crossing_side_sign(point.position.z, source.side) * dz_mag;
+      double dx = 0.0;
+      double dy = 0.0;
+      double dz = 0.0;
+      if (m_crossing_slide && point.source_cluster && target_crossing != source.crossing_orig &&
+          m_crossing_slide(*static_cast<const Tpc_PolyCluster *>(point.source_cluster),
+                           source.crossing_orig, target_crossing, dx, dy, dz) &&
+          std::isfinite(dx) && std::isfinite(dy) && std::isfinite(dz))
+      {
+        ++m_crossing_slide_ok;
+        m_crossing_slide_sum_dxy += std::hypot(dx, dy);
+        m_crossing_slide_sum_dzdiff += std::abs(dz - dz_rigid);
+        point.position.x += dx;
+        point.position.y += dy;
+        point.position.z += dz;
+      }
+      else
+      {
+        if (m_crossing_slide && target_crossing != source.crossing_orig)
+        {
+          ++m_crossing_slide_fail;
+        }
+        point.position.z += dz_rigid;
+      }
     }
     const double track_sign = source.side == 1 ? 1.0 : -1.0;
     out.position.z += track_sign * dz_mag;

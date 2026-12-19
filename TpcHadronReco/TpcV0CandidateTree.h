@@ -8,6 +8,7 @@
 #include <fun4all/SubsysReco.h>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -23,6 +24,7 @@ class PHG4TruthInfoContainer;
 class TFile;
 class TH3;
 class TTree;
+class Tpc_PolyCluster;
 class Tpc_PolyClusterContainer;
 class Tpc_PolyTrackContainer;
 class Tpc_PolyTrackVertexContainer;
@@ -71,6 +73,13 @@ namespace tpchadronreco
     // their z meet at the secondary vertex (also for equal crossings); |c - c_i| <= window, residual z gap <= max_dz
     void set_crossing_align_ns_window(const int value) { m_crossing_align_ns_window = value; }
     void set_crossing_align_ns_max_dz(const double cm) { m_crossing_align_ns_max_dz_cm = cm; }
+    // Optional exact re-correction of a moved daughter: instead of the rigid z shift, every cluster is
+    // displaced by (position at crossing 'to') - (position at crossing 'from') of its hits on the
+    // reverse-drift polylines (needs the live Tpc_PolyClusterizer, i.e. the same process as the TPC reco).
+    // The function returns false if it cannot evaluate a cluster; that cluster then gets the rigid shift.
+    using CrossingSlideFn = std::function<bool(const Tpc_PolyCluster &cluster, short from, short to,
+                                               double &dx, double &dy, double &dz)>;
+    void set_crossing_slide(CrossingSlideFn fn) { m_crossing_slide = std::move(fn); }
     void use_pattern_cluster_tracks(const bool value = true) { m_use_pattern_cluster_tracks = value; }
     void set_use_truth_primary_vertex(const bool value) { m_use_truth_primary_vertex = value; }
     void set_primary_vertex(const double x, const double y, const double z);
@@ -1514,6 +1523,11 @@ namespace tpchadronreco
     int m_crossing_align_max_dcrossing{1000};
     int m_crossing_align_ns_window{30};
     double m_crossing_align_ns_max_dz_cm{1.0};
+    CrossingSlideFn m_crossing_slide;
+    mutable unsigned long m_crossing_slide_ok{0};
+    mutable unsigned long m_crossing_slide_fail{0};
+    mutable double m_crossing_slide_sum_dxy{0.0};
+    mutable double m_crossing_slide_sum_dzdiff{0.0};
     // Shifted copies of tracklets, keyed by (track id, target crossing). Cleared at
     // the start of every event's pair loop; std::map keeps addresses stable for the
     // Lambda candidates used by the Sigma/cascade reconstruction.
