@@ -58,7 +58,7 @@ data was produced in ana591.
 
 | step | what it corrects | measured per | applied to |
 |---|---|---|---|
-| 1. cluster map | cluster z and dip angle | run, TPC side and region, \|z\|, \|tan λ\| cell | every cluster, before the truncated mean |
+| 1. cluster map | cluster z and dip angle | run, TPC side and module (R1-R3), \|z\|, \|tan λ\| cell | every cluster, before the truncated mean |
 | 2. track factor R(\|η\|) | what the map leaves at track level | run, \|η\| bin | the track's dE/dx |
 | 3. gain and offset (g, δ) | drift in time and with collision rate | segment | the track's dE/dx |
 
@@ -70,18 +70,31 @@ below the effect it corrects (section 2.5).
 
 ### 2.1 Cluster z and dip angle: the cluster map
 
-The charge a cluster delivers depends on where it sits in the TPC: in ana591 p+p, pion clusters near the central
-membrane (small |z|) read up to 20% higher than near the readout in the middle TPC region, and the dependence differs
-between the inner, middle and outer regions and, in the outer region, with the track's dip angle. Tracks at larger
-|η| have their clusters at larger |z|, which is why the uncorrected pion peak rises by about 30% from |η| ≈ 0.1 to
-|η| ≈ 0.9.
+The TPC is read out at its two end caps (north and south) by three rings of GEM modules at increasing radius:
+R1 (inner, layers 7-22), R2 (middle, layers 23-38) and R3 (outer, layers 39-54). Here a "module" always means one of
+these three radial rings; the map is measured separately for each module on each side.
 
-The map is a table of correction factors per run, per TPC side (north, south), per region (inner, middle, outer), in
+The charge a cluster delivers depends first on its distance |z| from the central membrane (z = 0; the readout is at
+|z| ≈ 105 cm). For clean pions in ana591 p+p (run 79509), clusters near the readout read higher than clusters of tracks
+with the same dip angle near the central membrane: by 15-20% in R1, by 15-20% in R3, and in R2 by 10% on the north side
+but 45% on the south side. O+O shows the same pattern. The modules also differ in overall level: near the membrane, R1
+clusters read about 30% more than R2 and R3 clusters.
+
+The charge also depends on the track's dip angle λ, the angle between the track and the plane perpendicular to the
+beam (tan λ = p<sub>z</sub>/p<sub>T</sub>). This matters mostly in R3: at the same |z|, clusters of steep tracks
+(|tan λ| ≈ 0.75) read 7-15% more than those of tracks nearly perpendicular to the beam (|tan λ| ≈ 0). In R1 the
+difference is only 2-3%, and in R2 it is 2% (south) to 10% (north).
+
+The two dependences are entangled in real tracks: a track from the collision vertex reaches |z| ≈ r |tan λ| at radius
+r, so tracks at larger |η| have both steeper dip angles and their clusters at larger |z|. Together, this is why the
+uncorrected pion peak rises by about 30% from |η| ≈ 0.1 to |η| ≈ 0.9, and why the map has both a |z| and a |tan λ| axis.
+
+The map is a table of correction factors per run, per TPC side (north, south), per module (R1, R2, R3), in
 5 cm bins of the cluster's |z| (corrected for the bunch crossing of the track) and 0.1 bins of |tan λ|. In each cell the
 factor is the ratio of the overall median cluster value of clean pions to the median in that cell, so that after the
 correction every cell has the same median. Cells that tracks from the collision region never reach, or that have
 fewer than 2000 clusters, take their value from a smooth model fitted to the measured cells (|z| times |tan λ|
-dependence per side and region); in ana591 the measured cells hold over 99% of all clusters. The statistical
+dependence per side and module); in ana591 the measured cells hold over 99% of all clusters. The statistical
 precision of the measured factors is 0.32-0.49% per cell (cluster-weighted mean, per run).
 
 The map is a set of calibration constants; what it does to the dE/dx is shown by the closure tests in the next
@@ -362,7 +375,7 @@ directory the calibration version):
   its md5 and what is applied), `inputs`;
 * `TTree segs`: one entry per sampled segment: `run seg g delta g_s delta_s chi2ndf chi2med flag`; `g_s`, `delta_s` are
   the values the stabilizer uses (±3-segment means);
-* per run: `TH3F corr_<run>_south`, `corr_<run>_north` (cluster factor; x: |z| in cm, y: |tan λ|, z: TPC region 0-2),
+* per run: `TH3F corr_<run>_south`, `corr_<run>_north` (cluster factor; x: |z| in cm, y: |tan λ|, z: TPC module 0-2 = R1-R3),
   `TH1F corr_<run>_trk` (R against |η|), and for checks `corr_<run>_n_<side>` (clusters per cell),
   `_filled_<side>` (1 = model-filled), `_relerr_<side>`, `_corrP_<side>` (proton-based factors), `corr_<run>_settings`;
 * `TGraphErrors zcurve_*`: per-cluster dE/dx against |z| per run before any correction (for reference only).
@@ -411,7 +424,7 @@ whole run would likely be good enough; this would need a run-level option in `ma
 peaks below about 0.2 GeV/c that is a property of the dE/dx measurement, not of the particle species. Understanding it
 (cluster counts and path-length corrections for strongly curling tracks) could remove the factor.
 
-**Finer cluster map.** The map is per run, TPC side and region (inner, middle, outer). Pad-row or sector granularity,
+**Finer cluster map.** The map is per run, TPC side and module (R1, R2, R3). Pad-row or sector granularity,
 or a map that follows dead or hot regions, would need more events per run but uses the same machinery.
 
 **Tracks above |η| = 1** take the track factor of the last bin (0.9 < |η| < 1.0). Measuring R there needs pions at
