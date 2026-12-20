@@ -6,14 +6,14 @@
 //   <sumDirs>/sum_<run>.root   per run: per-cluster z-curves north/south, all and per |tan lambda| bin (summarizeObs.C);
 //                              comma-separated, the first directory holding the run wins
 //   <rateFile>                 "run MBD10_kHz duration_min" per run
-// Method (../README.md, section 2):
+// Method (../README.md):
 //   Only runs runLo..runHi are used (one collision system per table: <sys> goes in the file names).
 //   reference = weighted peak per (species, p bin) over the reference runs refRuns ("79509-79516" or "82630,82640-82642") (pions + protons; bins whose
 //   segment-to-segment RMS in the reference exceeds 5% are not used). Per sampled segment a weighted straight-line fit
 //   M_seg = g * M_ref + delta over all bins (0.5% floor per point). Corrected dE/dx = (dE/dx - delta) / g.
 // Flags (per sampled segment): 1 = run MBD10 >= rateCut, 2 = rolling median (+-2 sampled segments, same run) of the fit
 //   chi2/ndf > chi2Cut, 3 = no fit. A run with more than runFitFrac of its sampled segments at flag 2 is flagged 2 as a
-//   whole (e.g. 80858). Run not in the rate file: rate flag not applied (O+O; say so in the log).
+//   whole. excludeRuns ("82526" or "82526,82530"): runs left out by hand, flag 4. Run not in the rate file: rate flag not applied (O+O; say so in the log).
 // Smoothing: a single segment's g is only good to ~1% (g and delta correlated); the Stabilizer uses g_s, delta_s = mean
 //   over the run's sampled segments within +-smoothWin samples (finite fits, flag 0 or 2 not mixed with ok ones: ok segments
 //   average only ok neighbours), interpolated linearly in segment number between sampled segments.
@@ -27,12 +27,24 @@
 //       after the last sampled segment it takes that segment's status. status 0 = ok, else the flag. Runs not listed
 //       have no calibration: consumers must skip them (no fallback).
 //
-//   root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","pp","<sum2 dir>[,<sum2 dir>]","<sum dir>[,<sum dir>]",
-//                  "<rate file>","tables","79509-79516",79000,81999)'
-//   O+O:  ... ("ana591_2026p007_v001","oo",...,"<O+O rate file>","tables","82630",82000,82999,220)   (rate cut 220 kHz)
+// With the z/angle correction: give corrMap = the cluster map + track factor file the calibration pass applied (observer
+//   with corrMap and corrWithTrack), and sum2 inputs from that pass (summarizeObs2 corrected = true). Every corr_* object of
+//   corrMap is copied into the table, with TNamed "corrmap" (source path + md5) and "version". The Stabilizer then takes
+//   the maps from the table file itself and refuses any other map file, and refuses a map with a table that has none:
+//   table and map cannot be mismatched.
+// Usage (ana591 p+p and O+O, as in tables/v002):
+//   root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","pp","<calib sum2 dir>","<sum dir>","<rate file>","out",
+//                  "79509-79516",79000,81999,650,3.0,0.3,3,"<map file>","v002",false,5.0)'
+//   root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","oo","<calib sum2 dir>","<sum dir>","<O+O rate file>","out",
+//                  "82630",82000,83999,220,3.0,0.3,3,"<map file>","v002",false,5.0,"82526")'
 
 #include <TFile.h>
 #include <TGraphErrors.h>
+#include <TKey.h>
+#include <memory>
+#include <set>
+#include <tuple>
+#include <TMD5.h>
 #include <TNamed.h>
 #include <TSystem.h>
 #include <TSystemDirectory.h>
@@ -118,8 +130,19 @@ using namespace dedxtable;
 
 void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const char *sumDirs, const char *rateFile, const char *outDir,
                    const char *refRuns, int runLo, int runHi, double rateCut = 650, double chi2Cut = 3.0, double runFitFrac = 0.3,
-                   int smoothWin = 3)
+                   int smoothWin = 3, const char *corrMap = "", const char *version = "v001",
+                   bool pooledFit = false, double outlierCut = 0, const char *excludeRuns = "")
 {
+  std::unique_ptr<TFile> fmap;
+  if (corrMap && *corrMap)
+  {
+    fmap.reset(TFile::Open(corrMap));
+    if (!fmap || fmap->IsZombie())
+    {
+      std::printf("makeDedxTable: cannot open correction map %s - no table written\n", corrMap);
+      return;
+    }
+  }
   const auto rates = readRates(rateFile);
 
   // ---- read segments (pions sp 0 and protons sp 2; kaons are not used)
@@ -159,6 +182,48 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
     return;
   }
 
+  // ---- outlier points (table v002: on corrected seeds only, a segment has few protons and 5-10% of its proton peaks are
+  //      failed estimates with small errors, pulls up to 100). Per run and (species, bin): residual to the rolling median
+  //      of +-10 sampled segments (follows real drift), in units of the point error; a point more than outlierCut robust
+  //      sigmas (IQR/1.349 of those pulls) out is dropped. outlierCut 0 = off.
+  if (outlierCut > 0)
+  {
+    std::map<std::tuple<int, int, int>, std::vector<std::pair<Seg *, size_t>>> grp;  // (run, sp, bin) -> points in segment order
+    for (auto &[k, o] : S)
+      for (size_t i = 0; i < o.pts.size(); ++i) grp[{o.run, o.pts[i].sp, o.pts[i].bin}].push_back({&o, i});
+    long nAll = 0, nCut = 0;
+    std::set<std::pair<Seg *, size_t>> drop;
+    for (auto &[key, v] : grp)
+    {
+      const size_t n = v.size();
+      nAll += n;
+      if (n < 20) continue;
+      std::vector<double> pull(n);
+      for (size_t i = 0; i < n; ++i)
+      {
+        std::vector<double> w;
+        for (size_t j = (i >= 10 ? i - 10 : 0); j <= std::min(n - 1, i + 10); ++j) w.push_back(v[j].first->pts[v[j].second].r);
+        std::nth_element(w.begin(), w.begin() + w.size() / 2, w.end());
+        const Pt &p = v[i].first->pts[v[i].second];
+        pull[i] = (p.r - w[w.size() / 2]) / std::hypot(p.er, 0.005 * p.r);
+      }
+      std::vector<double> sp = pull;
+      std::sort(sp.begin(), sp.end());
+      const double rs = std::max(1.0, (sp[3 * n / 4] - sp[n / 4]) / 1.349);
+      for (size_t i = 0; i < n; ++i)
+        if (std::abs(pull[i]) > outlierCut * rs) drop.insert(v[i]);
+    }
+    for (auto &[k, o] : S)
+    {
+      std::vector<Pt> keep;
+      for (size_t i = 0; i < o.pts.size(); ++i)
+        if (!drop.count({&o, i})) keep.push_back(o.pts[i]);
+      nCut += o.pts.size() - keep.size();
+      o.pts.swap(keep);
+    }
+    std::printf("makeDedxTable: outlier points (> %.1f robust sigma from the rolling median) dropped: %ld of %ld\n", outlierCut, nCut, nAll);
+  }
+
   // ---- reference peaks
   std::map<int, double> M0;
   {
@@ -190,13 +255,13 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
     return;
   }
 
-  // ---- per segment: gain + offset fit
-  for (auto &[k, o] : S)
-  {
+  // ---- gain + offset fit of a set of points (one segment, or a window of segments)
+  auto fitPts = [&](const std::vector<const Pt *> &pts, double &g, double &d, double &chi) {
     double Sw = 0, Sx = 0, Sy = 0, Sxx = 0, Sxy = 0;
     std::vector<std::array<double, 3>> xyw;
-    for (auto &p : o.pts)
+    for (auto *pp : pts)
     {
+      const Pt &p = *pp;
       auto it = M0.find(p.sp * 10 + p.bin);
       if (it == M0.end()) continue;
       const double x = it->second, y = p.r * p.E, e = std::hypot(p.er, 0.005 * p.r) * p.E, w = 1 / (e * e);
@@ -208,12 +273,20 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
       xyw.push_back({x, y, w});
     }
     const double D = Sw * Sxx - Sx * Sx;
-    if (xyw.size() < 3 || !(D > 0)) continue;
-    o.g = (Sw * Sxy - Sx * Sy) / D;
-    o.d = (Sxx * Sy - Sx * Sxy) / D;
+    if (xyw.size() < 3 || !(D > 0)) return false;
+    g = (Sw * Sxy - Sx * Sy) / D;
+    d = (Sxx * Sy - Sx * Sxy) / D;
     double c2 = 0;
-    for (auto &[x, y, w] : xyw) c2 += w * (y - o.g * x - o.d) * (y - o.g * x - o.d);
-    o.chi = c2 / (xyw.size() - 2);
+    for (auto &[x, y, w] : xyw) c2 += w * (y - g * x - d) * (y - g * x - d);
+    chi = c2 / (xyw.size() - 2);
+    return true;
+  };
+  // ---- per segment: gain + offset fit
+  for (auto &[k, o] : S)
+  {
+    std::vector<const Pt *> pts;
+    for (auto &p : o.pts) pts.push_back(&p);
+    fitPts(pts, o.g, o.d, o.chi);
   }
 
   // ---- flags
@@ -248,6 +321,21 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
         if (o->flag == 0) o->flag = 2;
     }
   }
+  // runs left out by hand (flag 4), e.g. a run whose per-segment fits pass chi2 but cannot separate g from delta
+  // (O+O 82526, 16.7 kHz: ~10x fewer seeds per segment, corr(g, delta) = -1, applied correction scatters 5.5%)
+  std::set<int> excl;
+  {
+    std::string e = excludeRuns;
+    for (char &c : e) if (c == ',') c = ' ';
+    std::istringstream is(e);
+    for (int r; is >> r;) excl.insert(r);
+  }
+  for (auto &[run, v] : byRun)
+    if (excl.count(run))
+    {
+      std::printf("  run %d: excluded by hand -> whole run flagged 4\n", run);
+      for (auto *o : v) o->flag = 4;
+    }
 
   // ---- smoothing: mean g, delta over +-smoothWin sampled segments of the same run with a finite fit and the same
   //      ok / not-ok state (ok segments never average in flagged neighbours)
@@ -257,15 +345,24 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
       if (!std::isfinite(v[i]->g)) continue;
       double sg = 0, sd = 0;
       int n = 0;
+      std::vector<const Pt *> pool;  // pooledFit: one fit to all points of the window (table v002: a single corrected-seeds
+                                     // segment has too few proton points to fix g and delta separately)
       for (long j = std::max<long>(0, (long) i - smoothWin); j <= std::min<long>((long) v.size() - 1, (long) i + smoothWin); ++j)
         if (std::isfinite(v[j]->g) && ((v[j]->flag == 0) == (v[i]->flag == 0)))
         {
           sg += v[j]->g;
           sd += v[j]->d;
           ++n;
+          for (auto &p : v[j]->pts) pool.push_back(&p);
         }
       v[i]->gs = sg / n;
       v[i]->ds = sd / n;
+      double gp, dp, cp;
+      if (pooledFit && fitPts(pool, gp, dp, cp))
+      {
+        v[i]->gs = gp;
+        v[i]->ds = dp;
+      }
     }
 
   // ---- ROOT table
@@ -279,8 +376,11 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
   TNamed("system", sys).Write();
   TNamed("reference", Form("runs %s", refRuns)).Write();
   TNamed("created", when).Write();
-  TNamed("settings", Form("rateCut %.0f kHz MBD10, chi2Cut %.2f (rolling median of 5 sampled segments), run flagged if > %.0f%% fit-flagged, smoothing +-%d samples, corrected = (dEdx - delta_s)/g_s",
-                          rateCut, chi2Cut, 100 * runFitFrac, smoothWin)).Write();
+  TNamed("version", version).Write();
+  TNamed("inputs", sum2Dirs).Write();
+  TNamed("settings", Form("rateCut %.0f kHz MBD10, chi2Cut %.2f (rolling median of 5 sampled segments), run flagged if > %.0f%% fit-flagged, smoothing +-%d samples (%s), outlier cut %.1f robust sigma (0 = off), runs excluded by hand (flag 4): %s, corrected = (dEdx - delta_s)/g_s",
+                          rateCut, chi2Cut, 100 * runFitFrac, smoothWin, pooledFit ? "one fit to the pooled points of the window" : "mean of the segment fits", outlierCut,
+                          *excludeRuns ? excludeRuns : "none")).Write();
   TTree t("segs", "per sampled segment: corrected dE/dx = (dE/dx - delta_s) / g_s");
   int run, seg, flag;
   double g, d, gs, ds, chi, chiMed;
@@ -307,6 +407,38 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
     t.Fill();
   }
   t.Write();
+  if (fmap)
+  {
+    // the correction the calibration pass applied travels with the table (Stabilizer reads it from here)
+    int nMap = 0;
+    std::set<int> mapRuns;
+    for (auto *k : *fmap->GetListOfKeys())
+    {
+      auto *key = static_cast<TKey *>(k);
+      const std::string nm = key->GetName();
+      if (nm.rfind("corr_", 0) != 0) continue;
+      std::unique_ptr<TObject> o(key->ReadObj());
+      fo.cd();
+      o->Write(nm.c_str());
+      ++nMap;
+      int r = 0;
+      if (std::sscanf(nm.c_str(), "corr_%d_trk", &r) == 1 && nm == Form("corr_%d_trk", r)) mapRuns.insert(r);
+    }
+    std::unique_ptr<TMD5> md5(TMD5::FileChecksum(corrMap));
+    const std::string mapPath = gSystem->IsAbsoluteFileName(corrMap) ? std::string(corrMap) : Form("%s/%s", gSystem->WorkingDirectory(), corrMap);
+    TNamed("corrmap", Form("%s md5 %s (%d objects); per cluster map x track factor R(|eta|) applied before (g, delta)", mapPath.c_str(),
+                           md5 ? md5->AsString() : "?", nMap))
+        .Write();
+    int nMiss = 0;
+    for (auto &[r, v] : byRun)
+      if (!mapRuns.count(r))
+      {
+        std::printf("  run %d: in the table but no corr_%d_trk in %s\n", r, r, corrMap);
+        ++nMiss;
+      }
+    std::printf("makeDedxTable: correction map %s copied (%d objects, %zu runs with track factor; %d table runs without)\n", corrMap, nMap,
+                mapRuns.size(), nMiss);
+  }
   int nZ = 0;
   for (auto &[r, v] : byRun)
   {
@@ -338,7 +470,7 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
   const std::string txtName = Form("%s/dedxStatus_%s_%s.txt", outDir, tag, sys);
   FILE *ft = std::fopen(txtName.c_str(), "w");
   std::fprintf(ft, "# tag %s\n# system %s, reference runs %s, created %s\n", tag, sys, refRuns, when);
-  std::fprintf(ft, "# run segLo segHi status   (segHi -1 = open end; status 0 ok, 1 MBD10 >= %.0f kHz, 2 fit chi2/ndf median > %.2f, 3 no fit)\n",
+  std::fprintf(ft, "# run segLo segHi status   (segHi -1 = open end; status 0 ok, 1 MBD10 >= %.0f kHz, 2 fit chi2/ndf median > %.2f, 3 no fit, 4 excluded by hand)\n",
                rateCut, chi2Cut);
   std::fprintf(ft, "# runs not listed have no calibration: skip them\n");
   int nOkRange = 0, nBadRange = 0;
@@ -369,10 +501,10 @@ void makeDedxTable(const char *tag, const char *sys, const char *sum2Dirs, const
   }
   std::fclose(ft);
 
-  std::array<int, 4> nf{};
+  std::array<int, 5> nf{};
   for (auto &[k, o] : S) nf[o.flag]++;
-  std::printf("makeDedxTable %s %s: %d input files, %zu runs, %zu sampled segments (ok %d, rate %d, fit %d, no fit %d), %zu reference bins, %d z-curves\n", tag, sys, nFiles,
-              byRun.size(), S.size(), nf[0], nf[1], nf[2], nf[3], M0.size(), nZ);
+  std::printf("makeDedxTable %s %s: %d input files, %zu runs, %zu sampled segments (ok %d, rate %d, fit %d, no fit %d, excluded %d), %zu reference bins, %d z-curves\n", tag, sys, nFiles,
+              byRun.size(), S.size(), nf[0], nf[1], nf[2], nf[3], nf[4], M0.size(), nZ);
   if (nNoRate) std::printf("  %d run(s) not in the rate file: rate flag not applied to them\n", nNoRate);
   std::printf("  wrote %s\n  wrote %s (%d ok / %d flagged ranges)\n", rootName.c_str(), txtName.c_str(), nOkRange, nBadRange);
 }

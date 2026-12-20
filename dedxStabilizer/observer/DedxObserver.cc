@@ -26,11 +26,14 @@
 #include <TDirectory.h>
 #include <TFile.h>
 #include <TH3F.h>
+#include <THnSparse.h>
 #include <TString.h>
 #include <TTree.h>
 
 #include <tpc/TpcClusterZCrossingCorrection.h>
 #include <trackbase/TpcDefs.h>
+
+#include <dedxstab/DedxClusterCorr.h>
 
 #include <algorithm>
 #include <climits>
@@ -40,32 +43,13 @@
 #include <iostream>
 #include <unordered_map>
 
-namespace
-{
-  float truncatedMean(std::vector<float> &v)
-  {
-    if (v.empty())
-    {
-      return std::numeric_limits<float>::quiet_NaN();
-    }
-    std::sort(v.begin(), v.end());
-    const int truncMax = (int) v.size() * 0.7;
-    float sum = 0;
-    int n = 0;
-    for (int j = 0; j <= truncMax; j++)
-    {
-      sum += v.at(j);
-      n++;
-    }
-    sum /= n;
-    return sum;
-  }
-}  // namespace
 
 DedxObserver::DedxObserver(const std::string &name)
   : SubsysReco(name)
 {
 }
+
+DedxObserver::~DedxObserver() = default;
 
 int DedxObserver::InitRun(PHCompositeNode *topNode)
 {
@@ -92,7 +76,26 @@ int DedxObserver::InitRun(PHCompositeNode *topNode)
             << ", min TPC clusters " << m_minTpcClusters << ", max events/segment " << m_maxEventsPerSegment
             << ", track map '" << m_trackMapName << "'" << std::endl;
 
+  if (!m_mapFile.empty())
+  {
+    m_map = std::make_unique<dedxcorr::ClusterCorrMap>();
+    if (!m_map->load(m_mapFile, m_mapKey, m_mapWithTrack))
+    {
+      std::cout << Name() << ": cannot load cluster correction map " << m_mapKey << "_{south,north}" << (m_mapWithTrack ? " + " + m_mapKey + "_trk" : std::string())
+                << " from " << m_mapFile << " (missing or incomplete)" << std::endl;
+      return Fun4AllReturnCodes::ABORTRUN;
+    }
+    std::cout << Name() << ": cluster correction map " << m_mapKey << (m_mapWithTrack ? " with track factor" : "") << " from " << m_mapFile << " applied -> branch dedxc"
+              << std::endl;
+  }
   m_file = TFile::Open(m_outFileName.c_str(), "RECREATE");
+  {
+    // species (0 pion-like, 1 proton-like) x side x region x |z_c| (5 cm) x |tan lambda| (0.1) x cluster value
+    const int nb[6] = {2, 2, 3, 22, 12, 200};
+    const double lo[6] = {0, 0, 0, 0, 0, 0}, hi[6] = {2, 2, 3, 110, 1.2, 3000};
+    m_mapRaw = new THnSparseF("hMapRaw", "clean seeds: species;side;region;|z_{c}|;|tan#lambda|;cluster value", 6, nb, lo, hi);
+    m_mapCorr = new THnSparseF("hMapCorr", "clean seeds, corrected cluster values: species;side;region;|z_{c}|;|tan#lambda|;cluster value", 6, nb, lo, hi);
+  }
   m_tree = new TTree("seeds", "TPC seeds with dE/dx (calc_dedx)");
   m_tree->Branch("run", &b_run, "run/I");
   m_tree->Branch("seg", &b_seg, "seg/I");
@@ -103,6 +106,8 @@ int DedxObserver::InitRun(PHCompositeNode *topNode)
   m_tree->Branch("q", &b_q, "q/S");
   m_tree->Branch("ntpc", &b_ntpc, "ntpc/S");
   m_tree->Branch("dedx", &b_dedx, "dedx/F");
+  m_tree->Branch("dedxc", &b_dedxc, "dedxc/F");
+  m_tree->Branch("corrst", &b_corrst, "corrst/S");
   m_tree->Branch("clean", &b_clean, "clean/S");
   m_tree->Branch("nsimatch", &b_nsimatch, "nsimatch/S");
   m_tree->Branch("xing", &b_xing, "xing/S");
@@ -227,8 +232,6 @@ int DedxObserver::process_event(PHCompositeNode *topNode)
     m_warnedNoSiSeeds = true;
   }
 
-  std::vector<float> dlist;
-  std::vector<std::array<float, 3>> clusClean;  // (value as in dedx, |zc|, side) for clean seeds
   for (unsigned int id = 0; id < seeds->size(); ++id)
   {
     TrackSeed *seed = seeds->get(id);
@@ -263,78 +266,36 @@ int DedxObserver::process_event(PHCompositeNode *topNode)
     // clean = Si-matched with a measured crossing != 0 (never crossing 0: unassigned tracks land there)
     const bool doDl = b_nsimatch > 0 && b_xing != 0 && b_xing != SHRT_MAX && b_xing != SHRT_MIN;
 
-    // one loop: positions once; dedx exactly as TrackAnalysisUtils::calc_dedx (same operations, same order),
-    // clean seeds also keep each cluster's value with its crossing-corrected |z| for the z histograms
-    const float qOverR = seed->get_qOverR();
-    const float betacorrRaw = std::cos(std::atan(seed->get_slope()));
-    const float betacorr = (betacorrRaw < 0 || betacorrRaw > 4) ? 4 : betacorrRaw;
-    dlist.clear();
-    clusClean.clear();
-    double zsum = 0;
-    double zabssum = 0;
-    int npos = 0;
-    int nfound = 0;
-    double zcabssum = 0;
-    for (auto it = seed->begin_cluster_keys(); it != seed->end_cluster_keys(); ++it)
-    {
-      const TrkrDefs::cluskey key = *it;
-      if (TrkrDefs::getTrkrId(key) != TrkrDefs::tpcId)
-      {
-        continue;
-      }
-      TrkrCluster *cl = clusters->findCluster(key);
-      if (!cl)
-      {
-        continue;
-      }
-      ++nfound;
-      const unsigned int layer = TrkrDefs::getLayer(key);
-      float thick = 0;
-      if (layer < 23)
-      {
-        thick = (layer % 2 == 0) ? m_thickness[1] : m_thickness[0];
-      }
-      else if (layer < 39)
-      {
-        thick = m_thickness[2];
-      }
-      else
-      {
-        thick = m_thickness[3];
-      }
-      const auto cglob = acts->getGlobalPosition(key, cl);
-      const double z = cglob(2);
-      zsum += z;
-      zabssum += std::abs(z);
-      if (z > 0)
-      {
-        ++npos;
-      }
-      const float r = std::sqrt(cglob(0) * cglob(0) + cglob(1) * cglob(1));
-      const float alpha = (r * r) / (2 * r * std::abs(1.0 / qOverR));
-      float alphacorr = std::cos(alpha);
-      if (alphacorr < 0 || alphacorr > 4)
-      {
-        alphacorr = 4;
-      }
-      float adc = cl->getAdc();
-      adc /= thick;
-      adc *= alphacorr;
-      adc *= betacorr;
-      dlist.push_back(adc);
-      if (doDl)
-      {
-        const unsigned int side = TpcDefs::getSide(key);
-        const double zc = TpcClusterZCrossingCorrection::correctZ(z, side, b_xing);
-        zcabssum += std::abs(zc);
-        clusClean.push_back({adc, (float) std::abs(zc), (float) side});
-      }
-    }
+    // cluster list once (dedxcorr::trackClusters: values exactly as calc_dedx), raw dE/dx and - with a correction
+    // map - the corrected dE/dx from the same list with dedxcorr::dedxFromClusters, the code the Stabilizer runs
+    dedxcorr::trackClusters(seed, clusters, acts, m_thickness.data(), b_xing, m_clus);
+    const int nfound = (int) m_clus.size();
     if (nfound == 0)
     {
       continue;
     }
-    b_dedx = truncatedMean(dlist);
+    int corrStatus = 0;
+    b_dedx = dedxcorr::dedxFromClusters(m_clus, b_xing, nullptr, corrStatus);
+    b_dedxc = m_map ? dedxcorr::dedxFromClusters(m_clus, b_xing, m_map.get(), corrStatus) : b_dedx;
+    if (m_map && m_mapWithTrack && corrStatus == dedxcorr::kCorrected)
+    {
+      b_dedxc *= m_map->trackFactor(std::abs(seed->get_eta()));  // second stage, as the Stabilizer
+    }
+    b_corrst = (short) corrStatus;
+    double zsum = 0;
+    double zabssum = 0;
+    double zcabssum = 0;
+    int npos = 0;
+    for (const auto &c : m_clus)
+    {
+      zsum += c.z;
+      zabssum += std::abs(c.z);
+      zcabssum += c.absZc;
+      if (c.z > 0)
+      {
+        ++npos;
+      }
+    }
     b_clean = doDl ? 1 : 0;
     if (doDl && ntpc >= 30 && std::abs(seed->get_eta()) < 1 && b_dedx > 0)
     {
@@ -342,13 +303,34 @@ int DedxObserver::process_event(PHCompositeNode *topNode)
       auto &hs = segHists(b_seg);
       const float tanl = std::abs(seed->get_slope());
       const bool pionLike = p > 0.3 && p < 0.6 && b_dedx < 400;
-      for (const auto &c : clusClean)
+      // proton-like (dE/dx level dependence of the map): 0.4-0.55 GeV/c, above the kaons (cut ~ 1/p^2, 2.7 sigma below
+      // the golden proton peak at 0.55)
+      const bool protonLike = p > 0.4 && p < 0.55 && b_dedx > 550 * std::pow(0.5 / p, 2) && b_dedx < 3000;
+      for (const auto &c : m_clus)
       {
-        const int sd = c[2] > 0.5 ? 1 : 0;
-        hs[sd]->Fill(c[1], c[0] / b_dedx, tanl);
+        hs[c.side]->Fill(c.absZc, c.value / b_dedx, tanl);
         if (pionLike)
         {
-          hs[2 + sd]->Fill(c[1], c[0], tanl);
+          hs[2 + c.side]->Fill(c.absZc, c.value, tanl);
+        }
+      }
+      // run-level map input: species x side x region x |z_c| x |tan lambda| x cluster value (raw; corrected too if a map
+      // is applied: closure)
+      if (pionLike || protonLike)
+      {
+        double x[6] = {pionLike ? 0.5 : 1.5, 0, 0, 0, tanl, 0};
+        for (const auto &c : m_clus)
+        {
+          x[1] = c.side + 0.5;
+          x[2] = c.region + 0.5;
+          x[3] = c.absZc;
+          x[5] = c.value;
+          m_mapRaw->Fill(x);
+          if (m_map && corrStatus == dedxcorr::kCorrected)
+          {
+            x[5] = c.value * m_map->factor(c.side, c.region, c.absZc, c.absTanl);
+            m_mapCorr->Fill(x);
+          }
         }
       }
     }
@@ -361,6 +343,42 @@ int DedxObserver::process_event(PHCompositeNode *topNode)
       if (diff != 0)
       {
         ++m_nVerifyMismatch;
+      }
+      // shared function (observer + Stabilizer): no map and a unit map must equal calc_dedx; a constant map of 2 must
+      // give exactly 2x (seeds with a valid crossing only - without one the map is not applied)
+      static dedxcorr::ClusterCorrMap unitMap, twoMap;
+      if (!unitMap.ok())
+      {
+        TH3F u("u_unit", "", 22, 0, 110, 12, 0, 1.2, 3, 0, 3), t("u_two", "", 22, 0, 110, 12, 0, 1.2, 3, 0, 3);
+        for (int i = 0; i <= u.GetNcells(); ++i)
+        {
+          u.SetBinContent(i, 1);
+          t.SetBinContent(i, 2);
+        }
+        unitMap.set(u, u);
+        twoMap.set(t, t);
+      }
+      int st = 0;
+      if (dedxcorr::trackDedx(seed, clusters, acts, m_thickness.data(), b_xing, nullptr, st) != ref)
+      {
+        ++m_nHdrMismatch;
+      }
+      if (dedxcorr::trackDedx(seed, clusters, acts, m_thickness.data(), b_xing, &unitMap, st) != ref)
+      {
+        ++m_nUnitMismatch;
+      }
+      const float two = dedxcorr::trackDedx(seed, clusters, acts, m_thickness.data(), b_xing, &twoMap, st);
+      if (st == dedxcorr::kCorrected)
+      {
+        ++m_nTwoTested;
+        if (two != 2 * ref)
+        {
+          ++m_nTwoMismatch;
+        }
+      }
+      else if (two != ref)
+      {
+        ++m_nTwoMismatch;  // not corrected (no crossing) -> must be the plain value
       }
     }
     b_p = p;
@@ -448,6 +466,12 @@ int DedxObserver::End(PHCompositeNode * /*topNode*/)
     m_segTree->Fill();
   }
   m_file->Write();
+  m_file->cd();
+  m_mapRaw->Write();
+  if (m_map)
+  {
+    m_mapCorr->Write();
+  }
   for (auto &[segNum, hs] : m_segHists)
   {
     TDirectory *d = m_file->mkdir(Form("seg%d", segNum));
@@ -466,6 +490,8 @@ int DedxObserver::End(PHCompositeNode * /*topNode*/)
   {
     std::cout << Name() << ": dedx check vs calc_dedx: " << m_nVerified << " seeds, " << m_nVerifyMismatch
               << " differ, max |diff| " << m_maxVerifyDiff << std::endl;
+    std::cout << Name() << ": shared trackDedx check: no map " << m_nHdrMismatch << " differ, unit map " << m_nUnitMismatch
+              << " differ, map 2: " << m_nTwoTested << " corrected, " << m_nTwoMismatch << " not exact" << std::endl;
   }
   return Fun4AllReturnCodes::EVENT_OK;
 }

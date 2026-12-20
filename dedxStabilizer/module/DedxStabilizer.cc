@@ -1,5 +1,6 @@
 #include "DedxStabilizer.h"
 
+#include "DedxClusterCorr.h"
 #include "TrackDedxMap.h"
 
 #include <fun4all/Fun4AllInputManager.h>
@@ -56,6 +57,28 @@ bool DedxStabilizer::loadTable()
     return false;
   }
   m_tag = tag->GetTitle();
+  // table v002+: measured on z/angle-corrected dE/dx; it carries the maps it was measured with (TNamed "corrmap").
+  // Only those maps go with it, and a table without maps takes no map: the two cannot be mismatched.
+  if (f->Get("corrmap"))
+  {
+    if (!m_userMapFile.empty() && m_userMapFile != m_tableFile)
+    {
+      std::cout << Name() << ": table " << m_tableFile << " carries its own correction maps - refusing map file " << m_userMapFile
+                << " (do not set one)" << std::endl;
+      return false;
+    }
+    m_mapFile = m_tableFile;
+  }
+  else if (!m_userMapFile.empty())
+  {
+    std::cout << Name() << ": table " << m_tableFile << " was measured without the z/angle correction - refusing map file "
+              << m_userMapFile << std::endl;
+    return false;
+  }
+  else
+  {
+    m_mapFile.clear();
+  }
   int run = 0, seg = 0, flag = 0;
   double g = 0, d = 0;
   t->SetBranchAddress("run", &run);
@@ -76,7 +99,8 @@ bool DedxStabilizer::loadTable()
   {
     std::sort(v.begin(), v.end(), [](const Sample &a, const Sample &b) { return a.seg < b.seg; });
   }
-  std::cout << Name() << ": dE/dx table " << m_tableFile << " (production " << m_tag << "), " << m_table.size() << " runs" << std::endl;
+  std::cout << Name() << ": dE/dx table " << m_tableFile << " (production " << m_tag << "), " << m_table.size() << " runs"
+            << (m_mapFile.empty() ? ", no z/angle correction" : ", z/angle correction maps from the table file") << std::endl;
   return true;
 }
 
@@ -119,6 +143,8 @@ bool DedxStabilizer::calibration(int run, int segment, double &g, double &delta)
   delta = a->delta + fr * (b->delta - a->delta);
   return true;
 }
+
+DedxStabilizer::~DedxStabilizer() = default;
 
 int DedxStabilizer::InitRun(PHCompositeNode *topNode)
 {
@@ -188,6 +214,21 @@ int DedxStabilizer::process_event(PHCompositeNode *topNode)
     {
       m_curOk = calibration(run, seg, m_curG, m_curDelta);
     }
+    if (m_curOk && !m_mapFile.empty() && run != m_mapRun)
+    {
+      // cluster correction map + track-level residual R(|eta|) of this run; either missing or incomplete = no calibration
+      m_mapRun = run;
+      m_map = std::make_unique<dedxcorr::ClusterCorrMap>();
+      if (!m_map->load(m_mapFile, Form("corr_%d", run), true))
+      {
+        std::cout << Name() << ": no complete cluster correction map + track factor corr_" << run << "(_trk) in " << m_mapFile << std::endl;
+        m_map.reset();
+      }
+    }
+    if (!m_mapFile.empty() && !m_map)
+    {
+      m_curOk = false;
+    }
     std::cout << Name() << ": run " << run << " segment " << seg;
     if (m_curOk)
     {
@@ -244,8 +285,31 @@ int DedxStabilizer::process_event(PHCompositeNode *topNode)
       ++m_nNoSeed;
       continue;
     }
-    const float raw = TrackAnalysisUtils::calc_dedx(tpcseed, clusters, acts, m_thickness.data());
-    const float stab = (m_curOk && std::isfinite(raw) && raw > 0) ? float((raw - m_curDelta) / m_curG) : nan;
+    // shared code with the observer: cluster list once, raw (= calc_dedx) and corrected (map, if any) from it
+    const short crossing = track->get_crossing();
+    dedxcorr::trackClusters(tpcseed, clusters, acts, m_thickness.data(), crossing, m_clus);
+    int st = 0;
+    const float raw = dedxcorr::dedxFromClusters(m_clus, crossing, nullptr, st);
+    float base = raw;
+    if (m_map)
+    {
+      base = dedxcorr::dedxFromClusters(m_clus, crossing, m_map.get(), st);
+      if (st != dedxcorr::kCorrected)
+      {
+        ++m_nNoCrossing;
+        base = nan;  // no valid crossing: cannot be z-corrected, never silently uncorrected
+      }
+      else
+      {
+        base *= m_map->trackFactor(std::abs(track->get_eta()));  // second stage: track-level residual in |eta|
+      }
+    }
+    const float stab = (m_curOk && std::isfinite(base) && base > 0) ? float((base - m_curDelta) / m_curG) : nan;
+    if (Verbosity() > 1 && m_nTracks < 20)
+    {
+      std::cout << Name() << ": track " << id << " crossing " << crossing << " |eta| " << std::abs(track->get_eta()) << " raw " << raw << " map*R " << base
+                << " R " << (m_map ? m_map->trackFactor(std::abs(track->get_eta())) : 1.f) << " stab " << stab << std::endl;
+    }
     m_out->set(id, raw, stab);
     ++m_nTracks;
   }
@@ -256,5 +320,9 @@ int DedxStabilizer::End(PHCompositeNode * /*topNode*/)
 {
   std::cout << Name() << ": " << m_nEvents << " events, " << m_nDropped << " dropped (no calibration), " << m_nTracks
             << " tracks stabilized, " << m_nNoSeed << " tracks without TPC seed, " << m_segEvents.size() << " segments" << std::endl;
+  if (!m_mapFile.empty())
+  {
+    std::cout << Name() << ": cluster correction map " << m_mapFile << ": " << m_nNoCrossing << " tracks without a valid crossing (stabilized NaN)" << std::endl;
+  }
   return Fun4AllReturnCodes::EVENT_OK;
 }

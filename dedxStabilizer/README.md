@@ -1,126 +1,280 @@
-# dedxStabilizer: run-by-run, segment-by-segment stabilization of the TPC dE/dx
+# dedxStabilizer: (t,Z)-stabilized TPC dE/dx for particle identification
 
-## 1. Introduction
+The energy loss (dE/dx) that the TPC measures for a given particle species is not constant. Changes in the TPC gas and
+operating conditions (the "weather") move the whole dE/dx scale up and down from run to run and within runs, by up to
+about 10%. At high collision rate the pion band additionally moves relative to the proton band, so the spacing of the
+bands changes too. And before either of these, the dE/dx of a track depends on where its TPC clusters sit along the
+drift direction (cluster z) and on the track's dip angle: in ana591 the pion peak is about 30% higher at |η| ≈ 0.9
+than at |η| ≈ 0.1. Fixed dE/dx gates for particle identification therefore work well for some tracks and runs and
+badly for others.
 
-The TPC dE/dx of a given particle species is not constant in time. Across Run 3 p+p it drifts from run to run, and
-within runs, by up to about 10%, and the pion and proton bands do not even drift together: at high collision rate the
-pion band rises while the proton band stays put. Any particle-identification cut with fixed dE/dx gates therefore
-works well for some runs and badly for others.
+dedxStabilizer removes the cluster-z and the time (luminosity) dependence of the apparent dE/dx. Every track's dE/dx is
+corrected cluster by cluster for its position and angle, then segment by segment (one DST file, a few minutes of data)
+for the drift in time, so that the same particle at the same momentum reads the same dE/dx in every run and every part
+of the TPC. In ana591 this works for p+p runs below 650 kHz MBD rate (52 of 58 runs) and O+O runs below 220 kHz (24 of
+the 53 calibrated O+O runs); the calibration files for both are in [`tables/v002`](tables/v002). A patch lets KFParticle
+apply its dE/dx cuts to the stabilized value, and dE/dx gates for pions, kaons and protons, derived on the time- and Z-stabilized
+dE/dx of each collision system, come with the tables.
 
-dedxStabilizer measures the dE/dx of pions and protons in a sample of segments of every run (the *observer* pass),
-describes each segment by two numbers, a gain *g* and an offset *δ*, and maps the dE/dx of every track back onto a set
-of reference runs: dE/dx<sub>stabilized</sub> = (dE/dx − δ) / *g*. Segments it cannot describe this way (very high
-collision rate, or a poor fit) are not corrected but flagged, and left out of the analysis on purpose.
+The figure shows the result for every sampled segment of the ana591 p+p and O+O runs: the dE/dx peak of pions (black)
+and protons (red) relative to the reference runs (p+p: 79509-79516, O+O: 82630), before the time correction (top),
+with one gain factor per segment (middle) and with a gain and an offset per segment, as the stabilizer applies them
+(bottom). Grey runs are left out (rate limit or fit quality, section 2.4); the light blue background marks O+O. The
+segment-to-segment spread of the peak positions of all calibrated segments drops from 4.2% to 0.5% for pions and from
+4.2% to 1.6% for protons. Run numbers are small: zoom in, or open the vector [PDF](plots/dedx_stability_timeline.pdf).
 
-The plot shows the result for the ana591 production, all sampled runs: the pion (black) and proton (red) dE/dx peak of
-every sampled segment relative to the reference runs (p+p: golden runs 79509-79516, O+O: run 82630), before
-stabilization (top), with a single gain factor per segment (middle) and with gain and offset (bottom). The blue band is
-O+O. Grey bands are runs above the rate limit (MBD10 ≥ 650 kHz in p+p, ≥ 220 kHz in O+O) that are rejected (as
-uncorrectable with the above approach) from further analysis. Run numbers are small: zoom in, or open the vector
-[PDF](plots/dedx_stability_timeline.pdf).
+![dE/dx of pions and protons in every sampled segment, before and after the time correction](plots/dedx_stability_timeline.png)
 
-![dE/dx of pions and protons along the run, before and after stabilization](plots/dedx_stability_timeline.png)
+**Contents:** 1. [How a track's dE/dx is measured](#1-how-a-tracks-dedx-is-measured) ·
+2. [Method and performance](#2-method-and-performance) ·
+3. [How to use](#3-how-to-use) ·
+4. [Making a calibration for a new production](#4-making-a-calibration-for-a-new-production) ·
+5. [File formats](#5-file-formats) · 6. [Repository contents](#6-repository-contents)
 
-> **Coming next:** a future update that corrects each TPC cluster's dE/dx value for its position along the drift
-> direction (z) is expected to improve the dE/dx resolution significantly (pion band about 15-17% narrower in a first
-> estimate). See [section 4, Future work](#4-future-work-cluster-z-correction).
+## 1. How a track's dE/dx is measured
 
-## 2. Details
+A track crossing the TPC leaves up to 48 clusters, one per pad row. Each cluster's charge (ADC sum) is divided by the
+thickness of its pad row and corrected for the track's path length through it, using the crossing angle in the
+transverse plane and the dip angle λ (tan λ = p<sub>z</sub>/p<sub>T</sub>). The track's dE/dx is the mean of the lowest
+70% of these cluster values (a *truncated mean*: the energy-loss distribution of a single cluster has a long upper
+tail, and dropping the highest 30% makes the mean much more stable). This is `TrackAnalysisUtils::calc_dedx()`, the
+value KFParticle's PID cut and the [Collect](https://github.com/sPHENIX-Collaboration/analysis/tree/master/Collect)
+trees use.
 
-### What drifts, and why gain + offset
+The stabilizer computes exactly this value (bit for bit, checked on every seed of a test sample), but multiplies each
+cluster by a correction factor before the truncated mean, then corrects the result for time. All code paths, in the
+stabilizer and in the calibration pass, go through one shared function (`module/DedxClusterCorr.h`), so the
+calibration and its application cannot drift apart.
 
-For every sampled segment the observer finds the dE/dx peak of pions (0.25-0.6 GeV/c) and protons (0.4-0.8 GeV/c) in
-narrow momentum bins and compares each with the same bin in the reference runs (79509-79516 for p+p ana591).
+## 2. Method and performance
+
+The correction has three steps, each measured from the data of the same production, listed below. The built-in calibration
+data was produced in ana591.
+
+| step | what it corrects | measured per | applied to |
+|---|---|---|---|
+| 1. cluster map | cluster z and dip angle | run, TPC side and region, \|z\|, \|tan λ\| cell | every cluster, before the truncated mean |
+| 2. track factor R(\|η\|) | what the map leaves at track level | run, \|η\| bin | the track's dE/dx |
+| 3. gain and offset (g, δ) | drift in time and with collision rate | segment | the track's dE/dx |
+
+stabilized dE/dx = (dE/dx<sub>map</sub> × R(|η|) − δ) / g
+
+All three are measured on separate, disjoint samples of segments of every run, so no step is tuned on the data it is
+tested with. Sample sizes were chosen for statistical precision: every number that goes into the tables is known well
+below the effect it corrects (section 2.5).
+
+### 2.1 Cluster z and dip angle: the cluster map
+
+The charge a cluster delivers depends on where it sits in the TPC: in ana591 p+p, pion clusters near the central
+membrane (small |z|) read up to 20% higher than near the readout in the middle TPC region, and the dependence differs
+between the inner, middle and outer regions and, in the outer region, with the track's dip angle. Tracks at larger
+|η| have their clusters at larger |z|, which is why the uncorrected pion peak rises by about 30% from |η| ≈ 0.1 to
+|η| ≈ 0.9.
+
+The map is a table of correction factors per run, per TPC side (north, south), per region (inner, middle, outer), in
+5 cm bins of the cluster's |z| (corrected for the bunch crossing of the track) and 0.1 bins of |tan λ|. In each cell the
+factor is the ratio of the overall median cluster value of clean pions to the median in that cell, so that after the
+correction every cell has the same median. Cells that tracks from the collision region never reach, or that have
+fewer than 2000 clusters, take their value from a smooth model fitted to the measured cells (|z| times |tan λ|
+dependence per side and region); in ana591 the measured cells hold over 99% of all clusters. The statistical
+precision of the measured factors is 0.32-0.49% per cell (cluster-weighted mean, per run).
+
+The plot shows the map of p+p run 81585, one frame per side and region: the factor against |z|, one curve per |tan λ|
+bin (lines: measured cells, open points: model). ([PDF](plots/zcorr_map_81585.pdf), with the proton cross-check on
+page 2.)
+
+![cluster correction map, p+p run 81585](plots/zcorr_map_81585.png)
+
+A track whose bunch crossing is not known cannot be corrected for z (its clusters' z positions are not known). In
+ana591 every track in the production track map has a crossing; such a track would get a stabilized dE/dx of NaN, never
+a silently uncorrected value.
+
+### 2.2 The track-level factor R(|η|)
+
+Equalizing the cluster medians cell by cell removes most, but not all, of the |η| dependence: the truncated mean
+responds to the shape of the cluster distribution, not only to its median, and that shape changes with the dip angle.
+A second, track-level factor R(|η|), measured from pions (0.30-0.50 GeV/c) after the map, removes the rest. It is a
+single factor per 0.1 bin of |η| (south and north agree), falling from about 1.03 at small |η| to about 0.95 at
+|η| ≈ 1, and is known to 0.09% per bin or better in every run. Tracks with |η| > 1 take the value of the last bin.
+
+The closure test applies the production map and track factor of one p+p run (81585, top) and one O+O run (82630,
+bottom) to segments that were used for neither. Left: pion width over peak, before (black) and after (red) the
+correction, upper (full points) and lower (open) side of the peak. Right: pion peak against |η| before the correction
+(black), after the cluster map (red) and after the map and R(|η|) (blue).
+
+![closure of the z/angle correction: pion width and peak vs eta, p+p and O+O](plots/zcorr_closure_eta.png)
+
+| | p+p 81585 | O+O 82630 |
+|---|---|---|
+| spread of pion cluster medians across the map cells | 13.1% → 1.7% (statistics alone: 1.2%) | 13.9% → 1.8% (1.3%) |
+| pion peak, \|η\| 0-0.2 / 0.8-1.0, relative to all \|η\| | 0.92 / 1.19 → 1.002 / 1.000 | → 0.988 / 1.006 |
+
+The pions are used to build the correction, so the protons are the independent check. The second closure figure
+shows the dE/dx distribution of each species in one momentum slice, before (black) and after (red), each scaled to its
+peak; the widths are those of two-sided Gaussian fits (σ<sub>lo</sub>/μ, σ<sub>hi</sub>/μ: the dE/dx distribution is
+skewed, wider on the high side).
+
+![dE/dx of pions, kaons and protons before and after the z/angle correction, p+p and O+O](plots/zcorr_closure_species.png)
+
+| σ<sub>lo</sub>/μ, σ<sub>hi</sub>/μ | p+p 81585 | O+O 82630 |
+|---|---|---|
+| pions, 0.30-0.45 GeV/c | 0.169, 0.252 → 0.144, 0.203 | 0.172, 0.296 → 0.155, 0.226 |
+| protons, 0.40-0.80 GeV/c | 0.163, 0.187 → 0.125, 0.165 | 0.280, 0.203 → 0.142, 0.167 |
+
+The kaon sample of a single run is small (about 1900 candidates) and its selection includes a pion tail, so its fitted
+widths are only indicative. Full closure PDFs: [p+p](plots/zcorr_closure_pp_81585.pdf),
+[O+O](plots/zcorr_closure_oo_82630.pdf) (page 1: corrected cluster medians per cell, flat at 1 within statistics).
+
+### 2.3 Drift in time: gain and offset per segment
+
+After the z/angle correction, the dE/dx scale still drifts in time. For every sampled segment the calibration pass
+finds the dE/dx peak of pions (0.25-0.6 GeV/c) and protons (0.4-0.8 GeV/c) in narrow momentum bins and compares each
+with the same bin in the reference runs.
 
 * At low collision rate the segments differ from the reference by a common factor: a pure gain change.
-* With rising MBD rate the pion band moves up relative to the protons (left and middle panels below). A single factor
-  can no longer describe both; a gain plus an offset can, up to about 650 kHz (right panel: fit quality of a single gain
-  factor vs gain + offset).
-* The pion line shape does not change: the peak moves and its width scales with it, it does not develop a tail.
-  The rms of the pion band increases as the mean does with luminosity, suggesting this is a multiplicative effect,
-  not an additive one. The offset in the model describes how this factor differs between the pion and proton
-  dE/dx levels.
+* With rising MBD rate the pion band moves up relative to the protons. A single factor can no longer describe both; a
+  gain plus an offset can: M<sub>segment</sub> = g · M<sub>reference</sub> + δ, fitted per segment over all bins.
+* The pion line shape does not change with rate: the peak moves and its width scales with it, it does not develop a
+  tail. The offset describes how the drift differs between the pion and proton dE/dx levels.
+
+The study of the rate dependence, made on the dE/dx before the z/angle correction (left: the effect against MBD rate,
+middle: proton-to-pion peak ratio per run, right: fit quality of one gain factor against gain plus offset):
 
 ![rate dependence: effect, r_p/r_pi per run, and fit quality vs MBD rate](plots/dedx_rate_dependence.png)
 
 ([PDF](plots/dedx_rate_dependence.pdf))
 
-Closure test: fitting g and δ to the pions and the protons below 0.55 GeV/c predicts the protons at 0.55-0.80 GeV/c to
-within ±0.5% up to about 600 kHz (a single gain factor misses by up to 4%). After stabilization the segment-to-segment
-spread of the peak positions in p+p below 550 kHz drops from 3.7% to 0.6% (pions) and from 4.0% to 1.3% (protons
-0.45-0.50 GeV/c).
+A single segment's fit is good to about 1%, more than the true drift within a normal run, so the stabilizer uses g and
+δ averaged over ±3 neighbouring sampled segments of the same run, interpolated linearly in segment number in between.
+Closure test (on dE/dx without the z/angle correction): fitting g and δ to the pions and to the
+protons below 0.55 GeV/c predicts the protons at 0.55-0.80 GeV/c to within ±0.5% up to about 600 kHz, where a single
+gain factor misses by up to 4%.
 
-### What is left out
+Each system is stabilized onto its own reference: low-rate p+p runs 79509-79516 for p+p, the well-behaved O+O run
+82630 (171 kHz) for O+O. Mapped onto the p+p reference with a gain and an offset, most O+O segments fail the fit-quality
+test; the rate effect in O+O is stronger per kHz than in p+p.
 
-* **Rate:** runs with an MBD10 rate of 650 kHz or more in p+p, 220 kHz or more in O+O (flag 1).
-* **Fit quality:** segments where the rolling median (5 sampled segments) of the gain + offset fit χ²/ndf exceeds 3
-  (flag 2). A run with more than 30% of its sampled segments failing is left out as a whole (in ana591 p+p only 1 run of 58, run 80858, failed this test).
-* **No calibration:** a run or segment not in the table is never corrected with a fallback; it is skipped.
+### 2.4 What is left out
 
-### O+O
+The status file lists every segment of every run with a status; only status 0 is calibrated. Nothing is ever
+corrected with a fallback.
 
-O+O has its own reference and its own table (`tables/dedxStabilizer_ana591_2026p007_v001_oo.root`): mapped onto the
-p+p reference with gain and offset, most O+O segments fail the fit-quality test, so O+O dE/dx is stabilized onto one
-low-rate, well-behaved O+O run, 82630 (171 kHz). The rate effect in O+O is stronger than in p+p per kHz: gain and
-offset describe the drift up to about 220 kHz, which is the O+O rate limit. In ana591, 22 of the 56 sampled O+O runs
-have calibrated segments.
+| status | meaning | ana591 |
+|---|---|---|
+| 1 | MBD10 rate at or above the limit: 650 kHz p+p, 220 kHz O+O | p+p 6 runs; O+O 28 runs |
+| 2 | gain + offset fit poor: rolling median (5 sampled segments) of χ²/ndf above 3; a run with more than 30% of its sampled segments failing is left out as a whole | short stretches in 22 p+p and 5 O+O runs; no whole run |
+| 3 | no fit possible | |
+| 4 | excluded by hand | O+O 82526: at 16.7 kHz it has too few tracks per segment for a stable gain and offset |
+| (not listed) | run not in the table, no calibration | O+O 82624, 82625 (above the rate limit), 82701 (too few segments) |
 
-Because the two systems sit on different reference levels, they also have their own dE/dx gates
-(`KFP_Changes/dedxGates_stabilized_ana591_oo.root`, same construction as for p+p). The O+O peaks are 12-15% below
-p+p, by a different factor per species (a gain plus an offset, not one scale), and the O+O bands are 3-10% wider, so
-one set of gates scaled by a single factor would not do.
+Single-segment peak estimates that fail (in ana591 about 0.5% of all points, mostly protons) are removed before the
+fits: a point more than 5 robust standard deviations from the rolling median of its own run, species and momentum bin
+is dropped.
 
-### The calibration table
+The z/angle correction makes the high-rate p+p runs much better behaved (the median fit χ²/ndf of 80878 at 660 kHz
+drops from 5.5 to 1.7), but run 80891 (698 kHz) stays poor, so the 650 kHz limit is kept.
 
-This is a two-pass calibration. The observer pass is meant to be lean and fast; its output is summarized into the
-calibration table in `dedxStabilizer/tables`, which the Stabilizer subsequently reads to fix the dE/dx drift. The form
-of this table is described here.
+### 2.5 Calibration samples and precision
 
-One ROOT file per production and collision system, `tables/dedxStabilizer_<tag>_<system>.root`:
+Per run, three disjoint sets of segments, 1000 events each, were used:
 
-* `TNamed` `tag`, `system`, `reference`, `created`, `settings`;
-* `TTree segs`: one entry per sampled segment: `run seg g delta g_s delta_s chi2ndf chi2med flag`. `g_s`, `delta_s` are
-  the values the Stabilizer uses: the mean over neighbouring sampled segments of the same run (a single segment's fit
-  is good to about 1%; the true drift within a normal run is smaller than that);
-* `TGraphErrors zcurve_<run>_<north|south>_tl<0-4>`: per-cluster dE/dx vs |z| per run (not used yet, section 4).
+| pass | segments per run | measures | precision |
+|---|---|---|---|
+| map | 20 (45 for the 20 lowest-rate p+p runs; more for two O+O runs) | cluster map | 0.32-0.49% per cell |
+| residual | 25 (more for one O+O run) | track factor R(\|η\|) | ≤ 0.09% per \|η\| bin |
+| calibration | up to 500 (p+p: 28,935 segments, O+O: 25,548) | g, δ per segment | single segment about 1%, used as a ±3-segment mean |
 
-Between two sampled segments g and δ are interpolated linearly in segment number when both are good; before the first
-and after the last sampled segment the nearest one is used.
+The gain and offset are measured only on tracks that carry the z/angle correction: in the calibration pass, which
+runs on TPC seeds, not all of which have a measured bunch crossing, that is about 44% of the pions and 23% of the
+protons. Hence the large number of segments per run.
 
-A plain-text companion, `tables/dedxStatus_<tag>_<system>.txt`, lists `run segLo segHi status` ranges covering every
-segment (status 0 = ok). It is what the job scripts and the macro pre-check read.
+### 2.6 Band positions after the correction
+
+The calibration only makes the dE/dx of each species stable; it does not force the bands to a model. How well the
+corrected dE/dx behaves can be checked by fitting the peak positions of all three species with one curve. In each
+momentum bin where a species is well separated from the others, its peak is measured; all peaks are then fitted with
+one ALEPH-type curve in βγ = p/m (five parameters P<sub>1-5</sub>), times one common low-momentum factor
+1 − d·e<sup>−p/p<sub>0</sub></sup>, and per-species scale factors c<sub>π</sub>, c<sub>K</sub>, c<sub>p</sub>.
+
+![peak positions of pions, kaons and protons vs beta*gamma with one ALEPH-type curve, p+p and O+O](plots/dedx_bands_betagamma.png)
+
+This shows two things. First, after the corrections the π, K and p peaks fall onto one curve in βγ, with no
+per-species scale (all c<sub>s</sub> = 1.000): the bands against momentum are spaced as expected, with no
+non-linearity. Second, there is an additional momentum-dependent sag of the peak position at very low momentum
+(most likely from tracks that curl strongly at low momentum: they leave fewer clusters, and they cross the pad rows
+at large angles, where the per-cluster path-length correction is least accurate; the cause has not been studied
+further), described by the common factor
+1 − d·e<sup>−p/p<sub>0</sub></sup>. The inset shows that this factor is above 0.99 from 0.21 GeV/c (p+p) and
+0.26 GeV/c (O+O) on; above that the band centres are the plain five-parameter ALEPH curve. The lower frames show the
+peaks relative to the curve: within about ±1% for pions and protons (p+p χ²/ndf 0.8, O+O 1.4); the O+O kaons sit 1-3%
+high at βγ 0.35-0.65. The two curves (p+p and O+O) differ because each system has its own reference level.
+
+### 2.7 dE/dx gates for pions, kaons and protons
+
+Particle identification by dE/dx selects a species with a *gate*: a lower and an upper boundary, drawn as two
+curves on the plane of dE/dx versus momentum, that surround that species' band. Because the time and cluster-z
+corrections make the bands narrower and keep them in place, the gates are derived anew on the stabilized dE/dx, so
+that the particle identification gains the same improvement.
+
+The gates are built from the same fit: the band centre μ<sub>s</sub>(p) of each species is the curve above, and the
+widths σ<sub>lo</sub>/μ and σ<sub>hi</sub>/μ are smooth functions of the peak level, fitted to the pion and proton
+peaks (the kaon widths, not used in the fit, agree with them). The gates are μ(1 − n<sub>lo</sub>σ<sub>lo</sub>/μ) to
+μ(1 + n<sub>hi</sub>σ<sub>hi</sub>/μ). Because everything is one smooth curve, the gates are smooth in momentum,
+including where a species is not measured directly.
+
+![dE/dx gates on the stabilized dE/dx, p+p and O+O](plots/dedx_gates.png)
+
+Solid lines: gates (pions black, kaons blue, protons red); dashed: band centres. ana591 uses n<sub>σ</sub> = 4/4 for
+pions, 2/3 for kaons (low/high side) and 3/3 for protons. The kaon lower edge was chosen by a scan. The pion and kaon
+bands merge above about 0.5 GeV/c; a tighter kaon lower edge gives up little kaon efficiency but much kaon purity, and
+returns pion efficiency when the gates are used exclusively (a track counts as a species only if it is in that gate
+and in no other). Integrated over 0.21-0.90 GeV/c (pions) and 0.21-0.60 GeV/c (kaons), from a fit of the π, K, p and
+electron composition in each momentum slice:
+
+| K lower edge | p+p: exclusive π efficiency | p+p: exclusive K purity / efficiency | p+p: K purity / efficiency in its own gate | O+O: exclusive π efficiency | O+O: K purity / efficiency in its own gate |
+|---|---|---|---|---|---|
+| 3σ | 0.65 | 0.82 / 0.64 | 0.17 / 1.00 | 0.56 | 0.15 / 1.00 |
+| 2.5σ | 0.72 | 0.83 / 0.64 | 0.24 / 0.99 | 0.66 | 0.21 / 0.99 |
+| **2σ (used)** | **0.79** | **0.85 / 0.64** | **0.37 / 0.98** | **0.74** | **0.32 / 0.98** |
+| 1.5σ | 0.85 | 0.86 / 0.62 | 0.54 / 0.94 | 0.82 | 0.46 / 0.95 |
+
+The gate check PDFs, [p+p](tables/v002/dedxGates_stabilized_ana591_pp.pdf) and
+[O+O](tables/v002/dedxGates_stabilized_ana591_oo.pdf), show the gates on the data, D = dE/dx − μ<sub>X</sub> for each species, the fit against βγ, the widths, momentum slices, the gate
+composition and the n<sub>σ</sub> scan. The composition fit is only reliable between about 0.21 and 0.9 GeV/c; the
+proton "purity" above 1 at low momentum is a known artifact of that fit, not of the gates.
 
 ## 3. How to use
 
-### 3.1 Stabilized dE/dx in your own analysis (no KFParticle change needed)
+### 3.1 Stabilized dE/dx in your own analysis
 
-Build the module (section 3.4), then in your Fun4All macro, after every module that changes the track map:
+Build the module (section 3.3), then in your Fun4All macro, after every module that changes the track map:
 
 ```cpp
 #include <dedxstab/DedxStabilizer.h>
 R__LOAD_LIBRARY(libdedxstab.so)
 
 auto *stab = new DedxStabilizer();
-stab->setTableFile("tables/dedxStabilizer_ana591_2026p007_v001_pp.root");  // O+O: ..._oo.root
+stab->setTableFile("/path/to/dedxStabilizer/tables/v002/dedxStabilizer_ana591_2026p007_v001_pp.root");  // O+O: ..._oo.root
 stab->setSegmentInputManager("SeedInputManager");  // the input manager whose file name gives run and segment
 se->registerSubsystem(stab);
 ```
 
-For every track in `SvtxTrackMap` the module writes the raw and the stabilized dE/dx into a `TrackDedxMap` node
-(`TrackDedxStabilized`, keyed by track id):
+The table carries its own cluster maps and track factors: nothing else is needed, and a separate map file is refused
+(table and map cannot be mismatched). For every track in `SvtxTrackMap` the module writes the raw and the stabilized
+dE/dx into a `TrackDedxMap` node (`TrackDedxStabilized`, keyed by track id):
 
 ```cpp
 auto *m = findNode::getClass<TrackDedxMap>(topNode, "TrackDedxStabilized");
-float dedx = m->stabilized(track_id);  // NaN if the track is not in the map
+float dedx = m->stabilized(track_id);  // NaN if the track is not in the map or cannot be corrected
 ```
 
 Events of a segment without calibration are dropped (or kept with NaN, `setKeepUncalibrated(true)`). To avoid running
-over them at all, filter the input list first (section 3.3).
+over them at all, filter the input list first (section 3.4).
 
 ### 3.2 KFParticle users: dE/dx PID cuts on the stabilized dE/dx
 
-KFParticle computes dE/dx itself. The patch in [`KFP_Changes/`](KFP_Changes) adds one option, so that its PID cut reads
-the stabilized value from the node instead:
+KFParticle computes dE/dx itself. The patch in [`KFP_Changes/`](KFP_Changes) adds an option so that its PID cut reads
+the stabilized value from the node instead, and lets a local PID file carry explicit lower and upper gates per species:
 
 ```
 cd coresoftware/offline/packages/KFParticle_sPHENIX
@@ -132,36 +286,13 @@ git apply /path/to/dedxStabilizer/KFP_Changes/kfp_stabilized_dedx.patch
 kfparticle->usePID(true);
 kfparticle->useStabilizedDedx();  // read dE/dx from "TrackDedxStabilized"
 kfparticle->useLocalPIDFile(true);
-kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/KFP_Changes/dedxGates_stabilized_ana591_pp.root");  // O+O: ..._oo.root
+kfparticle->setLocalPIDFilename("/path/to/dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_pp.root");  // O+O: ..._oo.root
 ```
 
-The patch is made against coresoftware 16dc8dc93 (KFParticle_sPHENIX of ana.591). Besides reading the stabilized
-dE/dx it lets a local PID file carry explicit lower and upper gates per species, which are then the cut as they stand.
-There is one gates file per collision system, derived on the stabilized dE/dx (μ ± 3σ per species): p+p from the
-ana591 p+p runs, O+O from the O+O reference run 82630. Use each with the table of the same system; see
-[`KFP_Changes/README.md`](KFP_Changes/README.md) and the gates drawn over the data in
-`KFP_Changes/dedxGates_stabilized_ana591_{pp,oo}.pdf`.
+Use the gates file and the table of the same version and collision system. Details in
+[`KFP_Changes/README.md`](KFP_Changes/README.md).
 
-### 3.3 New runs or a new production: the observer pass
-
-1. **Observer:** run `observer/Fun4All_DedxObserver.C` over a sample of DST_TRKR_SEED segments of every run (a few
-   hundred segments per run, 1000 events each; the macro takes a list of files of one run and writes one ROOT file).
-2. **Summaries** per job / run: `observer/summarizeObs2.C` (dE/dx peaks per species and momentum bin) and
-   `observer/summarizeObs.C` (z-curves).
-3. **Table:**
-   ```
-   root -b -q -l 'makeDedxTable.C+("<tag>","pp","<sum2 dirs>","<sum dirs>","<rate file>","tables","79509-79516",79000,81999)'
-   root -b -q -l 'makeDedxTable.C+("<tag>","oo","<sum2 dirs>","<sum dirs>","<O+O rate file>","tables","82630",82000,82999,220)'
-   ```
-   The rate file has one `run MBD10_kHz` line per run; the last argument is the rate limit (default 650 kHz).
-   Gates: `observer/gateHists.C` on observer seeds (stabilized with the new table), then `observer/deriveGates.C`
-   with the reference-run peak positions as start values (defaults p+p; O+O values in its header).
-4. **Job lists:** `scripts/dedx_filter_chunks.sh <status file> <listdir> <run>...` rebuilds the job chunks from the
-   calibrated segments only, and lists the rest with their reason.
-5. **Macro pre-check:** `scripts/DedxSegmentStatus.h` drops uncalibrated segments from a job's input list at the top of
-   the macro (one `DEDXSKIP` line per dropped segment; a job left with nothing exits cleanly).
-
-### 3.4 Building
+### 3.3 Building
 
 ```
 source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.591
@@ -169,34 +300,83 @@ mkdir build && cd build
 ../module/autogen.sh --prefix=$MYINSTALL && make install
 ```
 
-## 4. Future work: cluster z correction
+The observer (`observer/`, needed only to make a calibration, section 4) is built the same way after the module: it
+uses the module's `DedxClusterCorr.h`.
 
-**Overview.** The charge a TPC cluster delivers depends on how far it drifted: clusters near the central membrane read
-low, clusters near the readout read high. A track's truncated mean therefore depends on where its clusters sit, which
-for tracks from the vertex region means on η. In ana591 p+p the pion peak (0.4-0.5 GeV/c) is 0.68, 0.73 and 0.84 (in
-units of the expected value) for |η| < 0.3, 0.3-0.6 and 0.6-1.0. A first, track-level estimate that corrects each
-track by the mean |z| of its clusters lines these up (0.75, 0.76, 0.77) and narrows the pion band from 20.1% to 16.9%
-(σ/peak, golden p+p), from 20.9% to 18.4% at high rate and from 21.9% to 18.1% in O+O.
+### 3.4 Running over calibrated segments only
 
-The estimate cannot yet tell a drift effect from an η-dependent effect in the dE/dx definition (e.g. path-length
-normalization), because for vertex tracks z and η are strongly correlated; a 2D (z, η) study comes first.
+* **Job lists:** `scripts/dedx_filter_chunks.sh <status file> <listdir> <run>...` rebuilds the job chunks from the
+  calibrated segments only, and lists the rest with their status.
+* **Macro pre-check:** `scripts/DedxSegmentStatus.h` drops uncalibrated segments from a job's input list at the top of
+  the macro (one `DEDXSKIP` line per dropped segment; a job left with nothing exits cleanly).
 
-**What the observer needs to save.** Per run (and side, and |tan λ| bin) the cluster dE/dx vs |z| curve, normalized
-at the readout end. The observer already fills the per-cluster histograms and the table already stores the curves
-(`zcurve_*`).
+## 4. Making a calibration for a new production
 
-**How the Stabilizer would use it.** Correct each cluster by the run's curve before the truncated mean, then apply
-gain and offset. Because the correction changes every track's dE/dx, the gain and offset must be refitted on the
-z-corrected values: the observer applies the same per-cluster correction (one shared function) before it measures
-the peaks.
+The calibration is made from the production's own DST_TRKR_SEED files by the *observer* (`observer/DedxObserver`, run
+with `observer/Fun4All_DedxObserver.C`), a light module that computes every TPC seed's dE/dx and fills the histograms
+and trees the steps below need. A job is one run and a list of segments; `maxEventsPerSegment` 1000. Choose three
+disjoint sets of segments per run.
 
-## Contents
+1. **Map pass:** observer without a map, about 20 segments per run. Per run:
+   `buildCorrMap.C+("<map pass>/<run>/obs_*.root","corrmap_<run>.root",2000,"corr_<run>")`. Check the printed factor
+   precision (target 0.5% or better per cell, cluster-weighted); add segments where it is worse. `hadd` the runs into
+   one map file.
+2. **Residual pass:** observer with `corrMap` = that file (without `corrWithTrack`), about 25 other segments per run.
+   Per run: `trackResid.C+("<residual pass>/<run>/obs_*.root","trk_<run>.root","corr_<run>","<gates file>")` (any gates
+   file with a pion band; only the pion selection uses it). `hadd` the map file and all track factors into one file.
+3. **Calibration pass:** observer with `corrMap` = the combined file and `corrWithTrack = true`, a few hundred other
+   segments per run; per job `summarizeObs2.C+("obs.root","<tag>","<out dir>",true)` (peaks of the corrected dE/dx per
+   segment, species and momentum bin).
+4. **Table:** `makeDedxTable.C`, for example for ana591:
+   ```
+   root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","pp","<sum2 dir>","<sum dir>","<rate file>","out",
+                  "79509-79516",79000,81999,650,3.0,0.3,3,"<combined map file>","v002",false,5.0)'
+   root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","oo","<sum2 dir>","<sum dir>","<O+O rate file>","out",
+                  "82630",82000,83999,220,3.0,0.3,3,"<combined map file>","v002",false,5.0,"82526")'
+   ```
+   The rate file has one `run MBD10_kHz` line per run. The table copies the maps and track factors in, so it is the
+   only file the stabilizer needs.
+5. **Gates:** `gateHists.C+("<residual pass seeds>","<table>","gh_<run>.root")` per file (fills the stabilized dE/dx
+   exactly as the stabilizer computes it), `hadd`, then
+   `deriveGates.C+("gh_sum.root","dedxGates.root","p+p","4,4,2,3,3,3")` (O+O: start values in its header).
+6. **Checks:** `corrClosure.C` on segments used in none of the passes (section 2.2), `plotTimeline.C` (the figure at
+   the top), and the gates PDF of `deriveGates.C`.
+
+## 5. File formats
+
+**Table** `tables/<version>/dedxStabilizer_<tag>_<system>.root` (the file name carries the production tag, the
+directory the calibration version):
+
+* `TNamed` `tag`, `system`, `reference`, `created`, `version`, `settings`, `corrmap` (the map file it was made with,
+  its md5 and what is applied), `inputs`;
+* `TTree segs`: one entry per sampled segment: `run seg g delta g_s delta_s chi2ndf chi2med flag`; `g_s`, `delta_s` are
+  the values the stabilizer uses (±3-segment means);
+* per run: `TH3F corr_<run>_south`, `corr_<run>_north` (cluster factor; x: |z| in cm, y: |tan λ|, z: TPC region 0-2),
+  `TH1F corr_<run>_trk` (R against |η|), and for checks `corr_<run>_n_<side>` (clusters per cell),
+  `_filled_<side>` (1 = model-filled), `_relerr_<side>`, `_corrP_<side>` (proton-based factors), `corr_<run>_settings`;
+* `TGraphErrors zcurve_*`: per-cluster dE/dx against |z| per run before any correction (for reference only).
+
+Between two sampled segments g and δ are interpolated linearly in segment number when both are good; before the first
+and after the last sampled segment the nearest one is used.
+
+**Status file** `tables/<version>/dedxStatus_<tag>_<system>.txt`: `run segLo segHi status` ranges covering every
+segment (`segHi` −1 = open end; status as in section 2.4). It is what the job scripts and the macro pre-check read.
+
+**Gates file** `tables/<version>/dedxGates_stabilized_<prod>_<system>.root`: `TF1` `pi_lo`, `pi_hi`, `K_lo`, `K_hi`,
+`p_lo`, `p_hi` (gates, dE/dx against |p|), `pi_band`, `K_band`, `p_band` (centres), the measured points and a `TNamed
+settings` with all fit results.
+
+**Versions:** `tables/v002` (current): z/angle and time correction, gates from the common curve. `tables/v001`:
+time correction only, per-species gates; kept for reference and for results already made with it. A v001 table
+used with a map, or a v002 table with a separate map file, is refused.
+
+## 6. Repository contents
 
 | directory | |
 |---|---|
-| `module/` | `DedxStabilizer` (SubsysReco), `TrackDedxMap` (node object), build files |
-| `observer/` | `DedxObserver` (SubsysReco) and its Fun4All macro, `summarizeObs*.C`, `makeDedxTable.C`, `gateHists.C` and `deriveGates.C` (gates on stabilized dE/dx), `dedxReferenceCurves.root` (expected dE/dx curves used as starting points) |
+| `module/` | `DedxStabilizer` (SubsysReco), `TrackDedxMap` (node object), `DedxClusterCorr.h` (the shared per-track dE/dx with cluster correction), build files |
+| `observer/` | `DedxObserver` (SubsysReco) and its Fun4All macro; `buildCorrMap.C`, `trackResid.C` (z/angle correction); `summarizeObs2.C`, `makeDedxTable.C` (table); `gateHists.C`, `deriveGates.C` (gates); `corrClosure.C`, `plotTimeline.C` (checks and figures); `summarizeObs.C` (per-run z-curves); `dedxReferenceCurves.root` (start values) |
 | `scripts/` | `dedx_filter_chunks.sh`, `DedxSegmentStatus.h` |
-| `tables/` | calibration tables and status files per production and system |
-| `KFP_Changes/` | KFParticle patch, dE/dx gates file (+ check PDF), its README |
-| `plots/` | the figures in this README (PNG, 300 dpi, and vector PDF) |
+| `tables/` | per calibration version: tables, status files and gates (with check PDFs) per production and system |
+| `KFP_Changes/` | KFParticle patch and its README |
+| `plots/` | the figures in this README (PNG and PDF) |

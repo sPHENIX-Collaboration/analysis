@@ -7,6 +7,10 @@
  * Tracking geometry and TPC corrections are set up as in the production reconstruction, so the dE/dx here is the
  * dE/dx KFParticle and Collect compute. cdbGlobalTag must be the tag of the production being observed.
  * One output ROOT file per job; maxEventsPerSegment < 0: all events of each segment.
+ * corrMap (optional): the cluster correction map file (TH3F corr_<run>_south / _north, from buildCorrMap.C, merged
+ *   over runs) -> each seed's dE/dx is also computed with the run's map applied to every cluster (branch dedxc, with
+ *   its status corrst). corrWithTrack: also apply the track-level factor corr_<run>_trk (from trackResid.C), as the
+ *   calibration pass does. See ../README.md, "Running the calibration".
  */
 
 #include <GlobalVariables.C>
@@ -73,7 +77,9 @@ void Fun4All_DedxObserver(
     const int maxEventsPerSegment = -1,
     const int minTpcClusters = 20,
     const bool verifyDedx = false,
-    const std::string &cdbGlobalTag = "2026p006")
+    const std::string &cdbGlobalTag = "2026p006",
+    const std::string &corrMap = "",
+    const bool corrWithTrack = false)
 {
   const std::vector<std::string> files = inputFiles(input);
   if (files.empty())
@@ -149,6 +155,10 @@ void Fun4All_DedxObserver(
   obs->setMaxEventsPerSegment(maxEventsPerSegment);
   obs->setMinTpcClusters(minTpcClusters);
   obs->setVerifyDedx(verifyDedx);
+  if (!corrMap.empty())
+  {
+    obs->setCorrectionMap(corrMap, "corr_" + std::to_string(runnumber), corrWithTrack);  // the run's map, as the Stabilizer reads it
+  }
   se->registerSubsystem(obs);
 
   TStopwatch sw;

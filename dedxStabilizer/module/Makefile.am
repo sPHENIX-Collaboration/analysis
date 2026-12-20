@@ -11,6 +11,7 @@ AM_CPPFLAGS = \
   -isystem`root-config --incdir`
 
 pkginclude_HEADERS = \
+  DedxClusterCorr.h \
   DedxStabilizer.h \
   TrackDedxMap.h
 
@@ -39,6 +40,7 @@ libdedxstab_la_LDFLAGS = \
   -ltrackbase_historic_io \
   -ltrackbase_historic \
   -ltrack_io \
+  -ltpc \
   -lg4detectors_io
 
 libdedxstab_la_LIBADD = \

@@ -68,7 +68,9 @@ namespace obs2
 }  // namespace obs2
 using namespace obs2;
 
-void summarizeObs2(const char *pattern, const char *tag, const char *outdir, const char *refCurves = "dedxReferenceCurves.root")
+// corrected: use dedxc (cluster map x track factor, observer run with corrWithTrack, the calibration pass) and only the
+// seeds it was applied to (corrst == 2: valid crossing); false = raw dedx of every seed.
+void summarizeObs2(const char *pattern, const char *tag, const char *outdir, bool corrected = false, const char *refCurves = "dedxReferenceCurves.root")
 {
   TFile fg(refCurves);  // expected dE/dx curves g_<sp>_center vs p
   TGraph *G[3] = {(TGraph *) fg.Get("g_pi_center"), (TGraph *) fg.Get("g_K_center"), (TGraph *) fg.Get("g_p_center")};
@@ -78,13 +80,19 @@ void summarizeObs2(const char *pattern, const char *tag, const char *outdir, con
   ch.SetBranchStatus("*", false);
   int seg;
   float p, eta, dedx;
-  short ntpc;
-  for (const char *b : {"seg", "p", "eta", "ntpc", "dedx"}) ch.SetBranchStatus(b, true);
+  short ntpc, corrst = 2;
+  const char *dvar = corrected ? "dedxc" : "dedx";
+  for (const char *b : {"seg", "p", "eta", "ntpc", dvar}) ch.SetBranchStatus(b, true);
   ch.SetBranchAddress("seg", &seg);
   ch.SetBranchAddress("p", &p);
   ch.SetBranchAddress("eta", &eta);
   ch.SetBranchAddress("ntpc", &ntpc);
-  ch.SetBranchAddress("dedx", &dedx);
+  ch.SetBranchAddress(dvar, &dedx);
+  if (corrected)
+  {
+    ch.SetBranchStatus("corrst", true);
+    ch.SetBranchAddress("corrst", &corrst);
+  }
 
   // pass 1: keep the selected seeds in memory and fit each segment's pion peak (0.3<p<0.6), which gives the
   // segment's gain k = r_pi / r_pi(golden). The species windows below follow k, so a low-gain segment (O+O, 808xx)
@@ -101,6 +109,7 @@ void summarizeObs2(const char *pattern, const char *tag, const char *outdir, con
   {
     ch.GetEntry(i);
     if (ntpc < 30 || std::abs(eta) > 1 || !(dedx > 0) || p < 0.25 || p > 0.8) continue;
+    if (corrected && corrst != 2) continue;
     T.push_back({seg, p, dedx});
     if (p > 0.3 && p < 0.6)
     {
