@@ -414,7 +414,7 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
       }
     auto *fr = new TH1D("fe2", ";|#eta|;pion peak / peak at all |#eta|", 10, 0, 1);
     keep.push_back(fr);
-    fr->SetMaximum(ymax + 0.75 * (ymax - ymin));
+    fr->SetMaximum(std::max(1.25, ymax + 0.02));
     fr->SetMinimum(ymin - 0.08 * (ymax - ymin));
     for (auto *ax : {fr->GetXaxis(), fr->GetYaxis()})
     {
@@ -430,7 +430,7 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
     l1->Draw();
     keep.push_back(l1);
     const char *names[3] = {"before correction", "cluster map", "cluster map and R(|#eta|)"};
-    auto *lg2 = new TLegend(0.19, 0.70, 0.58, 0.83);
+    auto *lg2 = new TLegend(0.19, 0.70, 0.658, 0.83);
     lg2->SetBorderSize(1);
     lg2->SetFillStyle(0);
     lg2->SetTextFont(42);
