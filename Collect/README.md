@@ -77,7 +77,7 @@ A few extra things Collect does to keep the trees clean:
 environment.
 
 **Requires dedxStabilizer.** `libcollect` links the dedxStabilizer node library (`libdedxstab_io`), so build and
-install [`../dedxStabilizer`](../dedxStabilizer) (section 3.4 of its README) into the same `$MYINSTALL` first.
+install [`../dedxStabilizer`](../dedxStabilizer) (section 3.3 of its README) into the same `$MYINSTALL` first.
 Collect writes the stabilized dE/dx of each track to the `dedxStab` branch when `DedxStabilizer` runs before it in
 the macro; without it `dedxStab` is -999 and everything else is unchanged.
 
