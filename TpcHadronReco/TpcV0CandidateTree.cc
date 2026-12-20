@@ -894,31 +894,7 @@ namespace tpchadronreco
     const auto dca_cache_start = std::chrono::steady_clock::now();
     for (auto &entry : tracklet_map)
     {
-      auto &tracklet = entry.second;
-      tracklet.has_beamline_pca = track_pca_to_xy(
-          tracklet, Vec3{0.0, 0.0, 0.0}, tracklet.beamline_pca, tracklet.rdca_zero);
-      // The current pattern vertexer is not used for individual-track DCA.
-      tracklet.has_pattern_vertex = false;
-      tracklet.vertex_dca = fitted_track_dca_to_vertex(tracklet, primary_vertex);
-      tracklet.has_vertex_dca =
-          std::isfinite(tracklet.vertex_dca.first) &&
-          std::isfinite(tracklet.vertex_dca.second);
-
-      // The vertex constraint is track-level, not pair-level. Cache it once here
-      // so a track used in many phi/D0 combinations is not repropagated for
-      // every pair in the O(N^2) candidate loop.
-      tracklet.has_primary_constrained_momentum = false;
-      if (m_use_primary_vertex_constraint &&
-          (m_compute_constrained_phi || m_compute_constrained_d0))
-      {
-        tracklet.has_primary_constrained_momentum =
-            primary_vertex_constrained_momentum(
-                tracklet,
-                primary_vertex,
-                tracklet.primary_constrained_momentum,
-                tracklet.primary_constraint_chi2,
-                tracklet.primary_constraint_path_cm);
-      }
+      cache_tracklet_derived(entry.second, primary_vertex);
     }
     const double dca_cache_seconds = std::chrono::duration<double>(
                                          std::chrono::steady_clock::now() - dca_cache_start)
@@ -986,12 +962,14 @@ namespace tpchadronreco
                 << " pairs=" << event_pairs_total
                 << std::endl;
     }
+    m_crossing_shift_cache.clear();
+    m_crossing_shift_failed.clear();
     for (std::size_t i = 0; i < tracklets.size(); ++i)
     {
       for (std::size_t j = i + 1; j < tracklets.size(); ++j)
       {
-        make_pair_row(*tracklets[i], *tracklets[j], primary_vertex, run_number, event_number,
-                      &lambda_candidates);
+        process_pair(*tracklets[i], *tracklets[j], primary_vertex, run_number, event_number,
+                     &lambda_candidates);
         ++event_pairs_processed;
         if (m_print_timing &&
             (event_pairs_processed == 1 || event_pairs_processed % 1000 == 0))
@@ -1055,6 +1033,14 @@ namespace tpchadronreco
 
   int TpcV0CandidateTree::End(PHCompositeNode * /*topNode*/)
   {
+    if (m_crossing_slide)
+    {
+      std::cout << Name() << ": crossing slide clusters ok=" << m_crossing_slide_ok
+                << " rigid-fallback=" << m_crossing_slide_fail
+                << " mean |dxy| [um]=" << (m_crossing_slide_ok ? 1e4 * m_crossing_slide_sum_dxy / m_crossing_slide_ok : 0.0)
+                << " mean |dz - dz_rigid| [um]=" << (m_crossing_slide_ok ? 1e4 * m_crossing_slide_sum_dzdiff / m_crossing_slide_ok : 0.0)
+                << std::endl;
+    }
     if (m_file)
     {
       m_file->cd();
@@ -1118,6 +1104,21 @@ namespace tpchadronreco
       m_acts_fitter->print_summary(Name());
     }
 
+    if (m_crossing_align_mode > 0 || Verbosity() > 0)
+    {
+      std::cout << Name() << ": crossing align mode=" << m_crossing_align_mode
+                << " vdrift=" << m_crossing_align_vdrift_cm_ns
+                << " period_ns=" << m_crossing_align_period_ns
+                << " pairs_diff=" << m_counter_crossing_pairs_diff
+                << " aligned=" << m_counter_crossing_pairs_aligned
+                << " reject_dc=" << m_counter_crossing_reject_dc
+                << " reject_acceptance=" << m_counter_crossing_reject_acceptance
+                << " reject_refit=" << m_counter_crossing_reject_refit
+                << " ns_pairs=" << m_counter_crossing_ns_pairs
+                << " ns_moved=" << m_counter_crossing_ns_moved
+                << " ns_moved_dc0=" << m_counter_crossing_ns_moved_dc0
+                << " ns_reject=" << m_counter_crossing_ns_reject << std::endl;
+    }
     if (Verbosity() > 0)
     {
       std::cout << Name() << ": pair counters: raw=" << m_counter_raw_pairs
@@ -1353,6 +1354,64 @@ namespace tpchadronreco
     return tracklets;
   }
 
+  // crossing-decision QA of one track: selected-crossing summary + the 12 best tpc-valid hypotheses by (tier, score)
+  void TpcV0CandidateTree::fill_crossing_qa(const TpcCrossingDecision &decision, Tracklet &tracklet)
+  {
+    tracklet.xs_tier = decision.get_selected_tier();
+    const float sel = decision.get_selected_score();
+    const float sec = decision.get_second_best_abs_delta_z();
+    tracklet.xs_score = std::isfinite(sel) ? sel : -1.0F;
+    tracklet.xs_second = std::isfinite(sec) ? sec : -1.0F;
+    tracklet.xs_ntested = decision.get_number_of_tested_crossings();
+    tracklet.xs_nvalid = decision.get_number_of_tpc_valid_crossings();
+    tracklet.xs_nvtxok = decision.get_number_of_vertex_compatible_crossings();
+    std::vector<const TpcCrossingCandidate *> cands;
+    for (unsigned int ic = 0; ic < decision.get_number_of_candidates(); ++ic)
+    {
+      const TpcCrossingCandidate *q = decision.get_candidate(ic);
+      if (!q || !q->tpc_valid || q->confidence_tier > 2 || !std::isfinite(q->confidence_score))
+      {
+        continue;
+      }
+      cands.push_back(q);
+    }
+    std::sort(cands.begin(), cands.end(), [](const TpcCrossingCandidate *a, const TpcCrossingCandidate *b)
+              {
+      if (a->confidence_tier != b->confidence_tier) { return a->confidence_tier < b->confidence_tier; }
+      if (a->confidence_score != b->confidence_score) { return a->confidence_score < b->confidence_score; }
+      return a->crossing < b->crossing; });
+    auto closest_ntrk = [](const TpcCrossingCandidate *q) -> short
+    {
+      for (std::size_t iv = 0; iv < q->candidate_vertex_ids.size() && iv < q->candidate_vertex_ntracks.size(); ++iv)
+      {
+        if (q->candidate_vertex_ids[iv] == q->closest_vertex_id)
+        {
+          return static_cast<short>(std::min<unsigned int>(q->candidate_vertex_ntracks[iv], 32000U));
+        }
+      }
+      return 0;
+    };
+    tracklet.xs_ncand = static_cast<int>(std::min<std::size_t>(cands.size(), 12));
+    for (int ic = 0; ic < tracklet.xs_ncand; ++ic)
+    {
+      const TpcCrossingCandidate *q = cands[ic];
+      tracklet.xs_c[ic] = q->crossing;
+      tracklet.xs_t[ic] = q->confidence_tier;
+      tracklet.xs_dz[ic] = (q->has_silicon_vertex && std::isfinite(q->closest_vertex_delta_z)) ? q->closest_vertex_delta_z : 999.0F;
+      tracklet.xs_z0[ic] = std::isfinite(q->tpc_z_at_r0) ? q->tpc_z_at_r0 : 999.0F;
+      tracklet.xs_nt[ic] = q->has_silicon_vertex ? closest_ntrk(q) : static_cast<short>(0);
+    }
+    for (unsigned int ic = 0; ic < decision.get_number_of_candidates(); ++ic)
+    {
+      const TpcCrossingCandidate *q = decision.get_candidate(ic);
+      if (q && q->is_selected)
+      {
+        tracklet.xs_sel_ntrk = q->has_silicon_vertex ? closest_ntrk(q) : 0;
+        break;
+      }
+    }
+  }
+
   std::map<int, TpcV0CandidateTree::Tracklet>
   TpcV0CandidateTree::build_pattern_tracklets(
       Tpc_PolyClusterContainer *clusters,
@@ -1416,7 +1475,9 @@ namespace tpchadronreco
         tracklet.crossing_valid = true;
         tracklet.crossing = crossing_iter->second->get_selected_crossing();
         tracklet.crossing_status = crossing_iter->second->get_status();
+        fill_crossing_qa(*crossing_iter->second, tracklet);
       }
+      tracklet.crossing_orig = tracklet.crossing;
       tracklet.shower_id = static_cast<int>(source_id);
       tracklet.charge = sign_to_charge(track->get_charge());
       tracklet.position = {track->get_x(), track->get_y(), track->get_z()};
@@ -1447,6 +1508,7 @@ namespace tpchadronreco
         point.position = {cluster->get_centroid_x(),
                           cluster->get_centroid_y(),
                           cluster->get_centroid_z()};
+        point.source_cluster = cluster;
         point.momentum = tracklet.momentum;
         point.t = 0.0;
         point.path = point.layer >= 0 ? static_cast<double>(point.layer)
@@ -1486,10 +1548,14 @@ namespace tpchadronreco
   }
 
   bool TpcV0CandidateTree::finalize_pattern_tracklet(Tracklet &tracklet,
-                                                     const bool has_upstream_state) const
+                                                     const bool has_upstream_state,
+                                                     const bool apply_correction) const
   {
-    tracklet.spatial_correction_points =
-        apply_spatial_correction(tracklet.points, tracklet.side);
+    if (apply_correction)
+    {
+      tracklet.spatial_correction_points =
+          apply_spatial_correction(tracklet.points, tracklet.side);
+    }
     order_track_points(tracklet.points, m_point_order);
     tracklet.npoints = static_cast<int>(tracklet.points.size());
     if (tracklet.npoints < m_min_points || tracklet.charge == 0)
@@ -1980,6 +2046,376 @@ namespace tpchadronreco
     m_cascade_lambda_downstream_margin_cm = std::max(0.0, lambda_downstream_margin_cm);
     m_cascade_coarse_steps = std::max(8, coarse_steps);
     m_cascade_refine_candidates = std::max(1, refine_candidates);
+  }
+
+  void TpcV0CandidateTree::cache_tracklet_derived(Tracklet &tracklet,
+                                                  const Vec3 &primary_vertex) const
+  {
+    tracklet.has_beamline_pca = track_pca_to_xy(
+        tracklet, Vec3{0.0, 0.0, 0.0}, tracklet.beamline_pca, tracklet.rdca_zero);
+    // The current pattern vertexer is not used for individual-track DCA.
+    tracklet.has_pattern_vertex = false;
+    tracklet.vertex_dca = fitted_track_dca_to_vertex(tracklet, primary_vertex);
+    tracklet.has_vertex_dca =
+        std::isfinite(tracklet.vertex_dca.first) &&
+        std::isfinite(tracklet.vertex_dca.second);
+
+    // The vertex constraint is track-level, not pair-level. Cache it once here
+    // so a track used in many phi/D0 combinations is not repropagated for
+    // every pair in the O(N^2) candidate loop.
+    tracklet.has_primary_constrained_momentum = false;
+    if (m_use_primary_vertex_constraint &&
+        (m_compute_constrained_phi || m_compute_constrained_d0))
+    {
+      tracklet.has_primary_constrained_momentum =
+          primary_vertex_constrained_momentum(
+              tracklet,
+              primary_vertex,
+              tracklet.primary_constrained_momentum,
+              tracklet.primary_constraint_chi2,
+              tracklet.primary_constraint_path_cm);
+    }
+  }
+
+  namespace
+  {
+    // +1 for North (z > 0, side 1), -1 for South. A cluster exactly at z = 0
+    // takes the side of its track.
+    double crossing_side_sign(const double z, const int track_side)
+    {
+      if (z > 0.0)
+      {
+        return 1.0;
+      }
+      if (z < 0.0)
+      {
+        return -1.0;
+      }
+      return track_side == 1 ? 1.0 : -1.0;
+    }
+  }  // namespace
+
+  // Clusters were placed with drift time t - c*T. Moving to crossing c' shortens
+  // the drift time by (c'-c)*T, i.e. the cluster moves away from the central
+  // membrane by vdrift*(c'-c)*T: dz = s * vdrift * (c' - c) * T.
+  bool TpcV0CandidateTree::crossing_shift_in_acceptance(const Tracklet &source,
+                                                        const short target_crossing) const
+  {
+    const double dz_mag = m_crossing_align_vdrift_cm_ns * m_crossing_align_period_ns *
+                          static_cast<double>(target_crossing - source.crossing_orig);
+    for (const auto &point : source.points)
+    {
+      const double z = point.position.z;
+      const double s = crossing_side_sign(z, source.side);
+      const double z_new = z + s * dz_mag;
+      // The cluster must stay on its side of the central membrane and inside
+      // the drift volume.
+      if (s * z_new < -m_crossing_align_tolerance_cm ||
+          std::abs(z_new) > m_crossing_align_zmax_cm + m_crossing_align_tolerance_cm)
+      {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool TpcV0CandidateTree::make_crossing_shifted_tracklet(const Tracklet &source,
+                                                          const short target_crossing,
+                                                          const Vec3 &primary_vertex,
+                                                          Tracklet &out) const
+  {
+    out = source;
+    const double dz_mag = m_crossing_align_vdrift_cm_ns * m_crossing_align_period_ns *
+                          static_cast<double>(target_crossing - source.crossing_orig);
+    for (auto &point : out.points)
+    {
+      const double dz_rigid = crossing_side_sign(point.position.z, source.side) * dz_mag;
+      double dx = 0.0;
+      double dy = 0.0;
+      double dz = 0.0;
+      if (m_crossing_slide && point.source_cluster && target_crossing != source.crossing_orig &&
+          m_crossing_slide(*static_cast<const Tpc_PolyCluster *>(point.source_cluster),
+                           source.crossing_orig, target_crossing, dx, dy, dz) &&
+          std::isfinite(dx) && std::isfinite(dy) && std::isfinite(dz))
+      {
+        ++m_crossing_slide_ok;
+        m_crossing_slide_sum_dxy += std::hypot(dx, dy);
+        m_crossing_slide_sum_dzdiff += std::abs(dz - dz_rigid);
+        point.position.x += dx;
+        point.position.y += dy;
+        point.position.z += dz;
+      }
+      else
+      {
+        if (m_crossing_slide && target_crossing != source.crossing_orig)
+        {
+          ++m_crossing_slide_fail;
+        }
+        point.position.z += dz_rigid;
+      }
+    }
+    const double track_sign = source.side == 1 ? 1.0 : -1.0;
+    out.position.z += track_sign * dz_mag;
+    out.crossing = target_crossing;
+    out.crossing_moved = (target_crossing != source.crossing_orig);
+    out.crossing_dz_cm = track_sign * dz_mag;
+
+    out.has_kalman = false;
+    out.kalman = TpcKalmanResult{};
+    out.has_helix = false;
+    out.has_helix_search_range = false;
+    const bool has_upstream_state = finite(out.position) && finite(out.momentum) &&
+                                    norm(out.momentum) > 0.0;
+    // The spatial correction was already applied to source.points.
+    if (!finalize_pattern_tracklet(out, has_upstream_state, false))
+    {
+      return false;
+    }
+    out.truth_momentum = out.momentum;
+    cache_tracklet_derived(out, primary_vertex);
+    return true;
+  }
+
+  const TpcV0CandidateTree::Tracklet *
+  TpcV0CandidateTree::crossing_shifted_tracklet(const Tracklet &source,
+                                                const short target_crossing,
+                                                const Vec3 &primary_vertex)
+  {
+    if (target_crossing == source.crossing_orig)
+    {
+      return &source;
+    }
+    const auto key = std::make_pair(source.track_id, target_crossing);
+    const auto found = m_crossing_shift_cache.find(key);
+    if (found != m_crossing_shift_cache.end())
+    {
+      return &found->second;
+    }
+    if (m_crossing_shift_failed.count(key))
+    {
+      return nullptr;
+    }
+    Tracklet shifted;
+    if (!make_crossing_shifted_tracklet(source, target_crossing, primary_vertex, shifted))
+    {
+      m_crossing_shift_failed.insert(key);
+      return nullptr;
+    }
+    return &m_crossing_shift_cache.emplace(key, std::move(shifted)).first->second;
+  }
+
+  // z gap z1 - z2 of two tracks at their closest approach in xy (alternating closest-point projections).
+  // A pure z translation of a track leaves its xy projection unchanged, so this point does not move
+  // when the crossings change; only the z of each track moves by s_i * vdrift * T * (c - c_i).
+  bool TpcV0CandidateTree::ns_pair_vertex_dz(const Tracklet &track1, const Tracklet &track2,
+                                             double &dz) const
+  {
+    if (!track1.has_beamline_pca || !track2.has_beamline_pca)
+    {
+      return false;
+    }
+    Vec3 p1 = track1.beamline_pca;
+    Vec3 p2 = track2.beamline_pca;
+    double dca = 0.0;
+    for (int it = 0; it < 8; ++it)
+    {
+      Vec3 q1;
+      Vec3 q2;
+      if (!track_pca_to_xy(track1, p2, q1, dca) || !finite(q1))
+      {
+        return false;
+      }
+      if (!track_pca_to_xy(track2, q1, q2, dca) || !finite(q2))
+      {
+        return false;
+      }
+      const double move = std::hypot(q1.x - p1.x, q1.y - p1.y) + std::hypot(q2.x - p2.x, q2.y - p2.y);
+      p1 = q1;
+      p2 = q2;
+      if (move < 1e-3)
+      {
+        break;
+      }
+    }
+    if (std::hypot(p1.x - p2.x, p1.y - p2.y) > 5.0)
+    {
+      return false;   // tracks do not come close in xy: not a V0 candidate anyway
+    }
+    dz = p1.z - p2.z;
+    return std::isfinite(dz);
+  }
+
+  // Mode 4, daughters in different TPC halves. Moving both to crossing c changes the gap by
+  //   z1 - z2 -> dz0 + k * s1 * (2c - c1 - c2),  k = vdrift * T, s1 = +1 (track 1 North) or -1,
+  // so the gap selects the crossing: c* = (c1 + c2)/2 - dz0 / (2 k s1), rounded.
+  // Returns false (caller falls back to mode 3) if no solution passes the window / acceptance / refit.
+  bool TpcV0CandidateTree::process_ns_pair(const Tracklet &track1, const Tracklet &track2,
+                                           const Vec3 &primary_vertex,
+                                           const int run_number,
+                                           const int event_number,
+                                           std::vector<LambdaCandidate> *lambda_candidates)
+  {
+    ++m_counter_crossing_ns_pairs;
+    double dz0 = 0.0;
+    if (!ns_pair_vertex_dz(track1, track2, dz0))
+    {
+      ++m_counter_crossing_ns_reject;
+      return false;
+    }
+    const double k = m_crossing_align_vdrift_cm_ns * m_crossing_align_period_ns;
+    const double s1 = track1.side == 1 ? 1.0 : -1.0;
+    const int c1 = track1.crossing;
+    const int c2 = track2.crossing;
+    const double cstar = 0.5 * (c1 + c2) - dz0 / (2.0 * k * s1);
+    if (!std::isfinite(cstar))
+    {
+      ++m_counter_crossing_ns_reject;
+      return false;
+    }
+    const int c = static_cast<int>(std::lround(cstar));
+    const double resid = dz0 + k * s1 * (2.0 * c - c1 - c2);
+    if (std::abs(resid) > m_crossing_align_ns_max_dz_cm ||
+        std::abs(c - c1) > m_crossing_align_ns_window || std::abs(c - c2) > m_crossing_align_ns_window ||
+        c < std::numeric_limits<short>::min() || c > std::numeric_limits<short>::max())
+    {
+      ++m_counter_crossing_ns_reject;
+      return false;
+    }
+    const short target = static_cast<short>(c);
+    if (!crossing_shift_in_acceptance(track1, target) || !crossing_shift_in_acceptance(track2, target))
+    {
+      ++m_counter_crossing_ns_reject;
+      return false;
+    }
+    const Tracklet *t1 = crossing_shifted_tracklet(track1, target, primary_vertex);
+    const Tracklet *t2 = crossing_shifted_tracklet(track2, target, primary_vertex);
+    if (!t1 || !t2)
+    {
+      ++m_counter_crossing_ns_reject;
+      return false;
+    }
+    if (target != track1.crossing || target != track2.crossing)
+    {
+      ++m_counter_crossing_ns_moved;
+      if (c1 == c2)
+      {
+        ++m_counter_crossing_ns_moved_dc0;
+      }
+    }
+    make_pair_row(*t1, *t2, primary_vertex, run_number, event_number, lambda_candidates);
+    return true;
+  }
+
+  void TpcV0CandidateTree::process_pair(const Tracklet &track1, const Tracklet &track2,
+                                        const Vec3 &primary_vertex,
+                                        const int run_number,
+                                        const int event_number,
+                                        std::vector<LambdaCandidate> *lambda_candidates)
+  {
+    if (m_crossing_align_mode == 4 && track1.crossing_valid && track2.crossing_valid &&
+        (track1.side == 0 || track1.side == 1) && (track2.side == 0 || track2.side == 1) &&
+        track1.side != track2.side)
+    {
+      if (process_ns_pair(track1, track2, primary_vertex, run_number, event_number, lambda_candidates))
+      {
+        return;
+      }
+      // no valid N-S solution: fall through to the same treatment as mode 3
+    }
+    if (m_crossing_align_mode <= 0 || !track1.crossing_valid || !track2.crossing_valid ||
+        track1.crossing == track2.crossing)
+    {
+      make_pair_row(track1, track2, primary_vertex, run_number, event_number,
+                    lambda_candidates);
+      return;
+    }
+
+    ++m_counter_crossing_pairs_diff;
+    const int dcrossing = std::abs(static_cast<int>(track1.crossing) -
+                                   static_cast<int>(track2.crossing));
+    if (dcrossing > m_crossing_align_max_dcrossing)
+    {
+      ++m_counter_crossing_reject_dc;
+      return;
+    }
+
+    const Tracklet *best1 = nullptr;
+    const Tracklet *best2 = nullptr;
+
+    if (m_crossing_align_mode == 1)
+    {
+      const double pt1 = std::hypot(track1.momentum.x, track1.momentum.y);
+      const double pt2 = std::hypot(track2.momentum.x, track2.momentum.y);
+      const short target = pt1 >= pt2 ? track1.crossing : track2.crossing;
+      best1 = crossing_shifted_tracklet(track1, target, primary_vertex);
+      best2 = crossing_shifted_tracklet(track2, target, primary_vertex);
+      if (!best1 || !best2)
+      {
+        ++m_counter_crossing_reject_refit;
+        return;
+      }
+    }
+    else
+    {
+      short clo = std::min(track1.crossing, track2.crossing);
+      short chi = std::max(track1.crossing, track2.crossing);
+      std::vector<short> targets;
+      if (m_crossing_align_mode == 2)
+      {
+        targets = {clo, chi};
+      }
+      else
+      {
+        for (short c = clo; c <= chi; ++c)
+        {
+          targets.push_back(c);
+        }
+      }
+
+      double best_score = std::numeric_limits<double>::max();
+      bool any_in_acceptance = false;
+      for (const short target : targets)
+      {
+        if (m_crossing_align_mode >= 3 &&
+            (!crossing_shift_in_acceptance(track1, target) ||
+             !crossing_shift_in_acceptance(track2, target)))
+        {
+          continue;
+        }
+        any_in_acceptance = true;
+        const Tracklet *t1 = crossing_shifted_tracklet(track1, target, primary_vertex);
+        const Tracklet *t2 = crossing_shifted_tracklet(track2, target, primary_vertex);
+        if (!t1 || !t2 || !t1->has_beamline_pca || !t2->has_beamline_pca)
+        {
+          continue;
+        }
+        const double z1 = t1->beamline_pca.z;
+        const double z2 = t2->beamline_pca.z;
+        const double score = m_crossing_align_mode == 2
+                                 ? std::abs(z1 - z2)
+                                 : std::abs(0.5 * (z1 + z2));
+        if (std::isfinite(score) && score < best_score)
+        {
+          best_score = score;
+          best1 = t1;
+          best2 = t2;
+        }
+      }
+      if (!any_in_acceptance)
+      {
+        ++m_counter_crossing_reject_acceptance;
+        return;
+      }
+      if (!best1 || !best2)
+      {
+        ++m_counter_crossing_reject_refit;
+        return;
+      }
+    }
+
+    ++m_counter_crossing_pairs_aligned;
+    make_pair_row(*best1, *best2, primary_vertex, run_number, event_number,
+                  lambda_candidates);
   }
 
   bool TpcV0CandidateTree::make_pair_row(const Tracklet &track1, const Tracklet &track2,
@@ -3047,6 +3483,51 @@ namespace tpchadronreco
                             track1.crossing == track2.crossing)
                                ? 1
                                : 0;
+    m_pair.crossing_orig1 = track1.crossing_orig;
+    m_pair.crossing_orig2 = track2.crossing_orig;
+    m_pair.crossing_moved1 = track1.crossing_moved ? 1 : 0;
+    m_pair.crossing_moved2 = track2.crossing_moved ? 1 : 0;
+    m_pair.crossing_align = (track1.crossing_moved || track2.crossing_moved)
+                                ? m_crossing_align_mode
+                                : 0;
+    m_pair.crossing_dz1 = static_cast<float>(track1.crossing_dz_cm);
+    m_pair.crossing_dz2 = static_cast<float>(track2.crossing_dz_cm);
+    m_pair.tpc_side1 = track1.side;
+    m_pair.tpc_side2 = track2.side;
+    m_pair.xs_status1 = static_cast<int>(track1.crossing_status);
+    m_pair.xs_tier1 = track1.xs_tier;
+    m_pair.xs_score1 = track1.xs_score;
+    m_pair.xs_second1 = track1.xs_second;
+    m_pair.xs_ntested1 = track1.xs_ntested;
+    m_pair.xs_nvalid1 = track1.xs_nvalid;
+    m_pair.xs_nvtxok1 = track1.xs_nvtxok;
+    m_pair.xs_sel_ntrk1 = track1.xs_sel_ntrk;
+    m_pair.xs_ncand1 = track1.xs_ncand;
+    for (int ic = 0; ic < 12; ++ic)
+    {
+      m_pair.xs_c1[ic] = track1.xs_c[ic];
+      m_pair.xs_t1[ic] = track1.xs_t[ic];
+      m_pair.xs_dz1[ic] = track1.xs_dz[ic];
+      m_pair.xs_z01[ic] = track1.xs_z0[ic];
+      m_pair.xs_nt1[ic] = track1.xs_nt[ic];
+    }
+    m_pair.xs_status2 = static_cast<int>(track2.crossing_status);
+    m_pair.xs_tier2 = track2.xs_tier;
+    m_pair.xs_score2 = track2.xs_score;
+    m_pair.xs_second2 = track2.xs_second;
+    m_pair.xs_ntested2 = track2.xs_ntested;
+    m_pair.xs_nvalid2 = track2.xs_nvalid;
+    m_pair.xs_nvtxok2 = track2.xs_nvtxok;
+    m_pair.xs_sel_ntrk2 = track2.xs_sel_ntrk;
+    m_pair.xs_ncand2 = track2.xs_ncand;
+    for (int ic = 0; ic < 12; ++ic)
+    {
+      m_pair.xs_c2[ic] = track2.xs_c[ic];
+      m_pair.xs_t2[ic] = track2.xs_t[ic];
+      m_pair.xs_dz2[ic] = track2.xs_dz[ic];
+      m_pair.xs_z02[ic] = track2.xs_z0[ic];
+      m_pair.xs_nt2[ic] = track2.xs_nt[ic];
+    }
     m_pair.pid1 = track1.pid;
     m_pair.pid2 = track2.pid;
     m_pair.parent_id1 = track1.parent_id;
@@ -5031,6 +5512,43 @@ namespace tpchadronreco
     tree->Branch("crossing1", &m_pair.crossing1, "crossing1/S");
     tree->Branch("crossing2", &m_pair.crossing2, "crossing2/S");
     tree->Branch("same_crossing", &m_pair.same_crossing, "same_crossing/I");
+    tree->Branch("crossing_orig1", &m_pair.crossing_orig1, "crossing_orig1/S");
+    tree->Branch("crossing_orig2", &m_pair.crossing_orig2, "crossing_orig2/S");
+    tree->Branch("crossing_align", &m_pair.crossing_align, "crossing_align/I");
+    tree->Branch("crossing_moved1", &m_pair.crossing_moved1, "crossing_moved1/I");
+    tree->Branch("crossing_moved2", &m_pair.crossing_moved2, "crossing_moved2/I");
+    tree->Branch("crossing_dz1", &m_pair.crossing_dz1, "crossing_dz1/F");
+    tree->Branch("crossing_dz2", &m_pair.crossing_dz2, "crossing_dz2/F");
+    tree->Branch("tpc_side1", &m_pair.tpc_side1, "tpc_side1/I");
+    tree->Branch("tpc_side2", &m_pair.tpc_side2, "tpc_side2/I");
+    tree->Branch("xs_status1", &m_pair.xs_status1, "xs_status1/I");
+    tree->Branch("xs_tier1", &m_pair.xs_tier1, "xs_tier1/I");
+    tree->Branch("xs_score1", &m_pair.xs_score1, "xs_score1/F");
+    tree->Branch("xs_second1", &m_pair.xs_second1, "xs_second1/F");
+    tree->Branch("xs_ntested1", &m_pair.xs_ntested1, "xs_ntested1/I");
+    tree->Branch("xs_nvalid1", &m_pair.xs_nvalid1, "xs_nvalid1/I");
+    tree->Branch("xs_nvtxok1", &m_pair.xs_nvtxok1, "xs_nvtxok1/I");
+    tree->Branch("xs_sel_ntrk1", &m_pair.xs_sel_ntrk1, "xs_sel_ntrk1/I");
+    tree->Branch("xs_ncand1", &m_pair.xs_ncand1, "xs_ncand1/I");
+    tree->Branch("xs_c1", m_pair.xs_c1, "xs_c1[xs_ncand1]/S");
+    tree->Branch("xs_t1", m_pair.xs_t1, "xs_t1[xs_ncand1]/b");
+    tree->Branch("xs_dz1", m_pair.xs_dz1, "xs_dz1[xs_ncand1]/F");
+    tree->Branch("xs_z01", m_pair.xs_z01, "xs_z01[xs_ncand1]/F");
+    tree->Branch("xs_nt1", m_pair.xs_nt1, "xs_nt1[xs_ncand1]/S");
+    tree->Branch("xs_status2", &m_pair.xs_status2, "xs_status2/I");
+    tree->Branch("xs_tier2", &m_pair.xs_tier2, "xs_tier2/I");
+    tree->Branch("xs_score2", &m_pair.xs_score2, "xs_score2/F");
+    tree->Branch("xs_second2", &m_pair.xs_second2, "xs_second2/F");
+    tree->Branch("xs_ntested2", &m_pair.xs_ntested2, "xs_ntested2/I");
+    tree->Branch("xs_nvalid2", &m_pair.xs_nvalid2, "xs_nvalid2/I");
+    tree->Branch("xs_nvtxok2", &m_pair.xs_nvtxok2, "xs_nvtxok2/I");
+    tree->Branch("xs_sel_ntrk2", &m_pair.xs_sel_ntrk2, "xs_sel_ntrk2/I");
+    tree->Branch("xs_ncand2", &m_pair.xs_ncand2, "xs_ncand2/I");
+    tree->Branch("xs_c2", m_pair.xs_c2, "xs_c2[xs_ncand2]/S");
+    tree->Branch("xs_t2", m_pair.xs_t2, "xs_t2[xs_ncand2]/b");
+    tree->Branch("xs_dz2", m_pair.xs_dz2, "xs_dz2[xs_ncand2]/F");
+    tree->Branch("xs_z02", m_pair.xs_z02, "xs_z02[xs_ncand2]/F");
+    tree->Branch("xs_nt2", m_pair.xs_nt2, "xs_nt2[xs_ncand2]/S");
     tree->Branch("pid1", &m_pair.pid1, "pid1/I");
     tree->Branch("pid2", &m_pair.pid2, "pid2/I");
     tree->Branch("parent_id1", &m_pair.parent_id1, "parent_id1/I");

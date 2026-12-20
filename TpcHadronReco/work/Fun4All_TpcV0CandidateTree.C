@@ -434,6 +434,17 @@ int Fun4All_TpcV0CandidateTree(
   v0->set_tpc_crossing_decision_node(
       env_string("V0_CROSSING_NODE", "TPC_CROSSING_DECISIONS"));
   v0->set_require_same_crossing(env_bool("V0_REQUIRE_SAME_CROSSING", true));
+  // Crossing alignment of daughters with different TPC crossings:
+  // 0 off, 1 higher-pT crossing, 2 best z match of {c1,c2},
+  // 3 drift-volume acceptance + pair pointing closest to z=0.
+  v0->set_crossing_align_mode(env_int("V0_CROSSING_ALIGN", 0));
+  v0->set_crossing_align_vdrift(env_double("V0_CROSSING_VDRIFT", 0.00755));
+  v0->set_crossing_align_period(env_double("V0_CROSSING_PERIOD_NS", 106.56));
+  v0->set_crossing_align_zmax(env_double("V0_CROSSING_ZMAX_CM", 105.5));
+  v0->set_crossing_align_tolerance(env_double("V0_CROSSING_TOLERANCE_CM", 1.0));
+  v0->set_crossing_align_max_dcrossing(env_int("V0_CROSSING_MAX_DC", 1000));
+  v0->set_crossing_align_ns_window(env_int("V0_CROSSING_NS_WINDOW", 30));
+  v0->set_crossing_align_ns_max_dz(env_double("V0_CROSSING_NS_MAX_DZ_CM", 1.0));
   
   
   // Full daughter cluster payload remains K0S-only. TrackTree is independent

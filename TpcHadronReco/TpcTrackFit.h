@@ -36,6 +36,8 @@ namespace tpchadronreco
     double sigma_r_cm{0.0};
     double sigma_z_cm{0.0};
     bool use_in_kalman{true};
+    // Tpc_PolyCluster the point was built from (pattern tracks only; valid during the event)
+    const void *source_cluster{nullptr};
   };
 
   struct TpcTrackHelix
