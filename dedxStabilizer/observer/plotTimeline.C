@@ -15,7 +15,8 @@
 //   averaged over +-3 sampled segments of the same run, as the table smooths g and delta.
 // Gain + offset: (M - delta_s) / g_s with the table's values.
 // Grey: runs with no calibrated segment (rate limit, fit quality or excluded). Light blue: O+O.
-// Writes <out base>.pdf and .png.
+// Each series is drawn as steps (one per sampled segment), broken between runs; with smooth > 0 each step is the
+// weighted mean over +-smooth sampled segments of the same run (the quoted spreads are of single segments). Writes <out base>.pdf and .png.
 #include <TBox.h>
 #include <TCanvas.h>
 #include <TColor.h>
@@ -225,7 +226,7 @@ namespace timeline
 }  // namespace timeline
 
 void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, const char *sum2OO, const char *outBase, const char *prod = "ana591",
-                  double outlierCut = 5.0)
+                  double outlierCut = 5.0, int smooth = 3)
 {
   using namespace timeline;
   gStyle->SetOptStat(0);
@@ -246,8 +247,9 @@ void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, 
   const int kKey[2] = {3, 21};  // pion bin 3 (0.40-0.50), proton bin 1 (0.45-0.50)
   struct Pt
   {
-    double x, v[3][2];
+    double x, v[3][2], w[2];
     bool ok;
+    int run;
   };
   std::vector<Pt> P;
   std::map<int, std::pair<int, int>> runRange;
@@ -260,7 +262,7 @@ void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, 
     const int x0 = x;
     for (auto &g : s.segs)
     {
-      Pt p{(double) x, {}, g.flag == 0};
+      Pt p{(double) x, {}, {0, 0}, g.flag == 0, g.run};
       for (int sp = 0; sp < 2; ++sp)
       {
         auto it = g.pts.find(kKey[sp]);
@@ -268,6 +270,7 @@ void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, 
         const bool have = it != g.pts.end() && ir != s.ref.end();
         const double m = have ? it->second.first : NAN, m0 = have ? ir->second : NAN;
         p.v[0][sp] = m / m0;
+        p.w[sp] = have ? 1. / std::pow(std::hypot(it->second.second, 0.005 * m), 2) : 0;
         p.v[1][sp] = m / g.g0s / m0;
         p.v[2][sp] = (m - g.d) / g.g / m0;
         if (p.ok && have)
@@ -284,6 +287,24 @@ void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, 
     }
     sysRange.push_back({x0, x - 1});
   }
+  // drawn: weighted mean over +-smooth sampled segments of the same run (the table's g, delta are such means too);
+  // the spreads above are of single segments
+  std::vector<Pt> D = P;
+  if (smooth > 0)
+    for (size_t i = 0; i < P.size(); ++i)
+      for (int m = 0; m < 3; ++m)
+        for (int sp = 0; sp < 2; ++sp)
+        {
+          double sw = 0, swv = 0;
+          for (int j = -smooth; j <= smooth; ++j)
+          {
+            const long k = (long) i + j;
+            if (k < 0 || k >= (long) P.size() || P[k].run != P[i].run || !std::isfinite(P[k].v[m][sp])) continue;
+            sw += P[k].w[sp];
+            swv += P[k].w[sp] * P[k].v[m][sp];
+          }
+          D[i].v[m][sp] = std::isfinite(P[i].v[m][sp]) && sw > 0 ? swv / sw : NAN;
+        }
   std::printf("plotTimeline: calibrated segments, spread (IQR/1.349): pion %.2f%% -> %.2f%%, proton %.2f%% -> %.2f%%\n", 100 * spread(spr[0][0]),
               100 * spread(spr[1][0]), 100 * spread(spr[0][1]), 100 * spread(spr[1][1]));
 
@@ -343,16 +364,35 @@ void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, 
     auto *one = new TLine(-0.5, 1, xMax - 0.5, 1);
     one->SetLineColor(kGray + 2);
     one->Draw();
-    // one dot per sampled segment; protons first, pions on top
+    // one step per sampled segment (HIST look), line width 1, broken between runs and at missing points; protons first
     for (int sp = 1; sp >= 0; --sp)
-    {
-      auto *g = new TGraph();
-      for (auto &p : P)
-        if (std::isfinite(p.v[m][sp])) g->SetPoint(g->GetN(), p.x, p.v[m][sp]);
-      g->SetMarkerStyle(sp == 0 ? 7 : 1);
-      g->SetMarkerColor(sp == 0 ? kBlack : kRed + 1);
-      g->Draw("P same");
-    }
+      for (auto &[rn, rr] : runRange)
+      {
+        TGraph *g = nullptr;
+        auto flush = [&]()
+        {
+          if (g && g->GetN()) g->Draw("L same");
+          g = nullptr;
+        };
+        for (int i = rr.first; i <= rr.second; ++i)
+        {
+          const double v = D[i].v[m][sp];
+          if (!std::isfinite(v))
+          {
+            flush();
+            continue;
+          }
+          if (!g)
+          {
+            g = new TGraph();
+            g->SetLineColor(sp == 0 ? kBlack : kRed + 1);
+            g->SetLineWidth(1);
+          }
+          g->SetPoint(g->GetN(), P[i].x - 0.5, v);
+          g->SetPoint(g->GetN(), P[i].x + 0.5, v);
+        }
+        flush();
+      }
     h->Draw("axis same");
     TLatex t;
     t.SetNDC();
@@ -398,5 +438,6 @@ void plotTimeline(const char *tablePP, const char *sum2PP, const char *tableOO, 
     }
   }
   c.Print(Form("%s.pdf", outBase));
+  c.Print(Form("%s.eps", outBase));  // for a cropped high-resolution PNG: gs -dEPSCrop -r300 -sDEVICE=png16m
   c.Print(Form("%s.png", outBase));
 }

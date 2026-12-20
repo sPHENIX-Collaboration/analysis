@@ -665,7 +665,7 @@ void deriveGates(const char *in, const char *out, const char *sysLabel = "p+p", 
     lg.SetFillStyle(0);
     lg.SetTextSize(lgT);
     lg.SetMargin(0.1);
-    lg.AddEntry((TObject *) nullptr, Form("fit: c_{s} ALEPH(#beta#gamma) (1-%.3f e^{-p/%.3f}),  #chi^{2}/ndf %.1f", q[7], q[8], chi2ndf), "");
+    lg.AddEntry((TObject *) nullptr, Form("fit: f = c_{s} ALEPH(#beta#gamma) (1-%.3f e^{-p/%.3f}),  #chi^{2}/ndf %.1f", q[7], q[8], chi2ndf), "");
     lg.AddEntry((TObject *) nullptr, "ALEPH = P_{1} #beta^{-P_{4}} (P_{2} - #beta^{P_{4}} - ln(P_{3} + (#beta#gamma)^{-P_{5}}))", "");
     lg.AddEntry((TObject *) nullptr, Form("P_{1-5} = %.2f, %.3f, %.4f, %.3f, %.3f", q[0], q[1], q[2], q[3], q[4]), "");
     for (int s = 0; s < 3; ++s)
@@ -730,7 +730,7 @@ void deriveGates(const char *in, const char *out, const char *sysLabel = "p+p", 
       up.cd();
     }
     dn.cd();
-    TH1D fr2("fr2", ";#beta#gamma;peak / (c_{s} f)", 100, bgLo, bgHi);
+    TH1D fr2("fr2", ";#beta#gamma;peak / f", 100, bgLo, bgHi);
     fr2.GetXaxis()->SetMoreLogLabels();
     fr2.GetXaxis()->SetNoExponent();
     fr2.SetMinimum(0.962);

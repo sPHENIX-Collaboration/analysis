@@ -19,17 +19,21 @@ dE/dx of each collision system, come with the tables.
 The figure shows the result for every sampled segment of the ana591 p+p and O+O runs: the dE/dx peak of pions (black)
 and protons (red) relative to the reference runs (p+p: 79509-79516, O+O: 82630), before the time correction (top),
 with one gain factor per segment (middle) and with a gain and an offset per segment, as the stabilizer applies them
-(bottom). Grey runs are left out (rate limit or fit quality, section 2.4); the light blue background marks O+O. The
-segment-to-segment spread of the peak positions of all calibrated segments drops from 4.2% to 0.5% for pions and from
-4.2% to 1.6% for protons. Run numbers are small: zoom in, or open the vector [PDF](plots/dedx_stability_timeline.pdf).
+(bottom). Each step is one sampled segment, drawn as the mean of it and its 3 neighbours on either side in the same
+run (the stabilizer's g and δ are such means too). Grey runs are left out (rate limit or fit quality, section 2.4); the
+light blue background marks O+O. The segment-to-segment spread of the single-segment peak positions of all calibrated
+segments drops from 4.2% to 0.5% for pions and from 4.2% to 1.6% for protons. Run numbers are small: zoom in, or open the vector [PDF](plots/dedx_stability_timeline.pdf).
 
 ![dE/dx of pions and protons in every sampled segment, before and after the time correction](plots/dedx_stability_timeline.png)
 
-**Contents:** 1. [How a track's dE/dx is measured](#1-how-a-tracks-dedx-is-measured) ·
-2. [Method and performance](#2-method-and-performance) ·
-3. [How to use](#3-how-to-use) ·
-4. [Making a calibration for a new production](#4-making-a-calibration-for-a-new-production) ·
-5. [File formats](#5-file-formats) · 6. [Repository contents](#6-repository-contents)
+**Contents**
+
+1. [How a track's dE/dx is measured](#1-how-a-tracks-dedx-is-measured)
+2. [Method and performance](#2-method-and-performance)
+3. [How to use](#3-how-to-use)
+4. [Making a calibration for a new production](#4-making-a-calibration-for-a-new-production)
+5. [File formats](#5-file-formats)
+6. [Repository contents](#6-repository-contents)
 
 ## 1. How a track's dE/dx is measured
 
@@ -79,11 +83,8 @@ fewer than 2000 clusters, take their value from a smooth model fitted to the mea
 dependence per side and region); in ana591 the measured cells hold over 99% of all clusters. The statistical
 precision of the measured factors is 0.32-0.49% per cell (cluster-weighted mean, per run).
 
-The plot shows the map of p+p run 81585, one frame per side and region: the factor against |z|, one curve per |tan λ|
-bin (lines: measured cells, open points: model). ([PDF](plots/zcorr_map_81585.pdf), with the proton cross-check on
-page 2.)
-
-![cluster correction map, p+p run 81585](plots/zcorr_map_81585.png)
+The map is a set of calibration constants; what it does to the dE/dx is shown by the closure tests in the next
+section. Each table carries the map of every run (`corr_<run>_south`, `corr_<run>_north`, section 5).
 
 A track whose bunch crossing is not known cannot be corrected for z (its clusters' z positions are not known). In
 ana591 every track in the production track map has a crossing; such a track would get a stabilized dE/dx of NaN, never
@@ -97,17 +98,18 @@ A second, track-level factor R(|η|), measured from pions (0.30-0.50 GeV/c) afte
 single factor per 0.1 bin of |η| (south and north agree), falling from about 1.03 at small |η| to about 0.95 at
 |η| ≈ 1, and is known to 0.09% per bin or better in every run. Tracks with |η| > 1 take the value of the last bin.
 
-The closure test applies the production map and track factor of one p+p run (81585, top) and one O+O run (82630,
-bottom) to segments that were used for neither. Left: pion width over peak, before (black) and after (red) the
-correction, upper (full points) and lower (open) side of the peak. Right: pion peak against |η| before the correction
-(black), after the cluster map (red) and after the map and R(|η|) (blue).
+The closure test applies the production map and track factor of one p+p run (81585, left) and one O+O run (82630,
+right) to segments that were used for neither, and measures the pion dE/dx peak in bins of |η|, relative to the peak
+of all pions: before the correction (black), after the cluster map (red) and after the map and R(|η|) (blue). Without
+the correction the same pions read 29% (p+p) and 35% (O+O) higher at |η| ≈ 0.9 than at |η| ≈ 0.1; after it, the peak
+is flat to within about 1%.
 
-![closure of the z/angle correction: pion width and peak vs eta, p+p and O+O](plots/zcorr_closure_eta.png)
+![closure of the z/angle correction: pion peak vs eta, p+p and O+O](plots/zcorr_closure_eta.png)
 
 | | p+p 81585 | O+O 82630 |
 |---|---|---|
 | spread of pion cluster medians across the map cells | 13.1% → 1.7% (statistics alone: 1.2%) | 13.9% → 1.8% (1.3%) |
-| pion peak, \|η\| 0-0.2 / 0.8-1.0, relative to all \|η\| | 0.92 / 1.19 → 1.002 / 1.000 | → 0.988 / 1.006 |
+| pion peak, \|η\| 0-0.2 / 0.8-1.0, relative to all \|η\| | 0.92 / 1.19 → 1.002 / 1.000 | 0.88 / 1.18 → 0.988 / 1.006 |
 
 The pions are used to build the correction, so the protons are the independent check. The second closure figure
 shows the dE/dx distribution of each species in one momentum slice, before (black) and after (red), each scaled to its
@@ -123,7 +125,8 @@ skewed, wider on the high side).
 
 The kaon sample of a single run is small (about 1900 candidates) and its selection includes a pion tail, so its fitted
 widths are only indicative. Full closure PDFs: [p+p](plots/zcorr_closure_pp_81585.pdf),
-[O+O](plots/zcorr_closure_oo_82630.pdf) (page 1: corrected cluster medians per cell, flat at 1 within statistics).
+[O+O](plots/zcorr_closure_oo_82630.pdf) (page 1: corrected cluster medians per map cell, flat at 1 within statistics;
+page 2: pion widths against momentum).
 
 ### 2.3 Drift in time: gain and offset per segment
 
@@ -206,7 +209,7 @@ at large angles, where the per-cluster path-length correction is least accurate;
 further), described by the common factor
 1 − d·e<sup>−p/p<sub>0</sub></sup>. The inset shows that this factor is above 0.99 from 0.21 GeV/c (p+p) and
 0.26 GeV/c (O+O) on; above that the band centres are the plain five-parameter ALEPH curve. The lower frames show the
-peaks relative to the curve: within about ±1% for pions and protons (p+p χ²/ndf 0.8, O+O 1.4); the O+O kaons sit 1-3%
+peaks relative to the fitted curve f: within about ±1% for pions and protons (p+p χ²/ndf 0.8, O+O 1.4); the O+O kaons sit 1-3%
 high at βγ 0.35-0.65. The two curves (p+p and O+O) differ because each system has its own reference level.
 
 ### 2.7 dE/dx gates for pions, kaons and protons
@@ -224,7 +227,8 @@ including where a species is not measured directly.
 
 ![dE/dx gates on the stabilized dE/dx, p+p and O+O](plots/dedx_gates.png)
 
-Solid lines: gates (pions black, kaons blue, protons red); dashed: band centres. ana591 uses n<sub>σ</sub> = 4/4 for
+Solid lines: gates (pions black, kaons blue, protons red); dashed: band centres. Momentum on a logarithmic axis; the
+same on a linear axis: [PNG](plots/dedx_gates_linx.png). ana591 uses n<sub>σ</sub> = 4/4 for
 pions, 2/3 for kaons (low/high side) and 3/3 for protons. The kaon lower edge was chosen by a scan. The pion and kaon
 bands merge above about 0.5 GeV/c; a tighter kaon lower edge gives up little kaon efficiency but much kaon purity, and
 returns pion efficiency when the gates are used exclusively (a track counts as a species only if it is in that gate

@@ -7,10 +7,10 @@
 //      dedx vs corrected dedxc in p slices; peak vs |eta| (should line up after correction); protons 0.45-0.55 GeV/c
 //      as an independent check (the map is built from pions).
 //  (3) with resid = the map file (key corr_<run>): the track-level factor R(|eta|) applied on top (dedxc * R), i.e. the
-//      value the Stabilizer computes before gain and offset.
+//      value the Stabilizer computes before gain and offset; the peak-vs-|eta| graphs also alone on one page.
 //  (4) species: pions, kaons, protons in one p slice each, before (raw dedx) and after (dedxc * R), widths sigma_lo/mu,
-//      sigma_hi/mu of two-sided Gaussian fits.
-//   root -b -q -l 'corrClosure.C+("closure/obs_81585.root","closure_81585.pdf","p+p run 81585","<gates file>",
+//      sigma_hi/mu of two-sided Gaussian fits (log and linear y).
+//   root -b -q -l 'corrClosure.C+("closure/obs_81585.root","closure_81585.pdf","p+p run 81585, ana591","<gates file>",
 //                  "<map file>","corr_81585")'
 // gates: a dE/dx gates file (pi_band, K_band, p_band; species selection only).
 #include <TCanvas.h>
@@ -293,6 +293,7 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
       pd->SetTopMargin(padT);
     }
   };
+  std::vector<TGraphErrors *> etaGraphs;  // peak vs |eta|, also drawn alone after the page
   {
     TCanvas c("c2", "", 1300, 650);
     c.Divide(2, 1);
@@ -383,6 +384,7 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
     keep.push_back(l1);
     for (auto *g : ge)
       if (g->GetN()) g->Draw("PL same");
+    etaGraphs = ge;
     auto *lg = mkLeg(0.15, 0.76, 0.45, 0.88);
     lg->AddEntry(ge[0], "before (raw)", "lp");
     lg->AddEntry(ge[1], "after (corrected)", "lp");
@@ -395,8 +397,67 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
     lg->Draw();
     page(c);
   }
+  // the same peak-vs-|eta| graphs alone, for the README: one frame, large points, provenance label
+  if (!etaGraphs.empty())
   {
-    // before / after dE/dx projections per species: dE/dx divided by the species band centre mu_s(p) (v2 gates file:
+    TCanvas c("c2b", "", 900, 750);
+    c.SetLeftMargin(0.15);
+    c.SetRightMargin(0.03);
+    c.SetTopMargin(0.04);
+    c.SetBottomMargin(0.13);
+    double ymax = 1, ymin = 1;
+    for (auto *g : etaGraphs)
+      for (int i = 0; i < g->GetN(); ++i)
+      {
+        ymax = std::max(ymax, g->GetY()[i] + g->GetEY()[i]);
+        ymin = std::min(ymin, g->GetY()[i] - g->GetEY()[i]);
+      }
+    auto *fr = new TH1D("fe2", ";|#eta|;pion peak / peak at all |#eta|", 10, 0, 1);
+    keep.push_back(fr);
+    fr->SetMaximum(ymax + 0.75 * (ymax - ymin));
+    fr->SetMinimum(ymin - 0.08 * (ymax - ymin));
+    for (auto *ax : {fr->GetXaxis(), fr->GetYaxis()})
+    {
+      ax->SetTitleSize(0.055);
+      ax->SetLabelSize(0.048);
+    }
+    fr->GetYaxis()->SetTitleOffset(1.3);
+    fr->GetXaxis()->SetTitleOffset(1.0);
+    fr->Draw();
+    auto *l1 = new TLine(0, 1, 1, 1);
+    l1->SetLineColor(kGray + 1);
+    l1->SetLineWidth(2);
+    l1->Draw();
+    keep.push_back(l1);
+    const char *names[3] = {"before correction", "cluster map", "cluster map and R(|#eta|)"};
+    auto *lg2 = new TLegend(0.19, 0.70, 0.58, 0.83);
+    lg2->SetBorderSize(1);
+    lg2->SetFillStyle(0);
+    lg2->SetTextFont(42);
+    lg2->SetTextSize(0.045);
+    for (size_t k = 0; k < etaGraphs.size(); ++k)
+    {
+      auto *g = etaGraphs[k];
+      if (!g->GetN()) continue;
+      g->SetMarkerSize(1.8);
+      g->SetLineWidth(2);
+      g->Draw("PL same");
+      lg2->AddEntry(g, names[k], "lp");
+    }
+    lg2->SetY1NDC(0.83 - 0.06 * lg2->GetNRows());
+    lg2->SetY2NDC(0.83);
+    lg2->Draw();
+    TLatex pv;
+    pv.SetNDC();
+    pv.SetTextFont(42);
+    pv.SetTextSize(0.042);
+    pv.SetTextAlign(13);
+    pv.DrawLatex(0.19, 0.935, label);
+    pv.DrawLatex(0.19, 0.885, "pions, 0.35 < p < 0.50 GeV/c");
+    page(c);
+  }
+  {
+    // before / after dE/dx projections per species: dE/dx divided by the species band centre mu_s(p) (gates file:
     // allows wide p windows), then each histogram scaled to its own peak position
     TFile fg(gates);
     TCanvas c("c3", "", 1800, 650);
