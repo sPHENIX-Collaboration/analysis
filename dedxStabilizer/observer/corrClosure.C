@@ -592,7 +592,8 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
       keep.push_back(h0);
       keep.push_back(h1);
       const double top = std::max(h0->GetMaximum(), h1->GetMaximum());
-      h0->SetMaximum(1.6 * top);
+      const double yTop = 0.60 * 1.6 * top;  // (top: the maximum the histogram carries from the pages above)
+      h0->SetMaximum(yTop);
       h0->SetMinimum(0);
       h0->GetXaxis()->SetRangeUser(sp[s].lo, sp[s].hi);
       for (TAxis *a : {h0->GetXaxis(), h0->GetYaxis()})
@@ -605,12 +606,13 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
       h0->GetYaxis()->SetMaxDigits(4);
       gStyle->SetTitleFontSize(0.045);
       gStyle->SetTitleX(0.56);
-      gStyle->SetTitleY(0.985);
-      gStyle->SetTitleAlign(23);
+      gStyle->SetTitleY(0.895);  // bottom of the title just above the frame (top margin 0.12)
+      gStyle->SetTitleAlign(21);
+      gStyle->SetTitleH(0.045);
       // y: tracks of the closure sample (a few segments of one run) per bin
       h0->GetYaxis()->SetTitle(Form("tracks / %.2f", h0->GetXaxis()->GetBinWidth(1)));
       h0->Draw("hist");
-      auto *lx = new TLine(1, 0, 1, 1.6 * top);
+      auto *lx = new TLine(1, 0, 1, yTop);
       lx->SetLineColor(kGray + 1);
       lx->SetLineWidth(2);
       lx->Draw();
