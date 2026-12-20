@@ -9,7 +9,7 @@
 //  (3) with resid = the map file (key corr_<run>): the track-level factor R(|eta|) applied on top (dedxc * R), i.e. the
 //      value the Stabilizer computes before gain and offset; the peak-vs-|eta| graphs also alone on one page.
 //  (4) species: pions, kaons, protons in one p slice each, before (raw dedx) and after (dedxc * R), widths sigma_lo/mu,
-//      sigma_hi/mu of two-sided Gaussian fits (log and linear y).
+//      sigma_hi/mu of two-sided Gaussian fits (log and linear y; then one species per page, linear y).
 //   root -b -q -l 'corrClosure.C+("closure/obs_81585.root","closure_81585.pdf","p+p run 81585, ana591","<gates file>",
 //                  "<map file>","corr_81585")'
 // gates: a dE/dx gates file (pi_band, K_band, p_band; species selection only).
@@ -464,6 +464,13 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
     c.Divide(3, 1);
     styleCanvas(c, 3);
     std::vector<std::pair<TH1D *, TLine *>> linY(3, {nullptr, nullptr});  // for the linear-y copy of this page
+    struct SpOut
+    {
+      TH1D *h[2] = {nullptr, nullptr};
+      double w[2][2] = {{0, 0}, {0, 0}};
+      size_t n = 0;
+    };
+    SpOut spOut[3];  // for the one-species-per-page versions
     struct Sp
     {
       const char *name, *band, *pcut;
@@ -521,6 +528,10 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
         w[k][1] = sh / m;
       }
       if (!hh[0] || !hh[1]) continue;
+      spOut[s].h[0] = hh[0];
+      spOut[s].h[1] = hh[1];
+      std::copy(&w[0][0], &w[0][0] + 4, &spOut[s].w[0][0]);
+      spOut[s].n = r[0].size();
       hh[0]->SetMaximum(30 * std::max(hh[0]->GetMaximum(), hh[1]->GetMaximum()));  // room for the legend above the peak
       hh[0]->SetMinimum(0.5);
       hh[0]->GetXaxis()->SetRangeUser(sp[s].lo, sp[s].hi);
@@ -568,6 +579,80 @@ void corrClosure(const char *pattern, const char *pdf, const char *label = "",
     }
     c.Update();
     page(c);
+    // one species per page, linear y, in the style of the |eta| page (same canvas size and text sizes)
+    const char *spSym[3] = {"#pi", "K", "p"};
+    const std::string lab(label);
+    const std::string sysRun = lab.rfind("O+O", 0) == 0 ? "O+O Run3" : "p+p Run3";
+    for (int s = 0; s < 3; ++s)
+    {
+      if (!spOut[s].h[0]) continue;
+      TCanvas cs(Form("c4_%d", s), "", 900, 750);
+      cs.SetMargin(0.15, 0.03, 0.13, 0.12);
+      TH1D *h0 = (TH1D *) spOut[s].h[0]->Clone(Form("hs1p%d0", s)), *h1 = (TH1D *) spOut[s].h[1]->Clone(Form("hs1p%d1", s));
+      keep.push_back(h0);
+      keep.push_back(h1);
+      const double top = std::max(h0->GetMaximum(), h1->GetMaximum());
+      h0->SetMaximum(1.6 * top);
+      h0->SetMinimum(0);
+      h0->GetXaxis()->SetRangeUser(sp[s].lo, sp[s].hi);
+      for (TAxis *a : {h0->GetXaxis(), h0->GetYaxis()})
+      {
+        a->SetTitleSize(0.05);
+        a->SetLabelSize(0.045);
+      }
+      h0->GetXaxis()->SetTitleOffset(1.1);
+      h0->GetYaxis()->SetTitleOffset(1.45);
+      h0->GetYaxis()->SetMaxDigits(4);
+      gStyle->SetTitleFontSize(0.045);
+      gStyle->SetTitleX(0.56);
+      gStyle->SetTitleY(0.985);
+      gStyle->SetTitleAlign(23);
+      // y: tracks of the closure sample (a few segments of one run) per bin
+      h0->GetYaxis()->SetTitle(Form("tracks / %.2f", h0->GetXaxis()->GetBinWidth(1)));
+      h0->Draw("hist");
+      auto *lx = new TLine(1, 0, 1, 1.6 * top);
+      lx->SetLineColor(kGray + 1);
+      lx->SetLineWidth(2);
+      lx->Draw();
+      keep.push_back(lx);
+      h0->Draw("hist same");
+      h1->Draw("hist same");
+      auto *lg = new TLegend(0.58, 0.67, 0.95, 0.86);
+      lg->SetBorderSize(1);
+      lg->SetLineColor(kBlack);
+      lg->SetLineWidth(1);
+      lg->SetFillStyle(0);
+      lg->SetTextSize(0.042);
+      lg->SetMargin(0.22);
+      keep.push_back(lg);
+      if (spOut[s].w[0][0] > 0 && spOut[s].w[1][0] > 0)
+      {
+        lg->SetHeader("#sigma_{lo}/#mu,  #sigma_{hi}/#mu");
+        lg->AddEntry(h0, Form("before  %.3f, %.3f", spOut[s].w[0][0], spOut[s].w[0][1]), "l");
+        lg->AddEntry(h1, Form("after    %.3f, %.3f", spOut[s].w[1][0], spOut[s].w[1][1]), "l");
+      }
+      else
+      {
+        lg->SetY1NDC(0.73);
+        lg->AddEntry(h0, "before", "l");
+        lg->AddEntry(h1, "after", "l");
+      }
+      lg->Draw();
+      TLatex big;
+      big.SetNDC();
+      big.SetTextFont(42);
+      big.SetTextAlign(13);
+      big.SetTextSize(0.09);
+      big.DrawLatex(0.19, 0.855, spSym[s]);
+      big.SetTextSize(0.042);
+      big.DrawLatex(0.19, 0.75, sysRun.c_str());
+      if (!(spOut[s].w[0][0] > 0 && spOut[s].w[1][0] > 0))
+      {
+        big.SetTextSize(0.035);
+        big.DrawLatex(0.19, 0.69, Form("%zu candidates: too few for a width fit", spOut[s].n));
+      }
+      page(cs);
+    }
   }
   std::string cmd = "gs -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -sDEVICE=pdfwrite -sOutputFile=" + std::string(pdf);
   for (auto &e : pages) cmd += " " + e;

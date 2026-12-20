@@ -119,6 +119,9 @@ skewed, wider on the high side).
 
 ![dE/dx of pions, kaons and protons before and after the z/angle correction, p+p and O+O](plots/zcorr_closure_species.png)
 
+Each histogram counts the tracks of the closure sample (three segments of the run) per bin of dE/dx / peak; the bin
+width is given on the y axis.
+
 | σ<sub>lo</sub>/μ, σ<sub>hi</sub>/μ | p+p 81585 | O+O 82630 |
 |---|---|---|
 | pions, 0.30-0.45 GeV/c | 0.169, 0.252 → 0.144, 0.203 | 0.172, 0.296 → 0.155, 0.226 |
