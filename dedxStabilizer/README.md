@@ -11,8 +11,8 @@ badly for others.
 dedxStabilizer removes the cluster-z and the time (luminosity) dependence of the apparent dE/dx. Every track's dE/dx is
 corrected cluster by cluster for its position and angle, then segment by segment (one DST file, a few minutes of data)
 for the drift in time, so that the same particle at the same momentum reads the same dE/dx in every run and every part
-of the TPC. In ana591 this works for p+p runs below 650 kHz MBD rate (52 of 58 runs) and O+O runs below 220 kHz (24 of
-the 53 calibrated O+O runs); the calibration files for both are in [`tables/v002`](tables/v002). A patch lets KFParticle
+of the TPC. In ana591 this works for p+p runs below 650 kHz MBD rate (52 of 58 runs) and O+O runs below 255 kHz (35 of
+the 53 O+O runs); the calibration files for both are in [`tables/v002`](tables/v002). A patch lets KFParticle
 apply its dE/dx cuts to the stabilized value, and dE/dx gates for pions, kaons and protons, derived on the time- and Z-stabilized
 dE/dx of each collision system, come with the tables.
 
@@ -22,7 +22,7 @@ with one gain factor per segment (middle) and with a gain and an offset per segm
 (bottom). Each step is one sampled segment, drawn as the mean of it and its 3 neighbours on either side in the same
 run (the stabilizer's g and δ are such means too). Grey runs are left out (rate limit or fit quality, section 2.4); the
 light blue background marks O+O. The segment-to-segment spread of the single-segment peak positions of all calibrated
-segments drops from 4.2% to 0.5% for pions and from 4.2% to 1.6% for protons. Run numbers are small: zoom in, or open the vector [PDF](plots/dedx_stability_timeline.pdf).
+segments drops from 4.1% to 0.5% for pions and from 4.1% to 1.5% for protons. Run numbers are small: zoom in, or open the vector [PDF](plots/dedx_stability_timeline.pdf).
 
 ![dE/dx of pions and protons in every sampled segment, before and after the time correction](plots/dedx_stability_timeline.png)
 
@@ -168,8 +168,8 @@ corrected with a fallback.
 
 | status | meaning | ana591 |
 |---|---|---|
-| 1 | MBD10 rate at or above the limit: 650 kHz p+p, 220 kHz O+O | p+p 6 runs; O+O 28 runs |
-| 2 | gain + offset fit poor: rolling median (5 sampled segments) of χ²/ndf above 3; a run with more than 30% of its sampled segments failing is left out as a whole | short stretches in 22 p+p and 5 O+O runs; no whole run |
+| 1 | MBD10 rate at or above the limit: 650 kHz p+p, 255 kHz O+O | p+p 6 runs; O+O 17 runs |
+| 2 | gain + offset fit poor: rolling median (5 sampled segments) of χ²/ndf above 3; a run with more than 30% of its sampled segments failing is left out as a whole | short stretches in 22 p+p and 7 O+O runs; no whole run |
 | 3 | no fit possible | |
 | 4 | excluded by hand | O+O 82526: at 16.7 kHz it has too few tracks per segment for a stable gain and offset |
 | (not listed) | run not in the table, no calibration | O+O 82624, 82625 (above the rate limit), 82701 (too few segments) |
@@ -179,7 +179,10 @@ fits: a point more than 5 robust standard deviations from the rolling median of 
 is dropped.
 
 The z/angle correction makes the high-rate p+p runs much better behaved (the median fit χ²/ndf of 80878 at 660 kHz
-drops from 5.5 to 1.7), but run 80891 (698 kHz) stays poor, so the 650 kHz limit is kept.
+drops from 5.5 to 1.7), but run 80891 (698 kHz) stays poor, so the 650 kHz limit is kept. In O+O the correction moves
+the limit up: runs up to 252 kHz fit as well as those below 220 kHz (median χ²/ndf 1.1-1.4, at most 1% of segments
+flagged), runs at 269-303 kHz reach 1.5-2.5 with 4-30% flagged, and from 310 kHz on whole runs fail. The O+O limit is
+255 kHz.
 
 ### 2.5 Calibration samples and precision
 
@@ -340,7 +343,7 @@ disjoint sets of segments per run.
    root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","pp","<sum2 dir>","<sum dir>","<rate file>","out",
                   "79509-79516",79000,81999,650,3.0,0.3,3,"<combined map file>","v002",false,5.0)'
    root -b -q -l 'makeDedxTable.C+("ana591_2026p007_v001","oo","<sum2 dir>","<sum dir>","<O+O rate file>","out",
-                  "82630",82000,83999,220,3.0,0.3,3,"<combined map file>","v002",false,5.0,"82526")'
+                  "82630",82000,83999,255,3.0,0.3,3,"<combined map file>","v002",false,5.0,"82526")'
    ```
    The rate file has one `run MBD10_kHz` line per run. The table copies the maps and track factors in, so it is the
    only file the stabilizer needs.
@@ -382,7 +385,7 @@ used with a map, or a v002 table with a separate map file, is refused.
 
 What is known, for anyone who picks one of these up.
 
-**The highest-rate runs.** Runs at or above 650 kHz (p+p, 6 of 58) and 220 kHz (O+O, 28 of 53) are left out
+**The highest-rate runs.** Runs at or above 650 kHz (p+p, 6 of 58) and 255 kHz (O+O, 17 of 53) are left out
 (status 1). What changes at high rate is not only the overall dE/dx scale but the spacing of the bands: protons and
 pions drift apart by different amounts, which is why the calibration needs an offset δ besides the gain g. At the
 highest rates even g and δ no longer describe the pion and proton peaks well within a segment. The z/angle correction
