@@ -26,6 +26,7 @@
 #include <TH2F.h>
 #include <TLatex.h>
 #include <TLegend.h>
+#include <TPave.h>
 #include <TPaletteAxis.h>
 #include <TLine.h>
 #include <TNamed.h>
@@ -656,10 +657,17 @@ void deriveGates(const char *in, const char *out, const char *sysLabel = "p+p", 
       dl.SetTextSize(lgT);
       dl.SetTextAlign(13);
       dl.SetTextFont(42);
-      dl.DrawLatex(0.31, 0.895, Form("Run 3 %s, runs %s, ana591", sysLabel, runRange));
+      dl.DrawLatex(0.31, 0.885, Form("Run 3 %s, runs %s, ana591", sysLabel, runRange));
     }
-    TLegend lg(0.30, 0.80 - 6 * lgRow - 0.02, 0.90, 0.83);  // extra height at the top: the first line has a superscript
-    lg.SetBorderSize(1);
+    TLegend lg(0.30, 0.80 - 6 * lgRow - 0.02, 0.90, 0.80);
+    // frame drawn separately, with room above the first line (it has a superscript)
+    auto *lgBox = new TPave(0.30, 0.80 - 6 * lgRow - 0.02, 0.90, 0.80 + 0.035, 1, "NDC");
+    lgBox->SetFillStyle(0);
+    lgBox->SetLineColor(kBlack);
+    lgBox->SetLineWidth(1);
+    lgBox->Draw();
+    keep.push_back(lgBox);
+    lg.SetBorderSize(0);
     lg.SetLineColor(kBlack);
     lg.SetLineWidth(1);
     lg.SetFillStyle(0);

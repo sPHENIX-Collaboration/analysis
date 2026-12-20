@@ -33,7 +33,8 @@ segments drops from 4.2% to 0.5% for pions and from 4.2% to 1.6% for protons. Ru
 3. [How to use](#3-how-to-use)
 4. [Making a calibration for a new production](#4-making-a-calibration-for-a-new-production)
 5. [File formats](#5-file-formats)
-6. [Repository contents](#6-repository-contents)
+6. [Future development](#6-future-development)
+7. [Repository contents](#7-repository-contents)
 
 ## 1. How a track's dE/dx is measured
 
@@ -374,7 +375,55 @@ settings` with all fit results.
 time correction only, per-species gates; kept for reference and for results already made with it. A v001 table
 used with a map, or a v002 table with a separate map file, is refused.
 
-## 6. Repository contents
+## 6. Future development
+
+What is known, for anyone who picks one of these up.
+
+**The highest-rate runs.** Runs at or above 650 kHz (p+p, 6 of 58) and 220 kHz (O+O, 28 of 53) are left out
+(status 1). What changes at high rate is not only the overall dE/dx scale but the spacing of the bands: protons and
+pions drift apart by different amounts, which is why the calibration needs an offset δ besides the gain g. At the
+highest rates even g and δ no longer describe the pion and proton peaks well within a segment. The z/angle correction
+helps a lot: the median fit χ²/ndf of the p+p runs at 650-720 kHz drops from 1.6-10 to 1.4-3.2 (below 650 kHz:
+1.0-1.3); five of the six are at 1.4-1.7, while 80891 (698 kHz) stays at 3.2. Since the band shift grows
+with rate and the space charge in the TPC grows with rate, the natural next steps are (a) a correction that depends
+on the segment's rate as well as the run, e.g. a cluster map per group of segments instead of per run, since the z
+dependence itself may change during a fill; (b) a third calibration term, e.g. a gain that depends on the dE/dx level,
+checked with kaons, which are not used in the fit; (c) a per-run decision admitting runs whose fits are good, rather
+than one rate threshold. In O+O two high-rate runs (82624, 82625) have no measurable pion peak in one |η| bin of the
+track factor, so the track factor would need wider bins or a fit there.
+
+**Tracks with bunch crossing 0.** About 21% of the production tracks carry crossing 0. If some of them are tracks whose
+crossing was not determined rather than tracks from the triggered crossing, their cluster z (and so their map cell)
+is wrong. Comparing the dE/dx and the cluster-|z| distributions of crossing-0 tracks with those of other crossings
+would settle whether they need special treatment (e.g. the angle part of the correction only).
+
+**Very low-rate runs.** In the lowest-rate O+O run (82526, 16.7 kHz) there are too few protons per segment to separate
+gain from offset, and the run is excluded. A run at such a low rate barely drifts, so one gain and offset for the
+whole run would likely be good enough; this would need a run-level option in `makeDedxTable.C`.
+
+**Low-momentum sag.** The common factor 1 − d·e<sup>−p/p<sub>0</sub></sup> (section 2.6) describes a sag of the
+peaks below about 0.2 GeV/c that is a property of the dE/dx measurement, not of the particle species. Understanding it
+(cluster counts and path-length corrections for strongly curling tracks) could remove the factor.
+
+**Finer cluster map.** The map is per run, TPC side and region (inner, middle, outer). Pad-row or sector granularity,
+or a map that follows dead or hot regions, would need more events per run but uses the same machinery.
+
+**Tracks above |η| = 1** take the track factor of the last bin (0.9 < |η| < 1.0). Measuring R there needs pions at
+larger |η| in the calibration sample.
+
+**Gate purity estimate.** The composition fit behind the purity tables gives proton "purity" above 1 at low momentum.
+A constrained fit (fractions limited to [0, 1], electron shape from data) would fix the tables; the gates do not depend
+on it.
+
+**KFParticle.** The patch (section 3.2) should move onto the current KFParticle upstream, which already contains speed
+updates in the same files. An option for exclusive gates (a track counts as species X only if it is in no other
+species' gate) is implemented locally and could be offered upstream with it.
+
+**New productions.** Section 4 is a chain of scripts and macros run by hand. Wrapping it into one driver with the QA
+checks between steps (map precision, track factor precision, table fit quality) would make the next production's
+calibration a single job.
+
+## 7. Repository contents
 
 | directory | |
 |---|---|
