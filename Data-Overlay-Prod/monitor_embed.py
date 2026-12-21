@@ -15,7 +15,10 @@ into one state:
               DST_TRUTH_G4HIT_ are in OutDir<idx> (non-empty)
   idle / running / held / suspended   from the job's event log
   failed      a known error in stdout/stderr, "All done" without all outputs, or the event log says
-              the job ended (or was removed) without "All done"
+              the job ended without "All done"
+  removed     the newest event log on this node says condor_rm and the stdout hasn't been written
+              since (by mistake, or moved to another node and not started there yet; once the moved
+              job writes its stdout it is followed from its files). Not put in redo.txt.
   stalled     stdout not updated for --stale-hours (and the event log does not say running/idle)
   active      stdout exists, job not finished (no event log: sample followed from its files only)
   waiting     no stdout yet
@@ -28,6 +31,7 @@ says it ended or, without an event log, once its stdout has been quiet for --qui
 
 Resubmit failed jobs so that the monitor learns the new cluster:
   cd <sample dir> && condor_submit IdxList=redo.txt embed.sub | tee -a resubmitted
+Of several event logs for one index (resubmitted or moved jobs) the newest by file time is used.
 
 Examples:
   # one look at everything in the production, exit 0 if all done
@@ -87,7 +91,7 @@ ERR_ERROR_RE = re.compile(
     r"|.*Disk quota exceeded.*)"
 )
 TAIL_BYTES = 65536
-STATES = ("done", "running", "idle", "held", "suspended", "active", "waiting", "stalled", "failed")
+STATES = ("done", "running", "idle", "held", "suspended", "active", "waiting", "removed", "stalled", "failed")
 STOP_FILE = ".stop_monitor"
 
 # condor user (event) log: "005 (789190.000.000) 2026-12-18 14:02:11 Job terminated." (or MM/DD date)
@@ -236,6 +240,10 @@ class JobCache:
         self.f_key, self.f = {}, {}
 
     def event(self, sample: Sample, idx: int):
+        """(state, detail, event time, log mtime) from the newest of this index's event logs on this node.
+        Newest by file time: cluster numbers come from per-schedd counters, so they don't order
+        submissions made from different nodes."""
+        best = None
         for p in sample.log_paths(idx):
             try:
                 st = p.stat()
@@ -243,13 +251,18 @@ class JobCache:
                 continue
             if st.st_uid != os.getuid():
                 continue  # someone else's job with the same cluster number on this node
-            k = (sample.name, idx)
-            key = (str(p), st.st_size, st.st_mtime_ns)
-            if self.ev_key.get(k) != key:
-                self.ev[k] = read_event_log(p)
-                self.ev_key[k] = key
-            return self.ev[k]
-        return None
+            if best is None or st.st_mtime_ns > best[1].st_mtime_ns:
+                best = (p, st)
+        if best is None:
+            return None
+        p, st = best
+        k = (sample.name, idx)
+        key = (str(p), st.st_size, st.st_mtime_ns)
+        if self.ev_key.get(k) != key:
+            ev = read_event_log(p)
+            self.ev[k] = ev + (st.st_mtime,) if ev else None
+            self.ev_key[k] = key
+        return self.ev[k]
 
     def files(self, sample: Sample, idx: int, read: bool, quiet_s: float):
         """(state, detail, stdout mtime) from stdout/stderr and the outputs; state done/failed/active/waiting.
@@ -291,7 +304,17 @@ def classify_one(sample: Sample, cache: JobCache, idx: int, stale_s: float, quie
     if ev and ev[0] in ("idle", "running", "held", "suspended"):
         # still in condor: no need to touch the (possibly open) stdout/stderr
         return idx, (ev[0], ev[1] if ev[0] == "held" else ""), True
-    ended = ev is not None  # ended or removed
+    if ev and ev[0] == "removed":
+        # condor_rm here: a mistake, or the job was moved to another schedd. Once its stdout is
+        # written after the removal it runs elsewhere: follow it from its files (without reading open logs).
+        try:
+            out_mtime = sample.out_path(idx).stat().st_mtime
+        except OSError:
+            out_mtime = 0
+        if out_mtime <= ev[3]:
+            return idx, ("removed", f"removed at {ev[2]} (condor_rm or moved to another node)"), True
+        ev = None
+    ended = ev is not None  # ended
     fstate, detail, mtime = cache.files(sample, idx, ended, quiet_s)
     if fstate in ("done", "failed"):
         return idx, (fstate, detail), ev is not None
@@ -330,7 +353,7 @@ def summary_line(sample: Sample, c: dict, nlogs: int):
 
 def details(sample: Sample, res: dict, limit: int):
     lines = []
-    for st in ("failed", "held", "stalled"):
+    for st in ("failed", "held", "stalled", "removed"):
         items = sorted((i, d) for i, (s, d) in res.items() if s == st)
         if not items:
             continue
