@@ -1,9 +1,13 @@
 /*
  * ---------------------------------------------------------------------------
- * Example Fun4All macro for Collect (analysis repo Collect/macros/), as used
- * for our KS/Lambda/anti-Lambda production on ana585_2026p006_v001 DSTs
- * (run3pp and run3oo), release ana.585:
- *   root -b -q 'Fun4All_PolySeedsAndTracks_ana585.C("<DST_TRKR_TRACKS .root or list>", <nEvents>, "<outDir>/", <saveKFPtrees>, <TpcOnlyTracks>)'
+ * Fun4All_Collect.C: the Fun4All macro for Collect (analysis repo
+ * Collect/macros/), as used for our KS/Lambda/anti-Lambda production on
+ * ana591_2026p007_v001 DSTs (run3pp and run3oo), release ana.591. No
+ * production tag in the name: the tag, CDB tag and output names come from
+ * the input DSTs, and the cut set used is recorded in every output file.
+ * (Renamed 2026-12-21 from Fun4All_PolySeedsAndTracks_ana585.C.)
+ *   root -b -q 'Fun4All_Collect.C("<DST_TRKR_TRACKS .root or list>", <nEvents>, "<outDir>/", <saveKFPtrees>, <TpcOnlyTracks>,
+ *               "<dE/dx table>", "<dE/dx segment status>", "<dE/dx gates>")'
  * It shows how we read TRACKS + SEED DSTs, how we configure the three
  * KFParticle_sPHENIX instances (all our cuts), how Collect is set up, and how
  * the job provenance (CDB tag/payloads, input files) is written into the
@@ -126,6 +130,14 @@
 
 #include <kfparticle_sphenix/KFParticle_sPHENIX.h>
 
+#include "KFPCutRecord.h"
+
+#include <dedxstab/DedxStabilizer.h>
+
+// From analysis/dedxStabilizer/scripts (copy it next to this macro or add that
+// directory to ROOT_INCLUDE_PATH): drops input segments without a dE/dx calibration.
+#include "DedxSegmentStatus.h"
+
 #include <collect/Collect.h>
 #include <collect/TpcOnlySeedDedup.h>
 #include <collect/TrackVertexAssocFix.h>
@@ -178,6 +190,7 @@ R__LOAD_LIBRARY(libTrackingDiagnostics.so)
 R__LOAD_LIBRARY(libtrackingqa.so)
 R__LOAD_LIBRARY(libkfparticle_sphenix.so)
 R__LOAD_LIBRARY(libcollect.so)
+R__LOAD_LIBRARY(libdedxstab.so)
 R__LOAD_LIBRARY(libmetadata.so)
 R__LOAD_LIBRARY(libtrack_reco.so)
 R__LOAD_LIBRARY(libtpctrackreco.so)
@@ -224,106 +237,133 @@ namespace
     return p;
   }
 
-  // KFP cut sets (2026-12-06), applied on top of the baseline set in the
-  // macro. species: 0 KS, 1 LA, 2 AL. The pp Si+TPC set (S/sqrt(N) optimum on
-  // ana591 run 81585, 2026-12-13; ana581 e-cuts before) stays in the UseEcuts
-  // blocks of the macro. Derivation names in the authors' notes: OO_SiTPC =
-  // "oo1", pp_TPConly = "tpcppE", OO_TPConly = "tpcoo1", pp_SiTPC = "pp591".
-  //   OO_SiTPC   : O+O, Si+TPC tracks. S/sqrt(N) optimum, incl. the preselection
-  //                it was evaluated with (KS pair DCA <= 0.1, vertex chi2/nDoF <= 30)
-  //   pp_TPConly : pp, TPC-only tracks. Efficiency first ("e-cuts"): stacked
-  //                efficiency 0.93 (KS) / ~1.0 (LA) / 0.95 (AL) vs DIRA >= 0.97
-  //   OO_TPConly : O+O, TPC-only tracks. S/sqrt(N) optimum (no e-cut set
-  //                exists for O+O TPC-only: no narrow peak at loose cuts)
-  // setMinTPChits counts TPC fit states; the offline cut was on TPC seed
-  // clusters (26 = offline ">= 25.5").
-  // Upper transverse decay length of the TPC-only sets. Was 30 cm, which cut
-  // the TPC-only K0S off sharply at 30 cm (pp 79513, ana585). 80 cm = outer
-  // edge of the TPC; in practice the daughters' TPC hit floor limits the reach
+  // KFP cut sets for ana591 (2026-12-21), applied on top of the baseline set
+  // in the macro. species: 0 KS, 1 LA, 2 AL. One set per (system, tracks),
+  // each the S/sqrt(N) optimum on a full ana591 run with the stabilized
+  // dE/dx PID (pp 81585, O+O 82703; KFP DIRA floor only, everything else
+  // open), rounded, LA and AL sharing values. Derivation names in the
+  // authors' notes: pp_SiTPC = "pp591", OO_SiTPC = "oo591", pp_TPConly =
+  // "tpcpp591", OO_TPConly = "tpcoo591". Purity / signal kept vs the loose
+  // preselection the optimization started from:
+  //   pp_SiTPC   : KS 0.95 / 0.98, LA 0.87 / 0.92, AL 0.85 / 0.92
+  //   OO_SiTPC   : KS 0.92 / 0.95, LA 0.86 / 0.89, AL 0.84 / 0.91
+  //   pp_TPConly : KS 0.58 / 0.49, LA 0.37 / 0.67, AL 0.34 / 0.67
+  //   OO_TPConly : KS 0.58 / 0.42, LA 0.54 / 0.31, AL 0.50 / 0.36
+  // A cut not set here stays at the baseline (DIRA: the derivation floor).
+  // The Si+TPC sets include the preselection limits they were evaluated with
+  // (vertex chi2/nDoF <= 30, KS pair DCA <= 0.1). For O+O the derivation did
+  // not require one primary vertex per crossing (the O+O vertexer splits
+  // events); for pp it did (Corral keeps nvtxXing == 1).
+  // setMinTPChits counts TPC fit states; the offline cut was on the TPC seed
+  // clusters of the worse track (22 = offline ">= 21.5").
+  // Upper transverse decay length of the TPC-only sets: 80 cm = outer edge
+  // of the TPC; in practice the daughters' TPC hit floor limits the reach
   // first.
   const float maxDecayLengthXY_TPConly = 80.;
-  // Same for the Si+TPC sets (pp_SiTPC e-cut blocks, OO_SiTPC). Was 30 cm.
-  // Daughters need MVTX >= 2 and INTT >= 1 hits; the outer MVTX layer is at
-  // ~4 cm, so real V0s end at ~3-4 cm and candidates further out are fakes.
+  // Same for the Si+TPC sets. Daughters need MVTX >= 2 and INTT >= 1 hits;
+  // the outer MVTX layer is at ~4 cm, so real V0s end at ~3-4 cm and
+  // candidates further out are fakes.
   const float maxDecayLengthXY_SiTPC = 5.;
-  void applyCutSet(KFParticle_sPHENIX *k, const std::string &set, int species)
+  // Baseline DIRA per (system, tracks) = the floor of the derivation sample.
+  double baselineDIRAFor(bool pp, bool tpcOnly) { return tpcOnly ? 0.95 : (pp ? 0.98 : 0.97); }
+  void applyCutSet(KFPCutRecord &k, const std::string &set, int species)
   {
     const bool ks = (species == 0);
-    if (set == "OO_SiTPC")
+    if (set == "pp_SiTPC")
     {
-      k->setDecayLengthRange_XY(0, maxDecayLengthXY_SiTPC);
-      k->setMaximumVertexchi2nDOF(30);
+      k.setMaximumVertexchi2nDOF(30);
+      k.setMinDIRA(0.98);
       if (ks)
       {
-        k->setMinDIRA(0.98);
-        k->setDecayLengthRange(0.08, FLT_MAX);
-        k->setMotherPV_DCA(0.065);
-        k->setMaximumTrackchi2nDOF(8);
-        k->setMaximumDaughterDCA(0.1);
-        k->setMinimumTrackPV_DCA_StdDev(36);
-        k->setMinimumTrackPV_DCA(0.025);
+        k.setDecayLengthRange(0.04, FLT_MAX);
+        k.setDecayLengthRange_XY(0, maxDecayLengthXY_SiTPC);
+        k.setMotherPV_DCA(0.4);
+        k.setMaximumTrackchi2nDOF(36);
+        k.setMaximumDaughterDCA(0.1);
+        k.setMinimumTrackPV_DCA_StdDev(24);
       }
       else
       {
-        k->setMinDIRA(0.996);
-        k->setMotherPV_DCA(0.08);
-        k->setMaximumTrackchi2nDOF(6.5);
-        k->setMaximumDaughterDCA(0.02);
-        k->setMinimumTrackPV_DCA_StdDev(24);
-        k->setMinimumTrackPV_DCA(0.022);
+        k.setDecayLengthRange_XY(0.12, maxDecayLengthXY_SiTPC);
+        k.setMotherPV_DCA(1.0);
+        k.setMaximumTrackchi2nDOF(9.5);
+        k.setMaximumDaughterDCA(0.02);
+        k.setMinimumTrackPV_DCA_StdDev(12);
+      }
+    }
+    else if (set == "OO_SiTPC")
+    {
+      k.setMaximumVertexchi2nDOF(30);
+      k.setDecayLengthRange_XY(0, maxDecayLengthXY_SiTPC);
+      if (ks)
+      {
+        k.setMinDIRA(0.98);
+        k.setDecayLengthRange(0.06, FLT_MAX);
+        k.setMotherPV_DCA(0.085);
+        k.setMaximumTrackchi2nDOF(15);
+        k.setMaximumDaughterDCA(0.1);
+        k.setMinimumTrackPV_DCA_StdDev(20);
+      }
+      else
+      {
+        k.setMinDIRA(0.996);
+        k.setMotherPV_DCA(0.25);
+        k.setMaximumTrackchi2nDOF(9.5);
+        k.setMaximumDaughterDCA(0.013);
+        k.setMinimumTrackPV_DCA(0.021);
       }
     }
     else if (set == "pp_TPConly")
     {
-      k->setMinDIRA(0.97);
       if (ks)
       {
-        k->setDecayLengthRange_XY(0.5, maxDecayLengthXY_TPConly);
-        k->setMotherPV_DCA(2.6);
-        k->setMaximumTrackchi2nDOF(9);
-        k->setMaximumDaughterDCA(0.4);
-        k->setMinimumTrackPT(0.11);
-        k->setMinimumTrackPV_DCA(0.1);
-        k->setMaximumVertexchi2nDOF(50);
+        k.setMinDIRA(0.97);
+        k.setDecayLengthRange_XY(1.35, maxDecayLengthXY_TPConly);
+        k.setMotherPV_DCA(1.1);
+        k.setMaximumTrackchi2nDOF(3.6);
+        k.setMaximumDaughterDCA(0.3);
+        k.setMinimumTrackPT(0.15);
+        k.setMinimumTrackPV_DCA_StdDev(15);
+        k.setMinimumTrackPV_DCA(0.55);
+        k.setMinTPChits(22);
       }
       else
       {
-        k->setDecayLengthRange_XY(1.2, maxDecayLengthXY_TPConly);
-        k->setMaximumTrackchi2nDOF(40);
-        k->setMinimumTrackPT(0.14);
+        k.setDecayLengthRange_XY(2.1, maxDecayLengthXY_TPConly);
+        k.setMaximumTrackchi2nDOF(5);
+        k.setMaximumDaughterDCA(0.4);
+        k.setMinimumTrackPT(0.135);
+        k.setMaximumVertexchi2nDOF(9);
+        k.setMinTPChits(25);
       }
     }
     else if (set == "OO_TPConly")
     {
-      k->setMinTPChits(26);
       if (ks)
       {
-        k->setMinDIRA(0.98);
-        k->setDecayLengthRange_XY(2.5, maxDecayLengthXY_TPConly);
-        k->setMotherPV_DCA(1.0);
-        k->setMaximumTrackchi2nDOF(9);
-        k->setMaximumDaughterDCA(0.3);
-        k->setMinimumTrackPT(0.17);
-        k->setMinimumTrackPV_DCA_StdDev(40);
-        k->setMinimumTrackPV_DCA(1.5);
+        k.setMinDIRA(0.98);
+        k.setDecayLengthRange_XY(1.8, maxDecayLengthXY_TPConly);
+        k.setMotherPV_DCA(0.75);
+        k.setMaximumTrackchi2nDOF(3.6);
+        k.setMaximumDaughterDCA(0.3);
+        k.setMinimumTrackPT(0.15);
+        k.setMinimumTrackPV_DCA_StdDev(20);
+        k.setMinimumTrackPV_DCA(0.95);
       }
       else
       {
-        k->setMinDIRA(0.988);
-        k->setDecayLengthRange_XY(4, maxDecayLengthXY_TPConly);
-        k->setMotherPV_DCA(1.0);
-        k->setMaximumTrackchi2nDOF(20);
-        k->setMaximumDaughterDCA(0.2);
-        k->setMinimumTrackPT(0.14);
-        k->setMinimumTrackPV_DCA_StdDev(20);
-        k->setMinimumTrackPV_DCA(1.0);
-        k->setMaximumVertexchi2nDOF(30);
+        k.setDecayLengthRange_XY(4.4, maxDecayLengthXY_TPConly);
+        k.setMotherPV_DCA(0.75);
+        k.setMaximumTrackchi2nDOF(4.8);
+        k.setMaximumDaughterDCA(0.16);
+        k.setMinimumTrackPV_DCA_StdDev(10);
+        k.setMinimumTrackPV_DCA(0.5);
       }
     }
   }
 }
 
-void Fun4All_PolySeedsAndTracks_ana585(
+void Fun4All_Collect(
     // one DST_TRKR_TRACKS .root, or a list of them (all from ONE run)
     const std::string &tracksInput = "/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana585_2026p006_v001/DST_TRKR_TRACKS/81609/DST_TRKR_TRACKS_run3pp_ana585_2026p006_v001-00081609-00000.root",
     const int nEvents = -1,
@@ -334,9 +374,32 @@ void Fun4All_PolySeedsAndTracks_ana585(
     const bool SaveKFPRootfiles = false,
     // false (default): Si+TPC production tracks; true: TPC-only tracking
     // (all TPC seeds, own vertices; V0s beyond 30 cm) - see top
-    const bool TpcOnlyTracks = false)
+    const bool TpcOnlyTracks = false,
+    // dE/dx stabilization (analysis/dedxStabilizer): the calibration table of this production
+    // (dedxStabilizer_<tag>_<sys>.root) and its segment status file (dedxStatus_<tag>_<sys>.txt). Both empty: no
+    // stabilization, KFP cuts on the raw dE/dx. Set: segments without a calibration are dropped from the input before
+    // the job starts, the DedxStabilizer puts the stabilized dE/dx on the node tree, KFP's PID cut uses it, and
+    // Collect writes it next to the raw value (dedxStab).
+    const std::string &dedxTable = "",
+    const std::string &dedxStatus = "",
+    // dE/dx gates file (explicit <sp>_lo/<sp>_hi TF1s vs |p|, dedxStabilizer/KFP_Changes); empty: KFP's built-in bands
+    const std::string &dedxGates = "")
 {
-  const std::vector<std::string> tracksDsts = tracksFiles(tracksInput);
+  std::vector<std::string> tracksDsts = tracksFiles(tracksInput);
+  if (dedxTable.empty() != dedxStatus.empty())
+  {
+    std::cout << "ERROR: give both the dE/dx table and its status file, or neither" << std::endl;
+    gSystem->Exit(1);
+  }
+  if (!dedxStatus.empty() && !tracksDsts.empty())
+  {
+    tracksDsts = DedxSegmentStatus::filter(tracksDsts, dedxStatus);
+    if (tracksDsts.empty())
+    {
+      std::cout << "DEDXSKIP: no calibrated segment in this job - nothing to do" << std::endl;
+      gSystem->Exit(0);
+    }
+  }
   if (tracksDsts.empty())
   {
     std::cout << "ERROR: no DST_TRKR_TRACKS files in " << tracksInput << std::endl;
@@ -380,10 +443,35 @@ void Fun4All_PolySeedsAndTracks_ana585(
   rc->set_IntFlag("RUNNUMBER", runnumber);
 
   Enable::CDB = true;
-  // see Fun4All_TrackSeeding.C for why this doesn't need to match the input
-  // productions' own tags - CDB payloads are looked up by run-number
-  // timestamp regardless of which tag's schema version is requested.
-  rc->set_StringFlag("CDB_GLOBALTAG", "2026p006");  // ana585's own tag (ana581 used 2026p005)
+  // CDB global tag = the input DSTs' own tag, read from their file name
+  // (..._ana591_2026p007_v001-...), so every payload this job loads itself
+  // (geometry, alignment, field, TPC corrections) is the one the DSTs were
+  // made with. A hardcoded tag went stale: the ana591 jobs ran with
+  // 2026p006 while the ana591 DSTs are 2026p007, which differ in
+  // TRACKINGALIGNMENT (2026-12-20). No tag in the name: stop.
+  std::string cdbTag;
+  {
+    const std::string &first = tracksDsts.front();
+    const std::string base = first.substr(first.find_last_of('/') + 1);
+    for (size_t q = base.find('p'); q != std::string::npos; q = base.find('p', q + 1))
+    {
+      // <4 digits>p<3 digits> between underscores
+      if (q >= 5 && q + 4 < base.size() && base[q - 5] == '_' && base[q + 4] == '_' &&
+          std::all_of(base.begin() + (q - 4), base.begin() + q, ::isdigit) &&
+          std::all_of(base.begin() + (q + 1), base.begin() + (q + 4), ::isdigit))
+      {
+        cdbTag = base.substr(q - 4, 8);
+        break;
+      }
+    }
+    if (cdbTag.empty())
+    {
+      std::cout << "ERROR: no CDB global tag (_<yyyy>p<nnn>_) in " << base << std::endl;
+      gSystem->Exit(1);
+    }
+  }
+  std::cout << "CDB GLOBAL TAG: " << cdbTag << " (from the input DST name)" << std::endl;
+  rc->set_StringFlag("CDB_GLOBALTAG", cdbTag);
   rc->set_uint64Flag("TIMESTAMP", runnumber);
   std::string geofile = CDBInterface::instance()->getUrl("Tracking_Geometry");
 
@@ -479,20 +567,9 @@ void Fun4All_PolySeedsAndTracks_ana585(
   //run KFParticle
   // ReqXing0 is also used by Collect, registered further below.
   const bool ReqXing0 = false;
-  // UseEcuts: false = baseline DIRA only (cut-derivation samples) -
-  // everything else left open for downstream cut-tuning.
-  // true = additionally apply the pp Si+TPC cuts per species (ana591 run
-  // 81585 S/sqrt(N) optimum, 2026-12-13; ana581 e-cuts before) directly at
-  // KFParticle_sPHENIX reconstruction time, layered on top of the
-  // DIRA>=0.99 baseline below. Not a macro parameter (need not be settable externally per
-  // author request 2026-09-18) - edit this line directly to switch modes.
-  // 2026-12-05: chosen from the input path, so pp and O+O jobs can run at the
-  // same time from this one file and pp data never gets O+O cuts (or vice
-  // versa) - the first O+O pass went out with pp e-cuts:
-  //   run3pp: UseEcuts = true,  baseline DIRA 0.99 (= pp wave 1, ana581 e-cuts)
-  //   run3oo: UseEcuts = false, baseline DIRA 0.98 (= the ana585oo passes;
-  //           O+O cut sets added 2026-12-06, see below)
-  // Anything else is a fatal error.
+  // System from the input path (2026-12-05), so pp and O+O jobs can run at
+  // the same time from this one file and pp data never gets O+O cuts (or
+  // vice versa). Anything else is a fatal error.
   const bool isOO = tracksDsts.front().find("run3oo") != std::string::npos;
   const bool isPP = tracksDsts.front().find("run3pp") != std::string::npos;
   if (isOO == isPP)
@@ -500,14 +577,13 @@ void Fun4All_PolySeedsAndTracks_ana585(
     std::cout << "ERROR: cannot tell pp from O+O from the input path " << tracksDsts.front() << std::endl;
     gSystem->Exit(1);
   }
-  // TPC-only tracks: baseline DIRA 0.97 (TPC-only pointing is worse). The
-  // pp e-cuts were derived on silicon tracks (~50 um pointing) and remove
-  // almost every TPC-only V0, so TPC-only tracks have their own sets.
-  // Cut set per (system, tracks), 2026-12-06 (applyCutSet above):
-  //   pp  + Si+TPC  : pp_SiTPC   (UseEcuts blocks, ana591 cuts 2026-12-13), baseline DIRA 0.99
-  //   O+O + Si+TPC  : OO_SiTPC,   baseline DIRA 0.98
-  //   pp  + TPC-only: pp_TPConly, baseline DIRA 0.97
-  //   O+O + TPC-only: OO_TPConly, baseline DIRA 0.97
+  // Cut set per (system, tracks), ana591 sets 2026-12-21 (applyCutSet above):
+  //   pp  + Si+TPC  : pp_SiTPC,   baseline DIRA 0.98
+  //   O+O + Si+TPC  : OO_SiTPC,   baseline DIRA 0.97
+  //   pp  + TPC-only: pp_TPConly, baseline DIRA 0.95
+  //   O+O + TPC-only: OO_TPConly, baseline DIRA 0.95
+  // The baseline DIRA is the floor of the derivation samples; each set
+  // raises it where that helps.
   // ApplyCutSets = false: baseline DIRA only, everything else open (cut-
   // derivation samples). Not a macro argument (author request 2026-09-18):
   // edit this line to switch.
@@ -518,8 +594,7 @@ void Fun4All_PolySeedsAndTracks_ana585(
     if (!TpcOnlyTracks) cutSet = isPP ? "pp_SiTPC" : "OO_SiTPC";
     else cutSet = isPP ? "pp_TPConly" : "OO_TPConly";
   }
-  const bool UseEcuts = (cutSet == "pp_SiTPC");
-  const double baselineDIRA = TpcOnlyTracks ? 0.97 : (isPP ? 0.99 : 0.98);
+  const double baselineDIRA = baselineDIRAFor(isPP, TpcOnlyTracks);
   std::cout << "CUT MODE: " << (isPP ? "pp (run3pp)" : "O+O (run3oo)") << ", TpcOnlyTracks " << TpcOnlyTracks
             << ", cut set " << cutSet << ", baseline DIRA " << baselineDIRA << std::endl;
 
@@ -689,7 +764,23 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // SaveKFPRootfiles is now a macro argument (default false; 2026-12-04).
   std::cout << "SaveKFPRootfiles = " << SaveKFPRootfiles << std::endl;
 
+  // dE/dx used by the PID selection, for the provenance (DedxCalibration)
+  const std::string dedxCalibration =
+      std::string("dEdx=") + (dedxTable.empty() ? "cluster-charge dE/dx as computed by KFP" : "stabilized (DedxStabilizer)") +
+      "; expected=KFP local patch (x0.65); gates=" + (dedxGates.empty() ? "KFP built-in bands" : dedxGates) +
+      "; stabilizer=" + (dedxTable.empty() ? "none" : dedxTable) + "; segmentStatus=" + (dedxStatus.empty() ? "none" : dedxStatus);
+  // dE/dx stabilization: after every module that changes the track map, before KFP
+  if (!dedxTable.empty())
+  {
+    auto *stab = new DedxStabilizer();
+    stab->setTableFile(dedxTable);
+    stab->setTrackMapName(trackMapName);
+    stab->setSegmentInputManager("SeedInputManager");
+    se->registerSubsystem(stab);
+    std::cout << "dE/dx stabilized with " << dedxTable << std::endl;
+  }
   KFParticle_sPHENIX *kfparticle_ks = new KFParticle_sPHENIX("myKShortRecoKS");
+  KFPCutRecord ks_cuts(kfparticle_ks);  // selection setters, recorded for the provenance
   kfparticle_ks->Verbosity(0);
   kfparticle_ks->setDecayDescriptor("K_S0 -> pi^+ pi^-");
   kfparticle_ks->setContainerName("KFPrecoKS");
@@ -698,21 +789,21 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_ks->setOutputName(outputRecoFile_ks);
   kfparticle_ks->magFieldFile("FIELDMAP_TRACKING");
   kfparticle_ks->getAllPVInfo(false);
-  kfparticle_ks->allowZeroMassTracks(false);  // 2026-09-10: confirmed real, independent purity gain for LA/AL (clueless survey); applied to KS too for consistency
+  ks_cuts.allowZeroMassTracks(false);  // 2026-09-10: confirmed real, independent purity gain for LA/AL (clueless survey); applied to KS too for consistency
   kfparticle_ks->getDetectorInfo(true);
   kfparticle_ks->useFakePrimaryVertex(false);
   kfparticle_ks->dontUseGlobalVertex(true);
   kfparticle_ks->useMbdVertex(false);
   kfparticle_ks->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
   kfparticle_ks->setVertexMapNodeName(vertexMapName);  // TpcOnlyTracks: filled by our own TPC-only vertexing
-  kfparticle_ks->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
-  kfparticle_ks->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
-  kfparticle_ks->bunchCrossingZeroOnly(ReqXing0);
-  kfparticle_ks->requireBunchCrossingMatch(true);
-  kfparticle_ks->requireTrackVertexBunchCrossingMatch(true);
+  ks_cuts.useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
+  ks_cuts.constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
+  ks_cuts.bunchCrossingZeroOnly(ReqXing0);
+  ks_cuts.requireBunchCrossingMatch(true);
+  ks_cuts.requireTrackVertexBunchCrossingMatch(true);
   kfparticle_ks->use2Dmatching(false);
 
-  // Production cut: DIRA>=0.99 only, everything else left open so the
+  // Baseline: DIRA floor only (see CUT MODE), everything else open so the
   // written-out sample stays usable for downstream cut-tuning (explorecuts/
   // diagnosecuts/evalcombo) - see README_settingKFPcuts.md. usePID(true) as of 2026-09-18, as a
   // level-0/base cut for all 3 species: the earlier DIRA99_pid finding that
@@ -721,66 +812,51 @@ void Fun4All_PolySeedsAndTracks_ana585(
   // production's real cluster-charge dE/dx (see README_localKFPchanges.md,
   // 2026-09-18 dE/dx scale hack entry) - that result doesn't hold now that
   // the scale is fixed, so re-testing with PID on for KS too.
-  kfparticle_ks->setMinDIRA(baselineDIRA);  // 0.99 pp, 0.98 O+O, 0.97 TPC-only (see CUT MODE above)
-  kfparticle_ks->setMinimumTrackPV_DCA(-1.);
-  kfparticle_ks->usePID(true);
-  kfparticle_ks->setPIDacceptFraction(0.4);
-  kfparticle_ks->setMotherPV_DCA_StdDev(FLT_MAX);
-  kfparticle_ks->setFlightDistancechi2(-1.);
-  kfparticle_ks->setDecayLengthRange(0, FLT_MAX);
-  kfparticle_ks->setDecayLengthRange_XY(0, FLT_MAX);
-  kfparticle_ks->setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
-  kfparticle_ks->setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
-  kfparticle_ks->setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
-  kfparticle_ks->setMinTPChits(20);
-  kfparticle_ks->setMinimumTrackPT(-1.);
-  kfparticle_ks->setMaximumTrackPTchi2(FLT_MAX);
-  kfparticle_ks->setMinimumTrackPV_DCA_StdDev(-1.);
-  kfparticle_ks->setMinimumTrackPV_DCA_XY(-1.);
-  kfparticle_ks->setMinimumTrackPV_DCA_StdDev_XY(-1.);
-  kfparticle_ks->setMaximumTrackchi2nDOF(FLT_MAX);
-  kfparticle_ks->setMaximumVertexchi2nDOF(FLT_MAX);
-  kfparticle_ks->setMaximumDaughterDCA(FLT_MAX);
-  kfparticle_ks->setMaximumDaughterDCA_XY(FLT_MAX);
-  kfparticle_ks->setMotherPT(0);
-  kfparticle_ks->setMaximumMotherVertexVolume(FLT_MAX);
-  if (UseEcuts){
-    // pp Si+TPC cuts for ana591, derived 2026-12-13 from a DIRA>=0.99-only
-    // sample of run 81585 (9000 segments, Nmvtx>=2) by maximizing the peak
-    // significance S/sqrt(N) (coordinate ascent over the cuts below, signal
-    // from a fixed-shape template fit), then rounding. Vs |PVz|<10 &&
-    // decayLength_xy<=5 && nPrimaryVerticesOfBC==1 (the sample Corral keeps):
-    // signal 0.98, purity 0.95, S/sqrt(N) 1144 (the ana581 cuts on the same
-    // data: 0.93 / 0.97 / 1129). Only track PV_DCA_StdDev and the decay
-    // length do real work; mother PV_DCA, track chi2/nDoF, pair DCA and
-    // vertex chi2/nDoF are the loose limits the optimization started from.
-    // PV_DCA_StdDev = the tree's track_N_PV_DCA_sig (KFP uses only PVs in the
-    // track's crossing, so for nvtxXing==1 it is the own-vertex value).
-    // Derived at high rate (81585); not checked on the low-rate golden runs.
-    kfparticle_ks->setMinDIRA(0.99);
-    kfparticle_ks->setDecayLengthRange(0.06, FLT_MAX);
-    kfparticle_ks->setDecayLengthRange_XY(0, maxDecayLengthXY_SiTPC);
-    kfparticle_ks->setMotherPV_DCA(0.5);
-    kfparticle_ks->setMaximumTrackchi2nDOF(60);
-    kfparticle_ks->setMaximumDaughterDCA(0.1);
-    kfparticle_ks->setMaximumVertexchi2nDOF(30);
-    kfparticle_ks->setMinimumTrackPV_DCA_StdDev(12);
+  ks_cuts.setMinDIRA(baselineDIRA);  // 0.98 pp, 0.97 O+O, 0.95 TPC-only (see CUT MODE above)
+  ks_cuts.setMinimumTrackPV_DCA(-1.);
+  ks_cuts.usePID(true);
+  ks_cuts.setPIDacceptFraction(0.4);
+  ks_cuts.setMotherPV_DCA_StdDev(FLT_MAX);
+  ks_cuts.setFlightDistancechi2(-1.);
+  ks_cuts.setDecayLengthRange(0, FLT_MAX);
+  ks_cuts.setDecayLengthRange_XY(0, FLT_MAX);
+  ks_cuts.setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
+  ks_cuts.setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
+  ks_cuts.setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
+  ks_cuts.setMinTPChits(20);
+  ks_cuts.setMinimumTrackPT(-1.);
+  ks_cuts.setMaximumTrackPTchi2(FLT_MAX);
+  ks_cuts.setMinimumTrackPV_DCA_StdDev(-1.);
+  ks_cuts.setMinimumTrackPV_DCA_XY(-1.);
+  ks_cuts.setMinimumTrackPV_DCA_StdDev_XY(-1.);
+  ks_cuts.setMaximumTrackchi2nDOF(FLT_MAX);
+  ks_cuts.setMaximumVertexchi2nDOF(FLT_MAX);
+  ks_cuts.setMaximumDaughterDCA(FLT_MAX);
+  ks_cuts.setMaximumDaughterDCA_XY(FLT_MAX);
+  ks_cuts.setMotherPT(0);
+  ks_cuts.setMaximumMotherVertexVolume(FLT_MAX);
+  if (!dedxTable.empty()) kfparticle_ks->useStabilizedDedx();
+  if (!dedxGates.empty())
+  {
+    kfparticle_ks->useLocalPIDFile(true);
+    kfparticle_ks->setLocalPIDFilename(dedxGates);
   }
-  applyCutSet(kfparticle_ks, cutSet, 0);  // O+O and TPC-only sets (2026-12-06)
+  applyCutSet(ks_cuts, cutSet, 0);  // ana591 cut sets (2026-12-21)
 
   if (KFPlooseMassCut)
   {
-    kfparticle_ks->setMinimumMass(0.4);
-    kfparticle_ks->setMaximumMass(0.6);
+    ks_cuts.setMinimumMass(0.4);
+    ks_cuts.setMaximumMass(0.6);
   }
   else
   {
-    kfparticle_ks->setMinimumMass(0.47);
-    kfparticle_ks->setMaximumMass(0.51);
+    ks_cuts.setMinimumMass(0.47);
+    ks_cuts.setMaximumMass(0.51);
   }
   se->registerSubsystem(kfparticle_ks);
 
   KFParticle_sPHENIX *kfparticle_la = new KFParticle_sPHENIX("myKShortRecoLA");
+  KFPCutRecord la_cuts(kfparticle_la);  // selection setters, recorded for the provenance
   kfparticle_la->Verbosity(0);
   kfparticle_la->setDecayDescriptor("Lambda0 -> proton^+ pi^-");
   kfparticle_la->setContainerName("KFPrecoLA");
@@ -789,78 +865,69 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_la->setOutputName(outputRecoFile_la);
   kfparticle_la->magFieldFile("FIELDMAP_TRACKING");
   kfparticle_la->getAllPVInfo(false);
-  kfparticle_la->allowZeroMassTracks(false);  // 2026-09-10: confirmed real purity gain, uncorrelated with hit-count/chi2 quality metrics already ruled out (clueless survey follow-up)
+  la_cuts.allowZeroMassTracks(false);  // 2026-09-10: confirmed real purity gain, uncorrelated with hit-count/chi2 quality metrics already ruled out (clueless survey follow-up)
   kfparticle_la->getDetectorInfo(true);
   kfparticle_la->useFakePrimaryVertex(false);
   kfparticle_la->dontUseGlobalVertex(true);
   kfparticle_la->useMbdVertex(false);
   kfparticle_la->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
   kfparticle_la->setVertexMapNodeName(vertexMapName);  // TpcOnlyTracks: filled by our own TPC-only vertexing
-  kfparticle_la->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
-  kfparticle_la->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
-  kfparticle_la->bunchCrossingZeroOnly(ReqXing0);
-  kfparticle_la->requireBunchCrossingMatch(true);
-  kfparticle_la->requireTrackVertexBunchCrossingMatch(true);
+  la_cuts.useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
+  la_cuts.constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
+  la_cuts.bunchCrossingZeroOnly(ReqXing0);
+  la_cuts.requireBunchCrossingMatch(true);
+  la_cuts.requireTrackVertexBunchCrossingMatch(true);
   kfparticle_la->use2Dmatching(false);
 
-  // Production cut: DIRA>=0.99 only, everything else left open - see the
+  // Baseline: DIRA floor only, everything else open - see the
   // KS block above for why. usePID stays true - no-PID Lambda purity was
   // very poor (README_settingKFPcuts.md), not something this is meant to
   // re-derive.
-  kfparticle_la->setMinDIRA(baselineDIRA);
-  kfparticle_la->setMinimumTrackPV_DCA(-1.);
-  kfparticle_la->usePID(true);
-  kfparticle_la->setPIDacceptFraction(0.4);
-  kfparticle_la->setMotherPV_DCA(FLT_MAX);
-  kfparticle_la->setMotherPV_DCA_StdDev(FLT_MAX);
-  kfparticle_la->setFlightDistancechi2(-1.);
-  kfparticle_la->setDecayLengthRange(0, FLT_MAX);
-  kfparticle_la->setDecayLengthRange_XY(0, FLT_MAX);
-  kfparticle_la->setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
-  kfparticle_la->setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
-  kfparticle_la->setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
-  kfparticle_la->setMinTPChits(20);
-  kfparticle_la->setMinimumTrackPT(-1.);
-  kfparticle_la->setMaximumTrackPTchi2(FLT_MAX);
-  kfparticle_la->setMinimumTrackPV_DCA_StdDev(-1.);
-  kfparticle_la->setMinimumTrackPV_DCA_XY(-1.);
-  kfparticle_la->setMaximumTrackchi2nDOF(FLT_MAX);
-  kfparticle_la->setMaximumVertexchi2nDOF(FLT_MAX);
-  kfparticle_la->setMaximumDaughterDCA(FLT_MAX);
-  kfparticle_la->setMaximumDaughterDCA_XY(FLT_MAX);
-  kfparticle_la->setMotherPT(0);
-  kfparticle_la->setMaximumMotherVertexVolume(FLT_MAX);
-  if (UseEcuts){
-    // pp Si+TPC cuts for ana591 (see the K_S0 block): S/sqrt(N) optimum on
-    // run 81585, rounded, same values for LA and AL. Vs |PVz|<10 &&
-    // decayLength_xy<=5 && nPrimaryVerticesOfBC==1:
-    // signal 0.94, purity 0.87, S/sqrt(N) 353 (ana581 cuts: 0.94 / 0.75 / 328).
-    // Track chi2/nDoF, track PV_DCA_StdDev and the decayLength_xy lower limit
-    // do the work; no track pT cut (it only cost signal), DIRA at the 0.99
-    // floor of the derivation sample. Not checked on the low-rate golden runs.
-    kfparticle_la->setMinDIRA(0.99);
-    kfparticle_la->setDecayLengthRange_XY(0.09, maxDecayLengthXY_SiTPC);
-    kfparticle_la->setMotherPV_DCA(1.0);
-    kfparticle_la->setMaximumDaughterDCA(0.025);
-    kfparticle_la->setMaximumTrackchi2nDOF(11);
-    kfparticle_la->setMaximumVertexchi2nDOF(30);
-    kfparticle_la->setMinimumTrackPV_DCA_StdDev(11);
+  la_cuts.setMinDIRA(baselineDIRA);
+  la_cuts.setMinimumTrackPV_DCA(-1.);
+  la_cuts.usePID(true);
+  la_cuts.setPIDacceptFraction(0.4);
+  la_cuts.setMotherPV_DCA(FLT_MAX);
+  la_cuts.setMotherPV_DCA_StdDev(FLT_MAX);
+  la_cuts.setFlightDistancechi2(-1.);
+  la_cuts.setDecayLengthRange(0, FLT_MAX);
+  la_cuts.setDecayLengthRange_XY(0, FLT_MAX);
+  la_cuts.setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
+  la_cuts.setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
+  la_cuts.setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
+  la_cuts.setMinTPChits(20);
+  la_cuts.setMinimumTrackPT(-1.);
+  la_cuts.setMaximumTrackPTchi2(FLT_MAX);
+  la_cuts.setMinimumTrackPV_DCA_StdDev(-1.);
+  la_cuts.setMinimumTrackPV_DCA_XY(-1.);
+  la_cuts.setMaximumTrackchi2nDOF(FLT_MAX);
+  la_cuts.setMaximumVertexchi2nDOF(FLT_MAX);
+  la_cuts.setMaximumDaughterDCA(FLT_MAX);
+  la_cuts.setMaximumDaughterDCA_XY(FLT_MAX);
+  la_cuts.setMotherPT(0);
+  la_cuts.setMaximumMotherVertexVolume(FLT_MAX);
+  if (!dedxTable.empty()) kfparticle_la->useStabilizedDedx();
+  if (!dedxGates.empty())
+  {
+    kfparticle_la->useLocalPIDFile(true);
+    kfparticle_la->setLocalPIDFilename(dedxGates);
   }
-  applyCutSet(kfparticle_la, cutSet, 1);
+  applyCutSet(la_cuts, cutSet, 1);
 
   if (KFPlooseMassCut)
   {
-    kfparticle_la->setMinimumMass(1.085);	// set 2026-09-19 from direct look at run_ecuts_cf output on the WSU grid - was 1.02
-    kfparticle_la->setMaximumMass(1.145);	// was 1.22
+    la_cuts.setMinimumMass(1.085);	// set 2026-09-19 from direct look at run_ecuts_cf output on the WSU grid - was 1.02
+    la_cuts.setMaximumMass(1.145);	// was 1.22
   }
   else
   {
-    kfparticle_la->setMinimumMass(1.106);
-    kfparticle_la->setMaximumMass(1.124);
+    la_cuts.setMinimumMass(1.106);
+    la_cuts.setMaximumMass(1.124);
   }
   se->registerSubsystem(kfparticle_la);
 
   KFParticle_sPHENIX *kfparticle_al = new KFParticle_sPHENIX("myKShortRecoAL");
+  KFPCutRecord al_cuts(kfparticle_al);  // selection setters, recorded for the provenance
   kfparticle_al->Verbosity(0);
   kfparticle_al->setDecayDescriptor("Lambda0_bar -> pi^+ antiproton^-");
   kfparticle_al->setContainerName("KFPrecoAL");
@@ -869,76 +936,66 @@ void Fun4All_PolySeedsAndTracks_ana585(
   kfparticle_al->setOutputName(outputRecoFile_al);
   kfparticle_al->magFieldFile("FIELDMAP_TRACKING");
   kfparticle_al->getAllPVInfo(false);
-  kfparticle_al->allowZeroMassTracks(false);  // 2026-09-10: confirmed real purity gain, uncorrelated with hit-count/chi2 quality metrics already ruled out (clueless survey follow-up)
+  al_cuts.allowZeroMassTracks(false);  // 2026-09-10: confirmed real purity gain, uncorrelated with hit-count/chi2 quality metrics already ruled out (clueless survey follow-up)
   kfparticle_al->getDetectorInfo(true);
   kfparticle_al->useFakePrimaryVertex(false);
   kfparticle_al->dontUseGlobalVertex(true);
   kfparticle_al->useMbdVertex(false);
   kfparticle_al->setTrackMapNodeName(trackMapName);  // per TpcOnlyTracks (see top)
   kfparticle_al->setVertexMapNodeName(vertexMapName);  // TpcOnlyTracks: filled by our own TPC-only vertexing
-  kfparticle_al->useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
-  kfparticle_al->constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
-  kfparticle_al->bunchCrossingZeroOnly(ReqXing0);
-  kfparticle_al->requireBunchCrossingMatch(true);
-  kfparticle_al->requireTrackVertexBunchCrossingMatch(true);
+  al_cuts.useTPConlyTracks(TpcOnlyTracks);  // TPC-only: daughters must have no silicon states
+  al_cuts.constrainToPrimaryVertex(KFPconstrainToPrimaryVertex);
+  al_cuts.bunchCrossingZeroOnly(ReqXing0);
+  al_cuts.requireBunchCrossingMatch(true);
+  al_cuts.requireTrackVertexBunchCrossingMatch(true);
   kfparticle_al->use2Dmatching(false);
 
-  // Production cut: DIRA>=0.99 only, everything else left open - see the
+  // Baseline: DIRA floor only, everything else open - see the
   // KS block above for why. usePID stays true - no-PID anti-Lambda purity
   // was very poor (README_settingKFPcuts.md), not something this is meant
   // to re-derive. Unlike the old locked e-cuts/p-cuts (which used DIRA_xy
   // for AL, not plain DIRA), the DIRA99 baseline is plain DIRA for all 3
   // species uniformly.
-  kfparticle_al->setMinDIRA(baselineDIRA);
-  kfparticle_al->setMinimumTrackPV_DCA(-1.);
-  kfparticle_al->usePID(true);
-  kfparticle_al->setPIDacceptFraction(0.4);
-  kfparticle_al->setMotherPV_DCA(FLT_MAX);
-  kfparticle_al->setMotherPV_DCA_StdDev(FLT_MAX);
-  kfparticle_al->setFlightDistancechi2(-1.);
-  kfparticle_al->setDecayLengthRange(0, FLT_MAX);
-  kfparticle_al->setDecayLengthRange_XY(0, FLT_MAX);
-  kfparticle_al->setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
-  kfparticle_al->setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
-  kfparticle_al->setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
-  kfparticle_al->setMinTPChits(20);
-  kfparticle_al->setMinimumTrackPT(-1.);
-  kfparticle_al->setMaximumTrackPTchi2(FLT_MAX);
-  kfparticle_al->setMinimumTrackPV_DCA_StdDev(-1.);
-  kfparticle_al->setMinimumTrackPV_DCA_XY(-1.);
-  kfparticle_al->setMaximumTrackchi2nDOF(FLT_MAX);
-  kfparticle_al->setMaximumVertexchi2nDOF(FLT_MAX);
-  kfparticle_al->setMaximumDaughterDCA(FLT_MAX);
-  kfparticle_al->setMaximumDaughterDCA_XY(FLT_MAX);
-  kfparticle_al->setMotherPT(0);
-  kfparticle_al->setMaximumMotherVertexVolume(FLT_MAX);
-  if (UseEcuts){
-    // pp Si+TPC cuts for ana591 (see the K_S0 block): S/sqrt(N) optimum on
-    // run 81585, rounded, same values for LA and AL. Vs |PVz|<10 &&
-    // decayLength_xy<=5 && nPrimaryVerticesOfBC==1:
-    // signal 0.93, purity 0.87, S/sqrt(N) 305 (ana581 cuts: 0.95 / 0.74 / 283).
-    // Track chi2/nDoF, track PV_DCA_StdDev and the decayLength_xy lower limit
-    // do the work; no track pT cut (it only cost signal), DIRA at the 0.99
-    // floor of the derivation sample. Not checked on the low-rate golden runs.
-    kfparticle_al->setMinDIRA(0.99);
-    kfparticle_al->setDecayLengthRange_XY(0.09, maxDecayLengthXY_SiTPC);
-    kfparticle_al->setMotherPV_DCA(1.0);
-    kfparticle_al->setMaximumDaughterDCA(0.025);
-    kfparticle_al->setMaximumTrackchi2nDOF(11);
-    kfparticle_al->setMaximumVertexchi2nDOF(30);
-    kfparticle_al->setMinimumTrackPV_DCA_StdDev(11);
+  al_cuts.setMinDIRA(baselineDIRA);
+  al_cuts.setMinimumTrackPV_DCA(-1.);
+  al_cuts.usePID(true);
+  al_cuts.setPIDacceptFraction(0.4);
+  al_cuts.setMotherPV_DCA(FLT_MAX);
+  al_cuts.setMotherPV_DCA_StdDev(FLT_MAX);
+  al_cuts.setFlightDistancechi2(-1.);
+  al_cuts.setDecayLengthRange(0, FLT_MAX);
+  al_cuts.setDecayLengthRange_XY(0, FLT_MAX);
+  al_cuts.setDecayTimeRange(-1*FLT_MAX, FLT_MAX);
+  al_cuts.setMinMVTXhits(TpcOnlyTracks ? 0 : 2);  // TpcOnlyTracks: 0 (no silicon). MVTX>=2 (2026-10-30; was 3 = Pedro Nieto-Marin's cut). Same as Collect's nmvtmin, so V0 daughters and track rows share one floor; nmvtx is in the tree, so >=3 can still be cut at analysis level
+  al_cuts.setMinINTThits(TpcOnlyTracks ? 0 : 1);  // as MVTX
+  al_cuts.setMinTPChits(20);
+  al_cuts.setMinimumTrackPT(-1.);
+  al_cuts.setMaximumTrackPTchi2(FLT_MAX);
+  al_cuts.setMinimumTrackPV_DCA_StdDev(-1.);
+  al_cuts.setMinimumTrackPV_DCA_XY(-1.);
+  al_cuts.setMaximumTrackchi2nDOF(FLT_MAX);
+  al_cuts.setMaximumVertexchi2nDOF(FLT_MAX);
+  al_cuts.setMaximumDaughterDCA(FLT_MAX);
+  al_cuts.setMaximumDaughterDCA_XY(FLT_MAX);
+  al_cuts.setMotherPT(0);
+  al_cuts.setMaximumMotherVertexVolume(FLT_MAX);
+  if (!dedxTable.empty()) kfparticle_al->useStabilizedDedx();
+  if (!dedxGates.empty())
+  {
+    kfparticle_al->useLocalPIDFile(true);
+    kfparticle_al->setLocalPIDFilename(dedxGates);
   }
-  applyCutSet(kfparticle_al, cutSet, 2);
+  applyCutSet(al_cuts, cutSet, 2);
 
   if (KFPlooseMassCut)
   {
-    kfparticle_al->setMinimumMass(1.085);	// set 2026-09-19 from direct look at run_ecuts_cf output on the WSU grid - was 1.02
-    kfparticle_al->setMaximumMass(1.145);	// was 1.22
+    al_cuts.setMinimumMass(1.085);	// set 2026-09-19 from direct look at run_ecuts_cf output on the WSU grid - was 1.02
+    al_cuts.setMaximumMass(1.145);	// was 1.22
   }
   else
   {
-    kfparticle_al->setMinimumMass(1.106);
-    kfparticle_al->setMaximumMass(1.124);
+    al_cuts.setMinimumMass(1.106);
+    al_cuts.setMaximumMass(1.124);
   }
   se->registerSubsystem(kfparticle_al);
 
@@ -989,6 +1046,18 @@ void Fun4All_PolySeedsAndTracks_ana585(
       trkmode.Write();
       TNamed cutset("KFPcutSet", cutSet.c_str());
       cutset.Write();
+      // what this file was made from and with, as "key=value; ..." (README_Provenance.md). The KFP cuts are the
+      // values the selection setters were called with (KFPCutRecord.h), in the order first set.
+      const char *release = getenv("OFFLINE_MAIN");
+      writeProvenanceEntry("Dataset", std::string("collision=") + (isPP ? "pp" : "OO") + "; run=" + std::to_string(runnumber) +
+                                          "; segments=" + segLabel + "; tracks=" + (TpcOnlyTracks ? "TPC-only" : "Si+TPC"));
+      writeProvenanceEntry("ProductionTag", "tag=" + anaTag + "; output=" + outTag + "; cdb=" + rc->get_StringFlag("CDB_GLOBALTAG") +
+                                                "; release=" + (release ? std::filesystem::path(release).filename().string() : "unknown") +
+                                                "; macro=" + std::filesystem::path(__FILE__).filename().string());
+      writeProvenanceEntry("KFPcuts_KS", "set=" + cutSet + "; " + ks_cuts.str());
+      writeProvenanceEntry("KFPcuts_LA", "set=" + cutSet + "; " + la_cuts.str());
+      writeProvenanceEntry("KFPcuts_AL", "set=" + cutSet + "; " + al_cuts.str());
+      writeProvenanceEntry("DedxCalibration", dedxCalibration);
       TTree *prov = MetaDataTree::Make(fcoll);
       if (prov)
       {

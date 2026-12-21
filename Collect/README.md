@@ -126,8 +126,8 @@ se->registerSubsystem(myCollect);
 ```
 
 A complete example macro is in
-[`macros/Fun4All_PolySeedsAndTracks_ana585.C`](macros/Fun4All_PolySeedsAndTracks_ana585.C):
-the one we use for our V0 production on the ana585 DSTs (run3pp and run3oo).
+[`macros/Fun4All_Collect.C`](macros/Fun4All_Collect.C):
+the one we use for our V0 production on the ana591 DSTs (run3pp and run3oo).
 It shows reading the DST_TRKR_TRACKS + DST_TRKR_SEED pair, the KFParticle
 setup and cuts for KS, Lambda and anti-Lambda, the Collect setup, and the job
 provenance tree (CDB tag and payloads, input files) written into the Collect
@@ -135,9 +135,9 @@ output file. See the note at its top about the KFParticle version.
 
 ```sh
 # Si+TPC tracks (default), first 1000 events, KFP trees saved too
-root -b -q 'Fun4All_PolySeedsAndTracks_ana585.C("<DST_TRKR_TRACKS .root or list>", 1000, "out/", true)'
+root -b -q 'Fun4All_Collect.C("<DST_TRKR_TRACKS .root or list>", 1000, "out/", true)'
 # the same with TPC-only tracks (see the last section)
-root -b -q 'Fun4All_PolySeedsAndTracks_ana585.C("<DST_TRKR_TRACKS .root or list>", 1000, "out/", true, true)'
+root -b -q 'Fun4All_Collect.C("<DST_TRKR_TRACKS .root or list>", 1000, "out/", true, true)'
 ```
 
 The macro chooses its KFParticle cut set from the track mode and the input
@@ -148,11 +148,33 @@ path (`run3pp` or `run3oo`) and prints it as `CUT MODE: ...`:
 | pp (run3pp) | `pp_SiTPC` | `pp_TPConly` |
 | O+O (run3oo) | `OO_SiTPC` | `OO_TPConly` |
 
-The cut values are in `applyCutSet()` (and, for `pp_SiTPC`, the `UseEcuts`
-blocks) in the macro. The Collect file records the cut set and the tracks
-used, as two `TNamed` objects (`KFPcutSet`, `Tracks`). Setting
-`ApplyCutSets = false` in the macro leaves only a baseline DIRA cut, for
-cut-derivation samples.
+Each set is the S/sqrt(N) optimum on a full ana591 run (pp 81585, O+O
+82703) with the stabilized dE/dx PID; the values are in `applyCutSet()` in
+the macro. With `ApplyCutSets = false` in the macro only the baseline DIRA
+cut is applied (the floor of the derivation samples: 0.98 pp Si+TPC, 0.97
+O+O Si+TPC, 0.95 TPC-only), for cut-derivation samples.
+
+Stabilized dE/dx ([`../dedxStabilizer`](../dedxStabilizer)): give the
+production's calibration table, its segment status file, and the gates file
+as the last three macro arguments. Segments without a calibration are then
+dropped before the job starts (`DedxSegmentStatus.h` from
+`dedxStabilizer/scripts`, next to the macro or on `ROOT_INCLUDE_PATH`),
+`DedxStabilizer` runs before KFP, and KFP's PID cut uses the stabilized
+dE/dx with those gates. All three empty: KFP cuts on the raw dE/dx with its
+built-in bands.
+
+```sh
+root -b -q 'Fun4All_Collect.C("<DST list>", -1, "out/", false, false, "<table>.root", "<status>.txt", "<gates>.root")'
+```
+
+Provenance: besides the library's `provenance` tree, the Collect file holds
+`TNamed` records of what made it: `Tracks`, `KFPcutSet`, `Dataset`
+(collision, run, segments, tracks), `ProductionTag` (tag, output name, CDB
+tag, release, macro), `KFPcuts_KS` / `_LA` / `_AL` (every KFP selection
+setting, as `key=value; ...`, written by `KFPCutRecord.h` from the setter
+calls themselves), `DedxCalibration` (dE/dx, gates, table, status files),
+and `CollectTrackFloors` (Collect's own track-row selection). The CDB global
+tag is taken from the input DST name; the macro stops if it cannot find one.
 
 - `setSegment()` records the input segment number in the output tree, for
   bookkeeping across batch jobs.
@@ -257,7 +279,7 @@ pT (KS ~15 MeV low), and the backgrounds are higher.
 Pass `true` as the 5th argument (`TpcOnlyTracks`) of the example macro:
 
 ```sh
-root -b -q 'Fun4All_PolySeedsAndTracks_ana585.C("<DST_TRKR_TRACKS .root or list>", <nEvents>, "<outDir>/", true, true)'
+root -b -q 'Fun4All_Collect.C("<DST_TRKR_TRACKS .root or list>", <nEvents>, "<outDir>/", true, true)'
 ```
 
 Requirements:

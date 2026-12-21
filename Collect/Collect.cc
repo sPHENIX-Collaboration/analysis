@@ -79,6 +79,8 @@
 #include "eventplaneinfo/Eventplaneinfov1.h"
 
 #include <TDatabasePDG.h>
+#include <TNamed.h>
+#include <TString.h>
 
 #include <kfparticle_sphenix/KFParticle_Container.h>
 #include <dedxstab/TrackDedxMap.h>
@@ -2374,6 +2376,9 @@ int Collect::End(PHCompositeNode *topNode){
 	if (sDiagGapRateVsDistSameSector20260920) sDiagGapRateVsDistSameSector20260920->Write();
 	if (sDiagGapRateVsDistDiffSector20260920) sDiagGapRateVsDistDiffSector20260920->Write();
 	//
+	// provenance: the track-row selection this file was made with (README_Provenance.md)
+	TNamed("CollectTrackFloors",Form("pTmin=%g; TPCmin=%d; MVTXmin=%d; INTTmin=%d; TPConlyTracks=%s; crossingZeroOnly=%s; killSplitTracks=%s",
+		PTLL,ntpcmin,nmvtmin,nintmin,fTpcOnlyTracks?"true":"false",fRequireXingZero?"true":"false",fKillSplitTracks?"true":"false")).Write();
 	outTree->Write();
 	fout->Close();
 	std::cout << "Collect::End -- This is the End...  rootfile closed!" << std::endl;
