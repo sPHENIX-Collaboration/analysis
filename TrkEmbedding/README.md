@@ -1,4 +1,4 @@
-# Single-particle embedding into run-3 p+p data, run 79516, with dead-channel masking (package of 2026-12-09, updated 2026-12-17)
+# Single-particle embedding into run-3 p+p data, run 79516, with dead-channel masking (package of 2026-12-09, updated 2026-12-22)
 
 This directory has everything needed to embed π±, K±, p, p̄, K0S, Λ and Λ̄ into run 79516: the code, plus the input files that are not in the CDB.
 
@@ -78,7 +78,47 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
 - **O+O runs 82690 / 82702** (`SYSTEM=auto`): maps `fwd82690_static.root`, `fwd82702_static.root` and dead-pad masks are included; the
   O+O efficiency is still under study.
 
-## What one chunk does (`emb/emb3/job_emb.sh RUN SEG CHUNK NEV [CONFIG] [SHIFT=7]`)
+## Per-run inputs for ana.591 + 2026p007: the p+p runs after 79516
+
+The 28 later p+p runs with ana.591 tracks (80879–81609) need their own drift velocity, distortion map, merge time shift and dead-pad mask.
+The tables are in the repository; the maps are not (about 43 MB) and are built once with the list below.
+
+- **Drift velocity, `emb/lut/vdrift_2026p007.txt`.** CDB value per run (`TpcReadoutInit`, made with `emb/prep/vdtab.C`): 0.0073840 cm/ns for
+  79516 and 0.0076101 cm/ns for the 28 later runs. `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's
+  z distortion, and stops for an ana.591 run that is not in the table. The simulation drifts with the run's CDB velocity, so a map built with
+  another velocity (the old fixed 0.007384) has a z scale error: TPC-seed η − silicon-seed η = −(Δv/v)·tanh η, an η-dependent charge-odd pT
+  bias of about ±2%, and a merge shift that looks run dependent (15 instead of 8).
+- **Maps, `emb/lut/fwd<run>_static_2026p007*.root`.** Build with `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `emb/prep` (31 maps,
+  about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with the values read from the ana.591 reco `InitRun` of each run
+  (`job_prep.sh init RUN SEG CFG`). Runs 81556 and 81600 have two kEff-bin maps each; `emb/lut/fwd<run>_2026p007_segmap.txt`
+  (`seg_first seg_last map`) tells `job_emb.sh` which one a segment uses. `fwd81556_static_2026p007_tol110` is 81556 with kEff × 1.10, for
+  tolerance tests only. `emb/prep/mapdiff.C` compares two maps bin by bin.
+- **TPC merge time shift, `emb/lut/tpcshift_2026p007.txt`** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
+  `job_emb.sh` takes, in this order: `TPCSHIFT=` in the config, argument 6, the table of the CDB tag, 7 for tags without a table. A run
+  missing from an existing table stops the job. The chunk log prints `EMBJOB TPC time-bin shift N (source)`. Values: 79516 = 7; the 28
+  later runs = 8. Only 80913 and 81556 are measured (best 7.6–7.7); the other 26 are inferred from the same CDB drift velocity and TPC time
+  offset (389.75 ns; 79516 has −420 ns). The shift is an integer; re-measure it after any map rebuild.
+- **Dead-pad masks, `emb/mask/tpcdead_<run>.txt`:** 79516 (rebuilt from 5 segments spread over the run; the pT validation of 79516 above
+  used the previous mask, built from segments 100–500), 80879, 80904, 80908, 80913, 81556, 81566, 81609. Other runs have no mask yet
+  (`job_prep.sh occ` on 5 segments spread over the run, then `prep/mkmask.py`).
+- **Validation** (π⁺/π⁻, 16 chunks per run, maps with the run's drift velocity, shift 8):
+
+  | | 80913 | 81556 |
+  |---|---|---|
+  | TPC-seed − silicon-seed z0, south / north | +0.16 / −0.13 cm | +0.15 / −0.16 cm |
+  | TPC-seed − silicon-seed η vs \|η\| | flat within 0.001 | flat within 0.003 |
+  | efficiency, matched / + quality | 0.785 / 0.736 | 0.750 / 0.682 |
+  | charge-odd pT bias (π⁺ − π⁻)/2, pT > 2 GeV/c | −0.33 ± 0.14% | −0.20 ± 0.19% |
+  | same, pT 4–6 GeV/c | −0.35 ± 0.22% | −0.16 ± 0.30% |
+
+  With the old maps (velocity of 79516) and shift 15 the charge-odd bias was +0.98 ± 0.14% and +1.31 ± 0.20%.
+- **Not validated:** the 26 runs with an inferred shift; ana.591 O+O (82690, 82702: no 2026p007 map and no shift entry, the job stops).
+- **Diagnostics, `emb/xing/`** (run on the chunk outputs): `trkdiag2.C` (tree of embedded particles with matched track, TPC-seed and
+  silicon-seed z0/η), `tsdz2.C` (TPC − silicon z0 per side; 0.433 cm per time bin gives the shift correction), `tsdeta.C` (η difference vs
+  |η|, the drift-velocity check), `sidec.C` (silicon seed found / used), `bsplit2.C` (charge-odd and charge-even pT bias by pT, η, silicon
+  content), `resplot2.C` (pT closure plot), `trkcmp.C` (track-by-track comparison of two outputs).
+
+## What one chunk does (`emb/emb3/job_emb.sh RUN SEG CHUNK NEV [CONFIG] [SHIFT]`)
 
 **Events and particles.** One chunk takes NEV data events of one segment, skipping CHUNK×NEV events. Into every event it embeds two particles of the chunk's species:
 - **Crossing 0:** one particle at the crossing-0 vertex with the most tracks, in bit-12 events.

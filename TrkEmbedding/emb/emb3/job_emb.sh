@@ -18,7 +18,7 @@
 # macros of the matching data production: prod591 = ana591_2026p007, prod581 = ana581_2026p005) -> analysis (REL_ANA).
 # Releases default to ana.591 (config REL_RECO / REL_SIM / REL_ANA).
 # All outputs (incl. sim and embedded DSTs) are written on the worker scratch disk and copied to $D/out/<RUN>/<tag> at the end.
-# args: RUN SEG CHUNK NEV [CONFIG=$D/emb.cfg] [SHIFT=7]
+# args: RUN SEG CHUNK NEV [CONFIG=$D/emb.cfg] [SHIFT]   (TPC merge shift: config TPCSHIFT > SHIFT > lut/tpcshift_<tag>.txt > 7)
 RUN=$1; SEG=$2; CH=$3; N=$4
 T=${EMBTOP:-/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding}; D=$T/emb; C=$D/code; A=$D/allv; V=$D/v2l/code
 CFG=${5:-$D/emb.cfg}; SH=${6:-7}
@@ -76,6 +76,9 @@ if [ "$DBT" = 2026p005 ]; then [ -n "$SIMSHIFT" ] || { SIMSHIFT=$D/shift/shift_t
 export SIMSHIFT SIMTPCSHIFT
 # static TPC distortion map for pass 1: fwd<run>_static_<tag>.root if present (map from the PolySeeding inputs of that tag), else fwd<run>_static.root
 DIST=$D/lut/fwd${RUN}_static_$DBT.root; [ -s $DIST ] || DIST=$D/lut/fwd${RUN}_static.root; MASK=$D/mask/tpcdead_$RUN.txt
+SMAP=$D/lut/fwd${RUN}_${DBT}_segmap.txt; if [ -s $SMAP ]; then n=$(awk -v s=$SEG '$1 !~ /^#/ && $1 <= s && s <= $2 {print $3}' $SMAP); [ -n "$n" ] && [ -s $D/lut/$n.root ] && DIST=$D/lut/$n.root; fi   # [emb-591] kEff-bin map of this segment (runs with a large GEM-current spread)
+STAB=$D/lut/tpcshift_$DBT.txt; SHSRC="script default"; [ -n "$6" ] && SHSRC="argument"   # [emb-shift] per-run TPC merge shift: cfg TPCSHIFT > argument 6 > table lut/tpcshift_<tag>.txt > 7 (tags without a table)
+if [ -n "$TPCSHIFT" ]; then SHSRC="config TPCSHIFT"; elif [ -z "$6" ] && [ -s $STAB ]; then s=$(awk -v r=$RUN '$1 == r {print $2}' $STAB); [ -n "$s" ] || { echo "EMBJOB STOP: run $RUN not in $STAB (measure its shift or set TPCSHIFT= in the config)"; exit 2; }; SH=$s; SHSRC="table $(basename $STAB)"; fi
 TAG=w${KEY}${RUN}_s${S5}_c${CH}; OD=${EMBOUT:-$D/out/$RUN}/$TAG; mkdir -p $OD; SKIP=$(( CH * N )); SEED=$(( 300000 + (RUN % 1000) * 1000000 + SEG * 10 + CH ))
 WK=${_CONDOR_SCRATCH_DIR:-/tmp/yz_emb_$$}/work; mkdir -p $WK; cd $WK; cp $A/vtxdump2.C .
 LOG=$(lio_out $OD/log_$TAG.txt); V0=$(lio_out $OD/vtx0_$TAG.txt); VX=$(lio_out $OD/vtxx_$TAG.txt); PAIRS=$(lio_out $OD/pairs_$TAG.root)
@@ -84,6 +87,7 @@ S0=$(lio_out $OD/sim0_$TAG.root); SX=$(lio_out $OD/simx_$TAG.root); EMB=$(lio_ou
 echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SPN (pid $PID, $KIND) pT $PT0-$PT1 y $Y0..$Y1$( [ $KIND = v0 ] && echo " L_xy<=$LXY") | shift $SH seed $SEED host $(hostname)" > $LOG
 [ -n "$PYM" ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$( [ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >> $LOG
 echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $( [ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >> $LOG
+echo "EMBJOB TPC time-bin shift $SH ($SHSRC)" >> $LOG
 t0=$(date +%s); st=0
 [ -s $DIST ] || { echo "EMBJOB STOP: no distortion map $DIST" >> $LOG; st=2; }
 [ -s $MASK ] || { echo "EMBJOB STOP: no TPC dead map $MASK" >> $LOG; st=2; }

@@ -1,0 +1,33 @@
+# TPC merge time-bin shift (EMBTPCSHIFT) per run for ana.591 + CDB 2026p007, valid for the maps built with the run's CDB drift velocity
+# (lut/vdrift_2026p007.txt; maps lut/fwd<run>_static_2026p007*.root of 2026-12-22). Read by emb3/job_emb.sh and HF code/emb6/job_emb8*.sh;
+# override: TPCSHIFT=<n> (config file / submit-file environment). Re-measure after any map rebuild (xing/trkdiag2.C + tsdz2.C).
+# run shift basis
+79516 7 measured: 16 chunks at shift 7, TPC-Si dz0 -0.22/+0.22 cm (best 7.5)
+80879 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80880 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80902 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80903 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80904 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80905 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80906 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80908 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80909 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+80913 8 measured: best 7.6-7.7 (dz0 +0.16/-0.13 cm at shift 8)
+80915 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81556 8 measured: best 7.6 (dz0 +0.15/-0.16 cm at shift 8)
+81558 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81560 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81562 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81566 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81575 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81576 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81577 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81580 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81581 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81583 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81584 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81585 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81586 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81600 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81601 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
+81609 8 inferred: same CDB drift velocity (0.0076101) and TPC time offset as 80913/81556, not measured
