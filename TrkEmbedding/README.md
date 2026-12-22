@@ -81,15 +81,15 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
 ## Per-run inputs for ana.591 + 2026p007: the p+p runs after 79516
 
 The 28 later p+p runs with ana.591 tracks (80879–81609) need their own drift velocity, distortion map, merge time shift and dead-pad mask.
-The tables are in the repository; the maps are not (about 43 MB) and are built once with the list below.
+The tables and the 31 maps (about 37 MB) are in the repository; the list below rebuilds the maps.
 
 - **Drift velocity, `emb/lut/vdrift_2026p007.txt`.** CDB value per run (`TpcReadoutInit`, made with `emb/prep/vdtab.C`): 0.0073840 cm/ns for
   79516 and 0.0076101 cm/ns for the 28 later runs. `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's
   z distortion, and stops for an ana.591 run that is not in the table. The simulation drifts with the run's CDB velocity, so a map built with
   another velocity (the old fixed 0.007384) has a z scale error: TPC-seed η − silicon-seed η = −(Δv/v)·tanh η, an η-dependent charge-odd pT
   bias of about ±2%, and a merge shift that looks run dependent (15 instead of 8).
-- **Maps, `emb/lut/fwd<run>_static_2026p007*.root`.** Build with `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `emb/prep` (31 maps,
-  about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with the values read from the ana.591 reco `InitRun` of each run
+- **Maps, `emb/lut/fwd<run>_static_2026p007*.root`** (31 maps, built 2026-12-22 with the run's drift velocity). Rebuild with
+  `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `emb/prep` (about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with the values read from the ana.591 reco `InitRun` of each run
   (`job_prep.sh init RUN SEG CFG`). Runs 81556 and 81600 have two kEff-bin maps each; `emb/lut/fwd<run>_2026p007_segmap.txt`
   (`seg_first seg_last map`) tells `job_emb.sh` which one a segment uses. `fwd81556_static_2026p007_tol110` is 81556 with kEff × 1.10, for
   tolerance tests only. `emb/prep/mapdiff.C` compares two maps bin by bin.
