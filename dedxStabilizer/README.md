@@ -263,9 +263,105 @@ electron composition in each momentum slice:
 | 1.5σ | 0.85 | 0.86 / 0.62 | 0.54 / 0.94 | 0.82 | 0.46 / 0.95 |
 
 The gate check PDFs, [p+p](tables/v002/dedxGates_stabilized_ana591_pp.pdf) and
-[O+O](tables/v002/dedxGates_stabilized_ana591_oo.pdf), show the gates on the data, D = dE/dx − μ<sub>X</sub> for each species, the fit against βγ, the widths, momentum slices, the gate
-composition and the n<sub>σ</sub> scan. The composition fit is only reliable between about 0.21 and 0.9 GeV/c; the
+[O+O](tables/v002/dedxGates_stabilized_ana591_oo.pdf), have 17 pages. Page 1 repeats the figure above; page 2 shows
+D = dE/dx − μ<sub>X</sub> for each species X, where the band of X is flat at zero (pages 3 and 4: both again on a
+linear momentum axis). Pages 5-11 show the fit against βγ, the widths, momentum slices, the gate composition and the
+n<sub>σ</sub> scan, and pages 12-17 the light nuclei (section 2.8). The composition fit is only reliable between about 0.21 and 0.9 GeV/c; the
 proton "purity" above 1 at low momentum is a known artifact of that fit, not of the gates.
+
+### 2.8 dE/dx gates for light nuclei
+
+**Light nuclei do not follow the dE/dx model that pions, kaons and protons all obey.** For the light hadrons one curve
+in βγ describes all three species: the ALEPH function of section 2.6 times an exponential factor that matters only below
+about 0.2 GeV/c. If dE/dx depended only on βγ and charge, the peak of a nucleus with charge z would lie at z² times this
+curve at βγ = zp/m, where p is the recorded momentum (the tracking assumes charge 1, so p is the true momentum divided
+by z). It does not: protons lie on the curve within about ±1% up to βγ ≈ 0.6, but deuterons and tritons at the same βγ
+lie clearly below it, and the more so the slower they are:
+
+![measured dE/dx peaks of protons, deuterons and tritons divided by the pi-K-p curve, p+p and O+O](plots/dedx_nuclei_sag.png)
+
+The deuteron peak is about 10% low at βγ = 0.2, 6–7% low at 0.3 and 3–4% low at 0.55; the triton peak is about 17% low
+at 0.2 and 23% or more at 0.13. The peaks come from 26,740 p+p files (23 runs) and 11,351 O+O files (5 runs), with about
+50 million deuterons in each system, so the errors are not statistical: each peak was fitted with two descriptions of the
+background below it, an exponential and the scaled spectrum of the negative tracks, and the error bar is half the
+difference, with 0.5% added. Points are shown where the two agree well enough to be useful, up to βγ ≈ 0.6 (d) and 0.3 (t).
+
+**The position and width of the deuteron peak depend on the luminosity.** Between low-rate p+p runs (79569, 79571, 79572)
+and the higher-rate runs that dominate the p+p sample, the deuteron peak moves down by 1–2% and its relative width grows
+from about 12% to 14% (at 0.75 GeV/c). The proton peak also widens, from 13.7% to 14.7% at 0.6 GeV/c (15.9% in O+O), but
+its position does not move. The stabilization fixes the position of the light-hadron peaks, not their widths, and it does
+not fully correct the much larger dE/dx of slow nuclei. The reason is not known. The gates below are averages over the
+runs used; for a precise deuteron analysis at one luminosity, check the peak in those runs.
+
+The cause of the sag is not known. Tritons sag more than deuterons, as would be expected if the curve, which is fixed by
+protons at low βγ, had absorbed an effect of the proton's energy loss, but this has not been tested. The gates are
+therefore set to the data: the curve is multiplied by
+
+S = 1 − a · (βγ)<sup>−B</sup>
+
+with a and B fitted separately to the deuteron and the triton peaks (lines in the figure). Protons have S = 1. Deuteron
+ratios that stay flat above βγ = 0.3 do not describe the points; whether the ratio returns to 1 at high βγ, as this
+form does, or levels off slightly below 1 cannot be decided with these data.
+
+| | a | B | χ²/ndf |
+|---|---|---|---|
+| d, p+p | 0.0223 | 0.940 | 2.7/12 |
+| d, O+O | 0.0275 | 0.735 | 7.2/12 |
+| t, p+p | 0.0186 | 1.384 | 0.2/7 |
+| t, O+O | 0.0274 | 1.093 | 0.8/8 |
+
+The χ² are small because the errors are mostly the difference between the two background descriptions, which changes
+smoothly from point to point.
+
+![stabilized dE/dx of positive tracks with the pi, K, p, d and t gates, p+p and O+O](plots/dedx_nuclei_gates.png)
+
+Momentum on a logarithmic axis; the same on a linear axis: [PNG](plots/dedx_nuclei_gates_linx.png). This is a wider
+view of the stabilized dE/dx against momentum for positive tracks, with the gates of pions (black), kaons (blue),
+protons (red), deuterons (green) and tritons (magenta), in p+p (left) and O+O (right). The deuteron band is clear from
+about 0.35 to 1.3 GeV/c; the triton band is seen above it from about 0.35 to 0.8 GeV/c. No nucleus band is visible
+above that, up to 3 GeV/c; the d and t gates are drawn dashed where they are extrapolated, above the last measured
+point of their lower edges (1.6 and 1.95 GeV/c).
+
+The gates files of section 2.7 now also contain these gates, for deuterons (`d`) and tritons (`t`), and extrapolated ones
+for ³He (`h`) and α (`a`). They do not affect KFParticle (if patched, see section 3.2), which reads the light-hadron
+gates by name; the light-hadron gates themselves are unchanged. The same files can be used in [Corral](../Corral).
+
+The upper edges are at +3σ, with the widths of section 2.7. A fixed number of σ does not work for the lower edges: the
+distance to the next lighter species changes quickly with momentum. The lower edge is instead placed where the nucleus
+and the background below it are equally abundant, measured in each momentum slice and described by a smooth function
+(levelling off at the centre + 1σ for d and at the centre for t). For deuterons the background is the tail of the
+protons, taken from the negative tracks, which contain very few antideuterons, scaled to the proton peak; for tritons
+it is what remains after subtracting the triton peak.
+
+| lower edge (σ below the centre) at p = | 0.4 | 0.5 | 0.8 | 1.05 | 1.4 | 1.6 GeV/c |
+|---|---|---|---|---|---|---|
+| d, p+p | 2.3 | 2.3 | 2.1 | 1.7 | 0.8 | −0.1 |
+| d, O+O | 2.1 | 2.1 | 1.8 | 1.4 | 0.3 | −0.6 |
+| t, p+p | 0.5 | 1.1 | 1.3 | 1.1 | 0.8 | 0.7 |
+| t, O+O | 0.8 | 1.2 | 1.2 | 1.0 | 0.8 | 0.6 |
+
+What to keep in mind when using these gates:
+
+- **Use the momentum of the TPC seed**, not of the full track, for deuterons and tritons. In the deuteron gate the two
+  differ by more than 10% for 35% of the tracks at 0.45 GeV/c and 57% at 1.25 GeV/c (p+p), probably because nuclei
+  knocked out of material are matched to unrelated silicon hits. The gates were made with the seed momentum.
+- **Most of these deuterons and tritons are probably not from the collision.** They are seen almost only with positive charge,
+  as expected for nuclei knocked out of the detector material. The gates select the species, not the origin: use a tight
+  DCA cut for primary nuclei.
+- **Above about 1.2 GeV/c** the deuteron band merges into the protons. Use the gate exclusively there (reject tracks
+  that are also in the proton gate).
+- **³He and α are not measured.** No peak is seen, so their gates (±3σ) are an extrapolation of the curve and
+  of S (with a scaled by 1 − z²m<sub>p</sub>/m from d and t together, which puts ³He about 5% above the
+  z²-scaled curve at 0.4 GeV/c and leaves α on it), and are not drawn. Their true momentum is twice the recorded one; the gates take the recorded momentum.
+- **Charge 2:** `z2_line` runs between the tritons and the expected ³He band, at equal distance in σ from both. Tracks
+  above it are charge-2 candidates. The two are more than 1.5σ from the line only above `z2_line_pmin`, 1.57 GeV/c
+  (p+p) and 1.61 GeV/c (O+O); this line also rests on the ³He extrapolation.
+- **Range:** each gate is valid above `<species>_pmin` (βγ = 0.13, where the measured points end): 0.24 (d), 0.37 (t),
+  0.18 (³He) and 0.24 GeV/c (α). `TF1::Eval` does not enforce this. The lower edges were measured up to 1.6 (d) and 1.95 GeV/c (t);
+  above that they are an extrapolation.
+
+A future production may change the sag; a, B and the lower edges are then derived again with `deriveNucleiGates.C`
+(section 4, step 5).
 
 ## 3. How to use
 
@@ -362,7 +458,11 @@ disjoint sets of segments per run.
    only file the stabilizer needs.
 5. **Gates:** `gateHists.C+("<residual pass seeds>","<table>","gh_<run>.root")` per file (fills the stabilized dE/dx
    exactly as the stabilizer computes it), `hadd`, then
-   `deriveGates.C+("gh_sum.root","dedxGates.root","p+p","4,4,2,3,3,3")` (O+O: start values in its header).
+   `deriveGates.C+("gh_sum.root","dedxGates.root","p+p","4,4,2,3,3,3")` (O+O: start values in its header). Light nuclei:
+   `deriveNucleiGates.C+("gh_sum.root","dedxGates.root","<out>","p+p","dedxGates.pdf")` writes `<out>.root`, the same
+   gates file with the nuclei added, and `<out>.pdf`, the check PDF with six more pages.
+   The v002 nuclei gates were made with the same histograms filled from analysis trees of the full data set (same track
+   cuts and binning, momentum of the TPC seed).
 6. **Checks:** `corrClosure.C` on segments used in none of the passes (section 2.2), `plotTimeline.C` (the figure at
    the top), and the gates PDF of `deriveGates.C`.
 
@@ -388,7 +488,8 @@ segment (`segHi` −1 = open end; status as in section 2.4). It is what the job 
 
 **Gates file** `tables/<version>/dedxGates_stabilized_<prod>_<system>.root`: `TF1` `pi_lo`, `pi_hi`, `K_lo`, `K_hi`,
 `p_lo`, `p_hi` (gates, dE/dx against |p|), `pi_band`, `K_band`, `p_band` (centres), the measured points and a `TNamed
-settings` with all fit results.
+settings` with all fit results. Light nuclei (section 2.8): the same three functions for `d`, `t`, `h` (³He) and `a`
+(α), the lowest valid momentum `<species>_pmin`, `z2_line` and `z2_line_pmin`, the measured points and `settings_nuclei`.
 
 **Versions:** `tables/v002` (current): z/angle and time correction, gates from the common curve. `tables/v001`:
 time correction only, per-species gates; kept for reference and for results already made with it. A v001 table
@@ -424,6 +525,11 @@ whole run would likely be good enough; this would need a run-level option in `ma
 peaks below about 0.2 GeV/c that is a property of the dE/dx measurement, not of the particle species. Understanding it
 (cluster counts and path-length corrections for strongly curling tracks) could remove the factor.
 
+**Light nuclei.** The sag of the deuteron and triton peaks below the π-K-p curve (section 2.8) is described, not
+explained. A simulation of the energy loss before and inside the TPC would test the z²/m picture, and with it the
+extrapolation to ³He and α. Most of the measured nuclei probably come from detector
+material; a sample of primary nuclei would show whether they behave the same.
+
 **Finer cluster map.** The map is per run, TPC side and module (R1, R2, R3). Pad-row or sector granularity,
 or a map that follows dead or hot regions, would need more events per run but uses the same machinery.
 
@@ -447,7 +553,7 @@ calibration a single job.
 | directory | |
 |---|---|
 | `module/` | `DedxStabilizer` (SubsysReco), `TrackDedxMap` (node object), `DedxClusterCorr.h` (the shared per-track dE/dx with cluster correction), build files |
-| `observer/` | `DedxObserver` (SubsysReco) and its Fun4All macro; `buildCorrMap.C`, `trackResid.C` (z/angle correction); `summarizeObs2.C`, `makeDedxTable.C` (table); `gateHists.C`, `deriveGates.C` (gates); `corrClosure.C`, `plotTimeline.C` (checks and figures); `summarizeObs.C` (per-run z-curves); `dedxReferenceCurves.root` (start values) |
+| `observer/` | `DedxObserver` (SubsysReco) and its Fun4All macro; `buildCorrMap.C`, `trackResid.C` (z/angle correction); `summarizeObs2.C`, `makeDedxTable.C` (table); `gateHists.C`, `deriveGates.C`, `deriveNucleiGates.C` (gates); `corrClosure.C`, `plotTimeline.C` (checks and figures); `summarizeObs.C` (per-run z-curves); `dedxReferenceCurves.root` (start values) |
 | `scripts/` | `dedx_filter_chunks.sh`, `DedxSegmentStatus.h` |
 | `tables/` | per calibration version: tables, status files and gates (with check PDFs) per production and system |
 | `KFP_Changes/` | KFParticle patch and its README |

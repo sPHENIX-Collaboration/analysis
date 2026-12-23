@@ -71,6 +71,12 @@ void gateHists(const char *in, const char *table, const char *out)
   TFile fo(out, "RECREATE");
   auto *hRaw = new TH2F("hRaw", "raw;p (GeV/c);dE/dx", np, pb, 3000, 0, 6000);
   auto *hStab = new TH2F("hStab", "stabilized;p (GeV/c);dE/dx", np, pb, 3000, 0, 6000);
+  // wide view split by charge, for the light nuclei (deriveNucleiGates.C): p to 5 GeV/c, dE/dx to 24000
+  const int npw = 138;
+  double pbw[npw + 1];
+  for (int i = 0; i <= npw; ++i) pbw[i] = 0.1 * std::pow(30., double(i) / np);
+  auto *hPos = new TH2F("hStabPos", "stabilized, q > 0;p (GeV/c);dE/dx", npw, pbw, 2400, 0, 24000);
+  auto *hNeg = new TH2F("hStabNeg", "stabilized, q < 0;p (GeV/c);dE/dx", npw, pbw, 2400, 0, 24000);
   int curRun = -1, curSeg = -1;
   bool ok = false;
   double g = 1, d = 0;
@@ -101,7 +107,9 @@ void gateHists(const char *in, const char *table, const char *out)
     if (corr && corrst != 2) continue;
     ++nOk;
     hRaw->Fill(p, dedx);
-    hStab->Fill(p, ((corr ? dedxc * map->trackFactor(std::abs(eta)) : dedx) - d) / g);
+    const double v = ((corr ? dedxc * map->trackFactor(std::abs(eta)) : dedx) - d) / g;
+    hStab->Fill(p, v);
+    (q > 0 ? hPos : hNeg)->Fill(p, v);
   }
   fo.Write();
   std::cout << "GATEHISTS " << in << ": " << nIn << " seeds, " << nOk << " in calibrated segments" << std::endl;
