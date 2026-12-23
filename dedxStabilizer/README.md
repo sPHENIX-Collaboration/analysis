@@ -353,12 +353,14 @@ What to keep in mind when using these gates:
   differ by more than 10% for 35% of the tracks at 0.45 GeV/c and 57% at 1.25 GeV/c (p+p), probably because nuclei
   knocked out of material are matched to unrelated silicon hits. The gates were made with the seed momentum. The
   [Collect](../Collect) trees contain it: `p = seedpt * cosh(seedeta)`, with the azimuth in `seedphi`.
-- **Most of these deuterons and tritons are probably not from the collision.** They are seen almost only with positive charge,
-  as expected for nuclei knocked out of the detector material. The gates select the species, not the origin: use a tight
-  DCA cut for primary nuclei.
+- **Most of these deuterons and tritons are probably not from the collision.** They are seen almost only with positive
+  charge, as expected for nuclei knocked out of the detector material. The gates select the species, not the origin. A
+  tight DCA cut to the primary vertex is needed, but even then, most deuterons with p<sub>T</sub>/A below about 0.5
+  GeV/c come from spallation in the pipe and detectors, and the contamination remains significant above that.
 - **Above about 1.2 GeV/c** the deuteron band merges into the protons. Use the gate exclusively there (reject tracks
   that are also in the proton gate).
-- **No gates for charge 2.** No ³He or α peak is seen in these data, so there is nothing to set their gates with.
+- **No gates for charge 2.** No ³He or α peak is seen in the limited samples studied so far, so there is
+  nothing to set their gates with.
 - **Range:** each gate is valid above `<species>_pmin` (βγ = 0.13, where the measured points end): 0.24 (d) and
   0.37 GeV/c (t). `TF1::Eval` does not enforce this. The lower edges were measured up to 1.6 (d) and 1.95 GeV/c (t);
   above that they are an extrapolation.
