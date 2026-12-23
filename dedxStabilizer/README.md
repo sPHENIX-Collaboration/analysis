@@ -273,10 +273,9 @@ proton "purity" above 1 at low momentum is a known artifact of that fit, not of 
 
 **Light nuclei do not follow the dE/dx model that pions, kaons and protons all obey.** For the light hadrons one curve
 in βγ describes all three species: the ALEPH function of section 2.6 times an exponential factor that matters only below
-about 0.2 GeV/c. If dE/dx depended only on βγ and charge, the peak of a nucleus with charge z would lie at z² times this
-curve at βγ = zp/m, where p is the recorded momentum (the tracking assumes charge 1, so p is the true momentum divided
-by z). It does not: protons lie on the curve within about ±1% up to βγ ≈ 0.6, but deuterons and tritons at the same βγ
-lie clearly below it, and the more so the slower they are:
+about 0.2 GeV/c. Deuterons and tritons also have charge 1, so if dE/dx depended only on βγ and charge, their peaks
+would lie on the same curve. They do not: protons lie on the curve within about ±1% up to βγ ≈ 0.6, but deuterons and
+tritons at the same βγ lie clearly below it, and the more so the slower they are:
 
 ![measured dE/dx peaks of protons, deuterons and tritons divided by the pi-K-p curve, p+p and O+O](plots/dedx_nuclei_sag.png)
 
@@ -322,9 +321,17 @@ about 0.35 to 1.3 GeV/c; the triton band is seen above it from about 0.35 to 0.8
 above that, up to 3 GeV/c; the d and t gates are drawn dashed where they are extrapolated, above the last measured
 point of their lower edges (1.6 and 1.95 GeV/c).
 
-The gates files of section 2.7 now also contain these gates, for deuterons (`d`) and tritons (`t`), and extrapolated ones
-for ³He (`h`) and α (`a`). They do not affect KFParticle (if patched, see section 3.2), which reads the light-hadron
-gates by name; the light-hadron gates themselves are unchanged. The same files can be used in [Corral](../Corral).
+![dE/dx in four momentum slices for positive and negative tracks, with the d and t gates, p+p and O+O](plots/dedx_nuclei_slices.png)
+
+The same data in four momentum slices, for positive (black) and negative (blue) tracks, p+p (top) and O+O (bottom). The
+vertical lines are the edges of the deuteron (green) and triton (magenta) gates. Pions and kaons are about equally
+abundant in both charges, while the deuteron and triton peaks nearly vanish for negative tracks: most of these nuclei
+are probably knocked out of the detector material. The small bump at the deuteron position for negative tracks in p+p
+is probably from antideuterons.
+
+The gates files of section 2.7 now also contain these gates, for deuterons (`d`) and tritons (`t`). They do not affect
+KFParticle (if patched, see section 3.2), which reads the light-hadron gates by name; the light-hadron gates
+themselves are unchanged. The same files can be used in [Corral](../Corral).
 
 The upper edges are at +3σ, with the widths of section 2.7. A fixed number of σ does not work for the lower edges: the
 distance to the next lighter species changes quickly with momentum. The lower edge is instead placed where the nucleus
@@ -344,20 +351,16 @@ What to keep in mind when using these gates:
 
 - **Use the momentum of the TPC seed**, not of the full track, for deuterons and tritons. In the deuteron gate the two
   differ by more than 10% for 35% of the tracks at 0.45 GeV/c and 57% at 1.25 GeV/c (p+p), probably because nuclei
-  knocked out of material are matched to unrelated silicon hits. The gates were made with the seed momentum.
+  knocked out of material are matched to unrelated silicon hits. The gates were made with the seed momentum. The
+  [Collect](../Collect) trees contain it: `p = seedpt * cosh(seedeta)`, with the azimuth in `seedphi`.
 - **Most of these deuterons and tritons are probably not from the collision.** They are seen almost only with positive charge,
   as expected for nuclei knocked out of the detector material. The gates select the species, not the origin: use a tight
   DCA cut for primary nuclei.
 - **Above about 1.2 GeV/c** the deuteron band merges into the protons. Use the gate exclusively there (reject tracks
   that are also in the proton gate).
-- **³He and α are not measured.** No peak is seen, so their gates (±3σ) are an extrapolation of the curve and
-  of S (with a scaled by 1 − z²m<sub>p</sub>/m from d and t together, which puts ³He about 5% above the
-  z²-scaled curve at 0.4 GeV/c and leaves α on it), and are not drawn. Their true momentum is twice the recorded one; the gates take the recorded momentum.
-- **Charge 2:** `z2_line` runs between the tritons and the expected ³He band, at equal distance in σ from both. Tracks
-  above it are charge-2 candidates. The two are more than 1.5σ from the line only above `z2_line_pmin`, 1.57 GeV/c
-  (p+p) and 1.61 GeV/c (O+O); this line also rests on the ³He extrapolation.
-- **Range:** each gate is valid above `<species>_pmin` (βγ = 0.13, where the measured points end): 0.24 (d), 0.37 (t),
-  0.18 (³He) and 0.24 GeV/c (α). `TF1::Eval` does not enforce this. The lower edges were measured up to 1.6 (d) and 1.95 GeV/c (t);
+- **No gates for charge 2.** No ³He or α peak is seen in these data, so there is nothing to set their gates with.
+- **Range:** each gate is valid above `<species>_pmin` (βγ = 0.13, where the measured points end): 0.24 (d) and
+  0.37 GeV/c (t). `TF1::Eval` does not enforce this. The lower edges were measured up to 1.6 (d) and 1.95 GeV/c (t);
   above that they are an extrapolation.
 
 A future production may change the sag; a, B and the lower edges are then derived again with `deriveNucleiGates.C`
@@ -488,8 +491,8 @@ segment (`segHi` −1 = open end; status as in section 2.4). It is what the job 
 
 **Gates file** `tables/<version>/dedxGates_stabilized_<prod>_<system>.root`: `TF1` `pi_lo`, `pi_hi`, `K_lo`, `K_hi`,
 `p_lo`, `p_hi` (gates, dE/dx against |p|), `pi_band`, `K_band`, `p_band` (centres), the measured points and a `TNamed
-settings` with all fit results. Light nuclei (section 2.8): the same three functions for `d`, `t`, `h` (³He) and `a`
-(α), the lowest valid momentum `<species>_pmin`, `z2_line` and `z2_line_pmin`, the measured points and `settings_nuclei`.
+settings` with all fit results. Light nuclei (section 2.8): the same three functions for `d` and `t`, the lowest
+valid momentum `d_pmin` and `t_pmin`, the measured points and `settings_nuclei`.
 
 **Versions:** `tables/v002` (current): z/angle and time correction, gates from the common curve. `tables/v001`:
 time correction only, per-species gates; kept for reference and for results already made with it. A v001 table
@@ -526,8 +529,8 @@ peaks below about 0.2 GeV/c that is a property of the dE/dx measurement, not of 
 (cluster counts and path-length corrections for strongly curling tracks) could remove the factor.
 
 **Light nuclei.** The sag of the deuteron and triton peaks below the π-K-p curve (section 2.8) is described, not
-explained. A simulation of the energy loss before and inside the TPC would test the z²/m picture, and with it the
-extrapolation to ³He and α. Most of the measured nuclei probably come from detector
+explained. A simulation of the energy loss before and inside the TPC would test whether it is the
+energy loss. Most of the measured nuclei probably come from detector
 material; a sample of primary nuclei would show whether they behave the same.
 
 **Finer cluster map.** The map is per run, TPC side and module (R1, R2, R3). Pad-row or sector granularity,

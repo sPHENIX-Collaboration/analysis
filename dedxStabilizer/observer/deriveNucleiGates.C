@@ -1,28 +1,25 @@
-// deriveNucleiGates.C: dE/dx gates for light nuclei (d, t, 3He, alpha), added to a gates file made by deriveGates.C.
+// deriveNucleiGates.C: dE/dx gates for deuterons and tritons, added to a gates file made by deriveGates.C.
 //
-// Centre of a nucleus with mass m and charge z at the recorded momentum p (the tracker assumes charge 1: p = p_true / z):
-//   mu(p) = S * z^2 ALEPH(bg) (1 - d exp(-p/p0)),   bg = z p / m,   S = 1 - a max(bg, 0.13)^-B
+// Centre of a nucleus with mass m at momentum p:
+//   mu(p) = S * ALEPH(bg) (1 - d exp(-p/p0)),   bg = p / m,   S = 1 - a max(bg, 0.13)^-B
 // ALEPH curve, low-momentum factor and widths are those of the pi/K/p gates in the input file. S is the sag of the nuclei below
 // that curve: a and B are fitted to the measured peaks (q > 0), separately for d and t. A peak is the middle of the fits with two
 // descriptions of the background (exponential; scaled q < 0 spectrum), half their difference is its uncertainty.
-// 3He and alpha are extrapolated with a = (1 - z^2 m_p/m) A, A and B from d and t together; no peak is measured.
 // p should be the momentum of the TPC seed: the full-track momentum is wrong for many nuclei knocked out of material.
 // Gates: upper edge +3 sigma. Lower edges of d and t: -n(p) sigma, with n(p) fitted to the momentum-dependent point where the
 // species equals the background from the lighter one (d: q < 0 spectrum scaled to the proton peak; t: data - t peak).
-// 3He and alpha: -3 sigma. z2_line: equal distance in sigma from t and 3He; tracks above it have charge 2 (p > z2_line_pmin).
 // Gates are valid above <species>_pmin (bg = 0.13, end of the data; the ALEPH form turns over at bg ~ 0.1).
 //
 // Input: gateHists.C output summed over runs (hStabPos, hStabNeg) and the gates file of deriveGates.C.
-// Output: <out>.root = all objects of the gates file, unchanged, + {d,t,h,a}_{band,lo,hi}, <species>_pmin, z2_line,
-// z2_line_pmin, measured points, settings_nuclei; <out>.pdf = check pages, after the pages of gatesPdf if one is given.
+// Output: <out>.root = all objects of the gates file, unchanged, + {d,t}_{band,lo,hi}, d_pmin, t_pmin,
+// measured points, settings_nuclei; <out>.pdf = check pages, after the pages of gatesPdf if one is given.
 //   root -b -q -l 'deriveNucleiGates.C+("gh_sum_pp.root","dedxGates_pp.root","out_pp","p+p","dedxGates_pp.pdf")'
 // Figures for p+p | O+O side by side, from two output files:
 //   root -b -q -l -e '.L deriveNucleiGates.C+' -e 'nucleiFigures("gh_sum_pp.root","out_pp.root","gh_sum_oo.root","out_oo.root","plots/")'
+// and nucleiSlices(...) with the same arguments.
 #include <TCanvas.h>
 #include <TF1.h>
-#include <TF2.h>
 #include <TFile.h>
-#include <TGraph2DErrors.h>
 #include <TGraphErrors.h>
 #include <TH1D.h>
 #include <TH2F.h>
@@ -47,12 +44,11 @@
 
 namespace nuc
 {
-  const int N = 7, ND = 5;  // species; the first ND are drawn (no data to compare 3He and alpha with)
-  const char *kSp[N] = {"pi", "K", "p", "d", "t", "h", "a"};
-  const char *kTex[N] = {"#pi", "K", "p", "d", "t", "^{3}He", "#alpha"};
-  const double kM[N] = {0.13957, 0.49368, 0.93827, 1.87561, 2.80892, 2.80839, 3.72738};
-  const int kZ[N] = {1, 1, 1, 1, 1, 2, 2};
-  const int kCol[N] = {kBlack, kBlue + 1, kRed + 1, kGreen + 2, kMagenta + 1, kOrange + 7, kCyan + 2};
+  const int N = 5;  // species
+  const char *kSp[N] = {"pi", "K", "p", "d", "t"};
+  const char *kTex[N] = {"#pi", "K", "p", "d", "t"};
+  const double kM[N] = {0.13957, 0.49368, 0.93827, 1.87561, 2.80892};
+  const int kCol[N] = {kBlack, kBlue + 1, kRed + 1, kGreen + 2, kMagenta + 1};
   const double kBgMin = 0.13;
   double kA[N] = {0}, kB[N] = {0};         // sag, 0 for pi, K, p
   double q[5], lpD, lpP0, w[2][2], muMip;  // curve and widths of the gates file
@@ -62,17 +58,17 @@ namespace nuc
     const double b = bg / std::sqrt(1 + bg * bg);
     return q[0] / std::pow(b, q[3]) * (q[1] - std::pow(b, q[3]) - std::log(q[2] + std::pow(1 / bg, q[4])));
   }
-  double curve(int s, double p) { return kZ[s] * kZ[s] * aleph(kZ[s] * p / kM[s]) * (1 - lpD * std::exp(-p / lpP0)); }
-  double sag(int s, double p) { return s < 3 ? 1 : 1 - kA[s] * std::pow(std::max(kBgMin, kZ[s] * p / kM[s]), -kB[s]); }
+  double curve(int s, double p) { return aleph(p / kM[s]) * (1 - lpD * std::exp(-p / lpP0)); }
+  double sag(int s, double p) { return s < 3 ? 1 : 1 - kA[s] * std::pow(std::max(kBgMin, p / kM[s]), -kB[s]); }
   double cen(int s, double p) { return sag(s, p) * curve(s, p); }
   double rel(int side, double m) { return w[side][0] * std::pow(m / muMip, w[side][1]); }  // sigma/mu, side 0 low, 1 high
   double sig(int side, int s, double p) { return cen(s, p) * rel(side, cen(s, p)); }
-  double pMin(int s) { return s < 3 ? 0.1 : kBgMin * kM[s] / kZ[s]; }
+  double pMin(int s) { return s < 3 ? 0.1 : kBgMin * kM[s]; }
   std::string bandStr(int s)
   {
-    const std::string bg = Form("(%d*x/%.6f)", kZ[s], kM[s]), b = Form("(%s/sqrt(1+%s*%s))", bg.c_str(), bg.c_str(), bg.c_str());
-    return Form("(1-(%.8g)*pow(TMath::Max(%.3f,%s),%.8g))*(1-%.8g*exp(-x/%.8g))*%d*%.8g/pow(%s,%.8g)*(%.8g-pow(%s,%.8g)-log(%.8g+pow(1/%s,%.8g)))", kA[s], kBgMin,
-                bg.c_str(), -kB[s], lpD, lpP0, kZ[s] * kZ[s], q[0], b.c_str(), q[3], q[1], b.c_str(), q[3], q[2], bg.c_str(), q[4]);
+    const std::string bg = Form("(x/%.6f)", kM[s]), b = Form("(%s/sqrt(1+%s*%s))", bg.c_str(), bg.c_str(), bg.c_str());
+    return Form("(1-(%.8g)*pow(TMath::Max(%.3f,%s),%.8g))*(1-%.8g*exp(-x/%.8g))*%.8g/pow(%s,%.8g)*(%.8g-pow(%s,%.8g)-log(%.8g+pow(1/%s,%.8g)))", kA[s], kBgMin,
+                bg.c_str(), -kB[s], lpD, lpP0, q[0], b.c_str(), q[3], q[1], b.c_str(), q[3], q[2], bg.c_str(), q[4]);
   }
   std::string relStr(int side, const std::string &c) { return Form("%.6g*pow((%s)/%.6g,%.6g)", w[side][0], c.c_str(), muMip, w[side][1]); }
   double bif(double x, double m, double sl, double sh) { return std::exp(-0.5 * std::pow((x - m) / (x < m ? sl : sh), 2)); }
@@ -86,6 +82,10 @@ namespace nuc
     double cK, cP, mm;
     return c && r && std::sscanf(c + 13, "%lf %lf %lf %lf %lf, c_K %lf, c_p %lf, d %lf, p0 %lf", q, q + 1, q + 2, q + 3, q + 4, &cK, &cP, &lpD, &lpP0) == 9 &&
            std::sscanf(r, "sigma_lo/mu = %lf*(centre/%lf)^%lf, sigma_hi/mu = %lf*(centre/%lf)^%lf", &w[0][0], &muMip, &w[0][1], &w[1][0], &mm, &w[1][1]) == 6;
+  }
+  void readSag(TFile &f)
+  {
+    std::sscanf(std::strstr(f.Get("settings_nuclei")->GetTitle(), "^-B, d: a ") + 10, "%lf, B %lf, t: a %lf, B %lf", &kA[3], &kB[3], &kA[4], &kB[4]);
   }
   void style(TGraph *g, int mk, int col)
   {
@@ -104,7 +104,7 @@ namespace nuc
   }
 }  // namespace nuc
 
-void deriveNucleiGates(const char *in, const char *gates, const char *out, const char *sys, const char *gatesPdf = "", double nHi = 3, double nLoHA = 3)
+void deriveNucleiGates(const char *in, const char *gates, const char *out, const char *sys, const char *gatesPdf = "", double nHi = 3)
 {
   using namespace nuc;
   gErrorIgnoreLevel = kError;
@@ -224,7 +224,7 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
     f->SetNpx(500);
     f->SetLineColor(kRed);
     f->Draw("same");
-    for (int s = 3; s < ND; ++s)
+    for (int s = 3; s < N; ++s)
     {
       auto *l = new TLine(curve(s, p), 0.3, curve(s, p), pr->GetMaximum());
       l->SetLineColor(kCol[s]);
@@ -233,21 +233,17 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
     }
   }
 
-  // ---- 2. sag: d and t separately; together with a mass scaling for 3He and alpha
+  // ---- 2. sag: d and t separately
   double sagChi[2] = {0, 0};
   {
-    TGraph2DErrors g2;
     for (int k = 0; k < 2; ++k)
     {
       TGraphErrors g;
       for (int j = 0; j < gR[k].GetN(); ++j)
       {
-        const int n = g2.GetN();
         const double bg = gR[k].GetX()[j] / kM[3 + k];
         g.SetPoint(j, bg, gR[k].GetY()[j]);
         g.SetPointError(j, 0, gR[k].GetEY()[j]);
-        g2.SetPoint(n, bg, kM[3 + k], gR[k].GetY()[j]);
-        g2.SetPointError(n, 0, 0, gR[k].GetEY()[j]);
       }
       TF1 f1("f1", "1-[0]*pow(x,-[1])", 0.1, 1);
       f1.SetParameters(0.02, 1.2);
@@ -257,15 +253,6 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
       sagChi[k] = f1.GetChisquare() / std::max(1, f1.GetNDF());
       std::printf("SAG %s a %.5f +- %.5f B %.4f +- %.4f chi2/ndf %.1f/%d\n", kSp[3 + k], kA[3 + k], f1.GetParError(0), kB[3 + k], f1.GetParError(1), f1.GetChisquare(), f1.GetNDF());
     }
-    TF2 f2("f2", "1-(1-0.93827/y)*[0]*pow(x,-[1])", 0.1, 1, 1, 4);
-    f2.SetParameters(0.05, 1);
-    g2.Fit(&f2, "QN0");
-    for (int s = 5; s < N; ++s)
-    {
-      kA[s] = (1 - kZ[s] * kZ[s] * kM[2] / kM[s]) * f2.GetParameter(0);
-      kB[s] = f2.GetParameter(1);
-    }
-    std::printf("SAG d+t (for 3He, alpha) A %.5f B %.4f chi2/ndf %.1f/%d\n", f2.GetParameter(0), f2.GetParameter(1), f2.GetChisquare(), f2.GetNDF());
   }
 
   // ---- 3. lower edges: n where the density of the species is half of the data. The functions level off smoothly at -1 (d) and 0 (t)
@@ -311,7 +298,7 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
   const std::string nStr[2] = {Form("(-1+log(1+exp(4*(%.5f-%.5f*pow(x,%.5f)+1)))/4)", fN[0].GetParameter(0), fN[0].GetParameter(1), fN[0].GetParameter(2)),
                                Form("(log(1+exp(4*(%.5f-(%.5f)*x-%.5f*exp(-x/%.5f))))/4)", fN[1].GetParameter(0), fN[1].GetParameter(1), fN[1].GetParameter(2), fN[1].GetParameter(3))};
 
-  // ---- 4. gates and the Z = 2 line
+  // ---- 4. gates
   TF1 *G[N][3];
   const char *suf[3] = {"_band", "_lo", "_hi"};
   for (int s = 0; s < N; ++s)
@@ -323,16 +310,10 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
         G[s][k] = (TF1 *) fg.Get(name.c_str());
         continue;
       }
-      const std::string c = bandStr(s), n = k == 2 ? Form("%.3f", nHi) : s < 5 ? nStr[s - 3] : Form("%.3f", nLoHA);
+      const std::string c = bandStr(s), n = k == 2 ? Form("%.3f", nHi) : nStr[s - 3];
       G[s][k] = new TF1(name.c_str(), (k == 0 ? c : "(" + c + ")*(1" + (k == 1 ? "-" : "+") + n + "*" + relStr(k - 1, c) + ")").c_str(), pMin(s), 10);
       G[s][k]->SetNpx(1000);
     }
-  const std::string ct = "(" + bandStr(4) + ")", ch = "(" + bandStr(5) + ")", st = ct + "*" + relStr(1, ct), sh = ch + "*" + relStr(0, ch);
-  TF1 zl("z2_line", ("(" + ct + "*" + sh + "+" + ch + "*" + st + ")/(" + st + "+" + sh + ")").c_str(), pMin(4), 10);
-  double zMin = 0;
-  for (double p = 0.8; p < 5 && !zMin; p += 0.01)
-    if ((cen(5, p) - cen(4, p)) / (sig(1, 4, p) + sig(0, 5, p)) > 1.5) zMin = p;
-  std::printf("Z2 LINE: t and 3He more than 1.5 sigma away above p = %.2f GeV/c\n", zMin);
 
   // purity (data-driven background) and efficiency (model shape) of the d and t gates
   for (int k = 0; k < 2; ++k)
@@ -357,7 +338,7 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
   // ---- 5. check pages
   auto drawGates = [&](double p1, const std::function<double(double, double)> &tr)
   {
-    for (int s = 0; s < ND; ++s)
+    for (int s = 0; s < N; ++s)
       for (int k = 0; k < 3; ++k) sample([&](double p) { return tr(p, G[s][k]->Eval(p)); }, pMin(s), p1, kCol[s], k ? 2 : 1, k ? 1 : 2)->Draw("L same");
   };
   const char *qn[2] = {"q > 0", "q < 0"};
@@ -391,12 +372,12 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
             if (const double n = h[i]->GetBinContent(ib, jb)) r->Fill(ax->GetBinCenter(ib), h[i]->GetYaxis()->GetBinCenter(jb) / cen(3, ax->GetBinCenter(ib)), n);
         r->GetXaxis()->SetRangeUser(0.3, 1.99);
         r->Draw("colz");
-        for (int s = 2; s < ND; ++s)
+        for (int s = 2; s < N; ++s)
           for (int k = 0; k < 3; ++k) sample([&](double p) { return G[s][k]->Eval(p) / cen(3, p); }, std::max(0.3, pMin(s)), 2, kCol[s], k ? 2 : 1, k ? 1 : 2)->Draw("L same");
       }
       auto *lg = new TLegend(0.72, 0.64, 0.86, 0.88);
       lg->SetFillStyle(0);
-      for (int s = pg ? 2 : 0; s < ND; ++s)
+      for (int s = pg ? 2 : 0; s < N; ++s)
       {
         auto *l = new TLine();
         l->SetLineColor(kCol[s]);
@@ -430,7 +411,7 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
         pr->Draw(k ? "hist same" : "hist");
         top = std::max(top, pr->GetMaximum());
       }
-      for (int s = 2; s < ND; ++s)
+      for (int s = 2; s < N; ++s)
         for (int k = 0; k < 3; ++k)
         {
           if (s == 2 && k) continue;
@@ -484,17 +465,14 @@ void deriveNucleiGates(const char *in, const char *gates, const char *out, const
       for (int k = 0; k < 3; ++k) G[s][k]->Write();
       TParameter<double>(Form("%s_pmin", kSp[s]), pMin(s)).Write();
     }
-    zl.Write();
-    TParameter<double>("z2_line_pmin", zMin).Write();
     gR[0].Write("meas_mu_over_curve_d");
     gR[1].Write("meas_mu_over_curve_t");
     gN[0].Write("meas_nlo_d");
     gN[1].Write("meas_nlo_t");
     TNamed("settings_nuclei",
-           Form("d, t, h (3He), a (alpha) vs recorded p = p_true/z (%s); centre = S*z^2*ALEPH(z*p/m)*(1-d*exp(-p/p0)), curve and widths as in settings; S = 1-a*max(z*p/m,%.2f)^-B, d: a %.6f, B %.5f, t: a %.6f, B %.5f "
-                "from the measured peaks, q > 0 (chi2/ndf %.2f, %.2f); 3He: a %.6f, B %.5f, alpha: a %.6f, B %.5f extrapolated, not measured; n_hi %.2f; n_lo: d %s, t %s, h and a %.2f; valid above <species>_pmin; "
-                "z2_line: equal n sigma from t and 3He, use above z2_line_pmin",
-                sys, kBgMin, kA[3], kB[3], kA[4], kB[4], sagChi[0], sagChi[1], kA[5], kB[5], kA[6], kB[6], nHi, nStr[0].c_str(), nStr[1].c_str(), nLoHA))
+           Form("d and t vs p (%s); centre = S*ALEPH(p/m)*(1-d*exp(-p/p0)), curve and widths as in settings; S = 1-a*max(p/m,%.2f)^-B, d: a %.6f, B %.5f, t: a %.6f, B %.5f "
+                "from the measured peaks, q > 0 (chi2/ndf %.2f, %.2f); n_hi %.2f; n_lo: d %s, t %s; valid above d_pmin, t_pmin",
+                sys, kBgMin, kA[3], kB[3], kA[4], kB[4], sagChi[0], sagChi[1], nHi, nStr[0].c_str(), nStr[1].c_str()))
         .Write();
   }
   std::string cmd = std::string("gs -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -sDEVICE=pdfwrite -sOutputFile=") + out + ".pdf " + gatesPdf, rm = "rm -f";
@@ -523,7 +501,7 @@ void nucleiFigures(const char *hpp, const char *gpp, const char *hoo, const char
   {
     TFile fh(i ? hoo : hpp), fg(i ? goo : gpp);
     if (!readSettings(fg)) return;
-    std::sscanf(std::strstr(fg.Get("settings_nuclei")->GetTitle(), "^-B, d: a ") + 10, "%lf, B %lf, t: a %lf, B %lf", &kA[3], &kB[3], &kA[4], &kB[4]);
+    readSag(fg);
     for (int lin = 0; lin < 2; ++lin)
     {
       (lin ? c1l : c1).cd(i + 1);
@@ -554,7 +532,7 @@ void nucleiFigures(const char *hpp, const char *gpp, const char *hoo, const char
       tl.SetTextSize(1.2 * tx);
       tl.SetTextAlign(21);
       tl.DrawLatex(0.489, 0.955, Form("%s, ana591, q > 0", sys[i]));
-      auto *lg = new TLegend(lx, ly - (ND + 0.3) * row, lr, ly);
+      auto *lg = new TLegend(lx, ly - (N + 0.3) * row, lr, ly);
       lg->SetTextFont(42);
       lg->SetTextSize(tx);
       lg->SetMargin(0.5);
@@ -568,7 +546,7 @@ void nucleiFigures(const char *hpp, const char *gpp, const char *hoo, const char
         g->Draw("L same");
         return g;
       };
-      for (int s = 0; s < ND; ++s)
+      for (int s = 0; s < N; ++s)
       {
         const double p1 = s == 3 ? 1.62 : s == 4 ? 1.95 : 2.95;  // d and t: end of the measured lower edges, dashed = extrapolated
         add(Form("%s_lo", kSp[s]), kCol[s], 1, pMin(s), p1);
@@ -620,4 +598,94 @@ void nucleiFigures(const char *hpp, const char *gpp, const char *hoo, const char
   c2.Print(Form("%s/dedx_nuclei_sag.eps", dir));
   for (const char *n : {"dedx_nuclei_gates", "dedx_nuclei_gates_linx", "dedx_nuclei_sag"})
     gSystem->Exec(Form("gs -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -sDEVICE=png16m -r150 -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -sOutputFile=%s/%s.png %s/%s.eps && rm -f %s/%s.eps", dir, n, dir, n, dir, n));
+}
+
+// p+p (top) and O+O (bottom): dedx_nuclei_slices.png, dE/dx in four momentum slices for q > 0 and q < 0, with the d and t gates
+void nucleiSlices(const char *hpp, const char *gpp, const char *hoo, const char *goo, const char *dir)
+{
+  using namespace nuc;
+  gErrorIgnoreLevel = kError;
+  gStyle->SetOptStat(0);
+  TCanvas c("csl", "", 2000, 1000);
+  c.Divide(4, 2, 0.002, 0.002);
+  const int nb = 110;  // logarithmic dE/dx bins
+  const double pSl[4] = {0.45, 0.60, 0.80, 1.05}, x0 = 70;
+  for (int i = 0; i < 2; ++i)
+  {
+    TFile fh(i ? hoo : hpp), fg(i ? goo : gpp);
+    if (!readSettings(fg)) return;
+    readSag(fg);
+    TH2F *h[2] = {(TH2F *) fh.Get("hStabPos"), (TH2F *) fh.Get("hStabNeg")};
+    const TAxis *ax = h[0]->GetXaxis();
+    for (int j = 0; j < 4; ++j)
+    {
+      c.cd(4 * i + j + 1);
+      gPad->SetLogx();
+      gPad->SetLogy();
+      gPad->SetLeftMargin(0.12);
+      gPad->SetRightMargin(0.02);
+      gPad->SetTopMargin(0.08);
+      gPad->SetBottomMargin(0.11);
+      const int ib = ax->FindBin(pSl[j]);
+      const double p = std::sqrt(ax->GetBinLowEdge(ib) * ax->GetBinUpEdge(ib + 1)), x1 = 2.2 * curve(4, p);
+      double e[nb + 1];
+      for (int k = 0; k <= nb; ++k) e[k] = x0 * std::pow(x1 / x0, double(k) / nb);
+      TH1D *o[2];
+      for (int q0 = 0; q0 < 2; ++q0)
+      {
+        std::unique_ptr<TH1D> r(h[q0]->ProjectionY("sl", ib, ib + 1));
+        o[q0] = new TH1D(Form("sl%d%d%d", i, j, q0), ";stabilized dE/dx;tracks / bin", nb, e);
+        o[q0]->SetDirectory(nullptr);
+        for (int k = 1; k <= r->GetNbinsX(); ++k)
+          for (int m = 0; m < 20; ++m) o[q0]->Fill(r->GetBinLowEdge(k) + r->GetBinWidth(k) * (m + 0.5) / 20, r->GetBinContent(k) / 20);
+        o[q0]->SetLineWidth(1);
+        o[q0]->SetLineColor(q0 ? kAzure + 1 : kBlack);
+      }
+      const double top = 6 * o[0]->GetMaximum(), y0 = std::max(1., 2e-7 * top);
+      o[0]->SetMaximum(top);
+      o[0]->SetMinimum(y0);
+      for (auto *a : {o[0]->GetXaxis(), o[0]->GetYaxis()})
+      {
+        a->SetTitleSize(0.05);
+        a->SetLabelSize(0.045);
+      }
+      o[0]->GetYaxis()->SetTitleOffset(1.15);
+      o[0]->Draw("hist");
+      o[1]->Draw("hist same");
+      TLatex t;
+      t.SetTextFont(42);
+      t.SetTextSize(0.06);
+      t.SetTextAlign(21);
+      for (int s = 0; s < N; ++s)
+      {
+        const double x = cen(s, p);
+        if (s > 2)
+          for (const char *u : {"lo", "hi"})
+          {
+            const double xg = ((TF1 *) fg.Get(Form("%s_%s", kSp[s], u)))->Eval(p);
+            auto *l = new TLine(xg, y0, xg, 0.02 * top);
+            l->SetLineColor(kCol[s]);
+            l->SetLineWidth(1);
+            l->Draw();
+          }
+        if (s == 1 && p > 0.7) continue;  // no separate K peak
+        t.SetTextColor(kCol[s]);
+        t.DrawLatex(x, 1.8 * std::max(y0, o[0]->GetBinContent(o[0]->FindBin(x))), kTex[s]);
+      }
+      t.SetNDC();
+      t.SetTextColor(kBlack);
+      t.SetTextSize(0.055);
+      t.DrawLatex(0.55, 0.94, Form("%s, %.2f < p < %.2f GeV/c", i ? "O+O" : "p+p", ax->GetBinLowEdge(ib), ax->GetBinUpEdge(ib + 1)));
+      if (j) continue;
+      auto *lg = new TLegend(0.72, 0.76, 0.96, 0.90);
+      lg->SetFillStyle(0);
+      lg->SetBorderSize(1);
+      lg->SetTextSize(0.05);
+      lg->AddEntry(o[0], "q > 0", "l");
+      lg->AddEntry(o[1], "q < 0", "l");
+      lg->Draw();
+    }
+  }
+  c.Print(Form("%s/dedx_nuclei_slices.eps", dir));
+  gSystem->Exec(Form("gs -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -sDEVICE=png16m -r170 -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -sOutputFile=%s/dedx_nuclei_slices.png %s/dedx_nuclei_slices.eps && rm -f %s/dedx_nuclei_slices.eps", dir, dir, dir));
 }
