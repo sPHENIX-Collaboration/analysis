@@ -2,6 +2,11 @@
 #define FINALIZE_HISTS_H
 #include <cstdlib>
 #include "TString.h"
+#include "TFile.h"
+#include "TF1.h"
+#include "TGraph.h"
+#include "TDirectory.h"
+#include <cmath>
 #ifndef CORRAL_DIR_DEFAULT
 #define CORRAL_DIR_DEFAULT "./"
 #endif
@@ -10,6 +15,33 @@ inline TString CorralDir(){
 	TString d		= (e && *e) ? TString(e) : TString(CORRAL_DIR_DEFAULT);
 	if (!d.EndsWith("/")) d += "/";
 	return d;
+}
+//
+// dE/dx gates (2026-12-22): the KFP gates of the dedxStabilizer, read in place from the analysis repo,
+// <repo>/dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_{pp,oo}.root (TF1 <sp>_lo/_hi vs |p|, GeV/c), one per
+// collision system (source name contains "oo" -> O+O). Sampled into TGraphs lo[0..2], hi[0..2] (pi, K, p) on
+// pmin..pmax. Returns the file name, "" if it cannot be read.
+inline TString DedxGatesFile(const TString &src){
+	return CorralDir() + "../dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_" + (src.Contains("oo") ? "oo" : "pp") + ".root";
+}
+inline TString DedxGateGraphs(const TString &src, TGraph *lo[3], TGraph *hi[3], double pmin=0.1, double pmax=5.0){
+	const char* sp[3]	= {"pi","K","p"};
+	TString fn			= DedxGatesFile(src);
+	TDirectory *dsave	= gDirectory;
+	TFile *f			= TFile::Open(fn.Data(),"READ");
+	if (!f || f->IsZombie()){ if (dsave) dsave->cd(); return ""; }
+	bool ok	= true;
+	for (int i=0;i<3;i++){
+		TF1 *fl	= (TF1*)f->Get(Form("%s_lo",sp[i])), *fh = (TF1*)f->Get(Form("%s_hi",sp[i]));
+		if (!fl || !fh){ ok = false; lo[i] = hi[i] = 0; continue; }
+		const int N	= 1000;
+		lo[i]	= new TGraph(N); lo[i]->SetName(Form("gGateLo_%s",sp[i]));
+		hi[i]	= new TGraph(N); hi[i]->SetName(Form("gGateHi_%s",sp[i]));
+		for (int k=0;k<N;k++){ double p = pmin*pow(pmax/pmin,k/(N-1.)); lo[i]->SetPoint(k,p,fl->Eval(p)); hi[i]->SetPoint(k,p,fh->Eval(p)); }
+	}
+	f->Close(); delete f;
+	if (dsave) dsave->cd();
+	return ok ? fn : TString("");
 }
 //
 // Finalize configuration (README_Finalize.md). Edit this file to choose what Finalize processes.

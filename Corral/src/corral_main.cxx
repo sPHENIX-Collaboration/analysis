@@ -151,7 +151,7 @@ void DisplayHelp(){
 	cout<<"  ULS opposite-charge veto ON (SiSplitScore>=0.05, any angle), cross-crossing duplicate cleaner ON (strict),"<<endl;
 	cout<<"  adjacent-trigger-frame mixing exclusion ON, crossing correction ON (pt-ordering), ntpc>=18, no Q cut, 32x36 (dy,dphi) binning;"<<endl;
 	cout<<"  overlapping-TF copies skipped (TFdup), looper veto ON (0.08), two-track cuts tsep and isep ON, ana573 vertex-phi mask ON,"<<endl;
-	cout<<"  KFP dE/dx PID (pi, then p, then K), p/pbar pairs above pT 0.4 GeV/c, V0 daughters out only for V0s in their mass peak."<<endl;
+	cout<<"  stabilized dE/dx PID (dedxStab, dedxStabilizer gates; pi, then p, then K), p/pbar pairs above pT 0.4 GeV/c, V0 daughters out only for V0s in their mass peak."<<endl;
 	cout<<endl;
 	cout<<"RUNSTRING FRAGMENTS (substring match, case-insensitive unless marked [case]; NN = two digits):"<<endl;
 	cout<<"  MAIN TOKENS (most runs need only these)"<<endl;
@@ -195,7 +195,7 @@ void DisplayHelp(){
 	cout<<"    nocmmask      turn OFF the central-membrane mask (default: w in [-0.09,0.16), README_SplitTracks573 sec 38)"<<endl;
 	cout<<"    cmmaskAABB    central-membrane mask: drop tracks with w = (eta+0.018 vtxz) sign(-vtxz) in [-0.AA,0.BB) (README_SplitTracks573 sec 38)"<<endl;
 	cout<<"    siphimaskall  vertex-phi mask with all eight windows (the two above + six small ones; a study option)"<<endl;
-	cout<<"    oldpid        legacy PID (pi = dedx70s<400, no p or K); default: the KFP dE/dx gates (dedxGates_KFP.root)"<<endl;
+	cout<<"    oldpid        legacy PID (pi = dedx70s<400, no p or K); default: dedxStab with the dedxStabilizer gates"<<endl;
 	cout<<"  LS split-track pregate and two-track cut (README_SplitTracks573 sec 14; defaults = the ana573 working point)"<<endl;
 	cout<<"    noMVTX        turn off LS path 3 (flag in-gate pairs with >= 2 matched MVTX layers, whatever the SL)"<<endl;
 	cout<<"    dpsNN         pregate centred on the split peak, abs(dphi) within NN/10 deg of dphi0 (default dps20; 1.0-4.0 deg)"<<endl;

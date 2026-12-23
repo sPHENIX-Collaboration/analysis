@@ -152,6 +152,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
   , dcaz(fReader,"dcaz")
   , dedx70n(fReader,"dedx70n")
   , dedx70s(fReader,"dedx70s")
+  , dedxStab(fReader,"dedxStab")
   , dedxKFP(fReader,"dedxKFP")
   , layermask(fReader,"layermask")
   , siclukey(fReader,"siclukey")
@@ -194,6 +195,8 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		TChain ch(fChain->GetName());
 		if (fChain->GetListOfFiles()->GetEntries()>0) ch.Add(fChain->GetListOfFiles()->At(0)->GetTitle());
 		ch.LoadTree(0);
+		//---- 2026-12-22: dedxStab is required (Collect needs the dedxStabilizer from ana591pp on; older productions are not read)
+		if (fChain->GetListOfFiles()->GetEntries()>0 && !ch.GetBranch("dedxStab")){ cout<<"reader::reader -- no dedxStab branch in "<<fChain->GetListOfFiles()->At(0)->GetTitle()<<" (Collect before the dedxStabilizer is not supported), exit"<<endl; exit(1); }
 		hasEtot	= ch.GetBranch("etotem") && ch.GetBranch("etotih") && ch.GetBranch("etotoh") && ch.GetBranch("etotioh") && ch.GetBranch("etotepd");
 		if (hasEtot){
 			etotem.reset(new TTreeReaderValue<Double_t>(fReader,"etotem"));
@@ -646,7 +649,7 @@ TString corral::SettingsText(){
 	  L(Form("SiPhiMask %s%s;  central-membrane mask %s",on(doSiPhiMask),doSiPhiMask ? Form(", vertex phi (deg):%s",w.Data()) : "",
 		doCMMask ? Form("ON, w in [%.2f,%.2f)",valCMMaskLo,valCMMaskHi) : "OFF")); }
 	L(doOldPID ? TString("PID: legacy (oldpid), pi = dedx70s < 400") :
-		TString::Format("PID: KFP dE/dx gates, pi then p (outside K) then K (outside p); p_{max} pi %.1f, K %.1f, p %.1f GeV/c",Species_pmax_pid[0],Species_pmax_pid[1],Species_pmax_pid[2]));
+		TString::Format("PID: stabilized dE/dx (dedxStab), dedxStabilizer gates, pi then p (outside K) then K (outside p); p_{max} pi %.1f, K %.1f, p %.1f GeV/c",Species_pmax_pid[0],Species_pmax_pid[1],Species_pmax_pid[2]));
 	L(Form("pair p_{T} min: pi %.2f, K %.2f, p %.2f GeV/c;  |y| max: pi %.2f, K %.2f, p %.2f, V0 %.2f;  h+- |eta| < %.2f",
 		Species_ptmin[0],Species_ptmin[1],Species_ptmin[2],Species_yu[0],Species_yu[1],Species_yu[2],Species_yu[5],Hadron_etau));
 	L(Form("V0s in pairs: within %.0f sigma of the mass peak (K0S %.4f+-%.4f, La %.4f+-%.4f, Lbar %.4f+-%.4f GeV); daughters in no pair type",

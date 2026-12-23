@@ -14,7 +14,9 @@ Any pair of reconstructed particles can be studied: the pair types are a simple 
 in `src/PairTypes.h`, easy to edit. The code expects trees written by
 [Collect](https://github.com/sPHENIX-Collaboration/analysis/tree/master/Collect), which provides the track,
 V0, and calorimeter energy information used here. Charged tracks are identified as pi, K or p from their
-dE/dx (the KFParticle gates in `dedxGates_KFP.root`). The code includes sensitive removal of the different
+stabilized dE/dx (`dedxStab`, from the
+[dedxStabilizer](https://github.com/sPHENIX-Collaboration/analysis/tree/master/dedxStabilizer), with its KFParticle gates
+`dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_{pp,oo}.root`, read in place; Collect trees without `dedxStab` are refused). The code includes sensitive removal of the different
 kinds of split and duplicate tracks in the Run-3 p+p (polyseeder) data -- like-sign and opposite-charge
 split tracks, copies across bunch crossings and trigger frames, and loopers -- as well as a correction for
 track crossing. `ana573/SplitTrackTypes_ana573.pdf` shows what each kind looks like, and
@@ -339,7 +341,7 @@ split-track ones).
 | token | effect |
 |---|---|
 | **PID, masks and multiplicity class (README_PID.md)** | |
-| `oldpid` | legacy PID: pi = dedx70s < 400 at any momentum, no p or K, split-track candidates = those pions (default: KFP dE/dx gates on dedxKFP, pi then p (outside the K band) then K (outside the p band), all accepted tracks are split-track candidates) |
+| `oldpid` | legacy PID: pi = dedx70s < 400 at any momentum, no p or K, split-track candidates = those pions (default: dedxStabilizer gates on dedxStab, pi then p (outside the K band) then K (outside the p band), all accepted tracks are split-track candidates) |
 | `isovtxNNZZ` | isolated vertices only: skip every row (vertex) that has another vertex of the same run within +-NN crossings (absolute crossing bco+crossing, across TF boundaries) and abs(dz) < ZZ cm; copies of the same crossing are not neighbours (`noTFdup` territory). Test of track-to-vertex misassignment at high rate (README_ana573.md). NN 01-50, ZZ 01-30 cm. Default OFF |
 | `AllSeg` | segment veto OFF: read every DST segment. The veto is ON by default (since 2026-10-13): the events of the (run, DST segment)s listed in `bad_segments.txt` are skipped before any processing (segCells keeps the segment with `veto` = 1 and only `nraw` filled); the file is `$CORRAL_SEGVETO`, else the one file of the production, `lists/<production>/bad_segments.txt` (`<production>` = the leading `anaNNN` of the `-l` list's folder name: `lists/ana578_79515/`, `lists/ana578A_ZB/` -> `lists/ana578/`; since 2026-10-26, before that one copy per list folder), and corral stops if it is missing. Made by `lists/make_bad_segments.C` from the segCells of a `Raw` (or `AllSeg`) run: segments below their run's live-fraction band (README_ana573.md). A new dataset therefore goes `Raw`, then `make_bad_segments.C`, then `ZB` (or the default) (README_ana578.md, "New-data procedure"). The old token `segveto` (the ON switch until 2026-10-13) is still accepted and changes nothing |
 | `multivtx` | keep the events whose crossing has 2+ vertices. By default (since 2026-10-14) they are skipped: Collect branch `nvtxXing` > 1, either a second collision in the crossing or one collision split in two (`README_CollectTree_20261013.md`); about 11-12% of the events in run 81585. Skipped after the segment veto (info/count_events_skipped_multivtx); segCells `nmulti` counts them per segment either way; `hnvtxXing` and `hvtxntr2` (runner-up vertex tracks) are filled in the pre-pass. Trees made before 2026-10-13 have no `nvtxXing`: nothing is skipped and info/settings says so |
@@ -489,7 +491,7 @@ Everything belonging to one dataset (for example `ana532`) uses the dataset name
 
 ### Where things are looked for
 
-The project directory (holding `lists/` and `root/` for Finalize, and `dedxGates_KFP.root` for the PID)
+The project directory (holding `lists/` and `root/` for Finalize, with `../dedxStabilizer/` next to it for the dE/dx gates)
 defaults to the source directory `corral` was built from. Set `CORRAL_DIR` to use another one. The run scripts find their own
 directory, or use `CORRAL_DIR` if it is set, and pass it on to the SLURM jobs.
 
@@ -525,7 +527,6 @@ the repository.
 | `src/CrossingCorrect.h`, `ZvtxAverage.h` | crossing correction and zvtx averaging, shared by CalcRm and Finalize |
 | `src/PairTypes.h` | the pair-type table and the per-type minimum expected pairs |
 | `src/fluct_common.h`, `corral_class.h` | shared definitions (species, PID caps and pT minima, the SiPhiMask windows, the V0 mass peaks); `NOCORRELATIONS` in `corral_class.h` skips all pair work (fast QA runs) |
-| `dedxGates_KFP.root` | the KFParticle dE/dx gates (lower/upper edge vs momentum for pi, K, p, d), read at run time |
 | `ana573/SplitTrackTypes_ana573.pdf` | pictures of each split / duplicate case the ana573 default removes, the notch, and the central-membrane hole with its mask (3 pages) |
 | `ana573/SplitTrackLogic_ana573.pdf` | flowchart of every removal decision in processing order, with the fractions removed (3 pages) |
 

@@ -31,7 +31,7 @@
 //#include "CalcR3mid.h"
 #include "PairTypes.h"
 #include "EtaLabels.h"		// h+, h- pages and maps in eta
-#include "finalize_hists.h"	// CorralDir(): where dedxGates_KFP.root lives
+#include "finalize_hists.h"	// CorralDir(), DedxGateGraphs(): the dE/dx gates
 #include "TPRegexp.h"
 #include "TObjString.h"
 
@@ -131,28 +131,17 @@ void corral::Loop(){
 		fdedxexp[ip]	->SetLineColor(1);
 	}	
 	//
-	//---- README_PID.md (2026-09-28): KFP dE/dx gates (dedxGates_KFP.root, README_dedxGates.md), g_<sp>_lo/_hi
-	//---- vs |p| (GeV/c). Applied to dedxKFP (what KFP itself cuts on), not dedx70s. Undefined outside
-	//---- 0.1<|p|<5 GeV/c -> unidentified there. Order pi, then p, then K: a track takes the first gate it is in.
-	const int NGATE				= 4;					// 0 pi, 1 K, 2 p, 3 d (d: QA overlay only)
+	//---- README_PID.md: dE/dx PID on the stabilized dE/dx (dedxStab, dedxStabilizer, 2026-12-22) with the stabilizer's gates,
+	//---- dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_{pp,oo}.root, read in place (DedxGateGraphs, finalize_hists.h). Unidentified outside 0.1<|p|<5 GeV/c. Order pi, then p, then K. No deuteron gate (slot 3 empty).
+	const int NGATE				= 4;					// 0 pi, 1 K, 2 p, 3 d (none in the stabilized gates)
 	const char* gateSp[NGATE]	= {"pi","K","p","d"};
 	TGraph *gGateLo[NGATE]		= {0}, *gGateHi[NGATE] = {0};
 	const double GATE_PMIN		= 0.1, GATE_PMAX = 5.0;
 	if (!doOldPID){
-		TString gname	= CorralDir() + "dedxGates_KFP.root";
-		TDirectory *dsave	= gDirectory;
-		TFile *fgate	= TFile::Open(gname.Data(),"READ");
-		if (!fgate || fgate->IsZombie()){ cout<<"corral::Loop -- cannot open dE/dx gates "<<gname<<" (\"oldpid\" runs without them), exit"<<endl; exit(1); }
-		for (int ig=0;ig<NGATE;ig++){
-			TGraph *lo	= (TGraph*)fgate->Get(Form("g_%s_lo",gateSp[ig]));
-			TGraph *hi	= (TGraph*)fgate->Get(Form("g_%s_hi",gateSp[ig]));
-			if (!lo || !hi){ cout<<"corral::Loop -- "<<gname<<" has no g_"<<gateSp[ig]<<"_lo/_hi, exit"<<endl; exit(1); }
-			gGateLo[ig]	= (TGraph*)lo->Clone(Form("gGateLo_%s",gateSp[ig]));
-			gGateHi[ig]	= (TGraph*)hi->Clone(Form("gGateHi_%s",gateSp[ig]));
-		}
-		fgate->Close(); delete fgate;
-		dsave->cd();
-		cout<<"corral::Loop -- PID: KFP dE/dx gates from "<<gname<<" (pi, then p outside K, then K outside p, on dedxKFP, "<<GATE_PMIN<<"<p<"<<GATE_PMAX<<")"<<endl;
+		TString gsrc	= getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
+		TString gname	= DedxGateGraphs(gsrc,gGateLo,gGateHi,GATE_PMIN,GATE_PMAX);
+		if (gname==""){ cout<<"corral::Loop -- cannot read the dE/dx gates "<<DedxGatesFile(gsrc)<<" (\"oldpid\" runs without them), exit"<<endl; exit(1); }
+		cout<<"corral::Loop -- PID: stabilized dE/dx gates from "<<gname<<" (pi, then p outside K, then K outside p, on dedxStab, "<<GATE_PMIN<<"<p<"<<GATE_PMAX<<")"<<endl;
 	} else {
 		cout<<"corral::Loop -- PID: legacy (oldpid) -- pi = dedx70s<400 at any momentum, no p or K"<<endl;
 	}
@@ -172,13 +161,13 @@ void corral::Loop(){
 		int k	= 3;
 		if (doOldPID){
 			if (dedx70s[it]<400.) k = 0;
-		} else if (ptot[it]>GATE_PMIN && ptot[it]<GATE_PMAX && dedxKFP[it]>0.){
+		} else if (ptot[it]>GATE_PMIN && ptot[it]<GATE_PMAX && dedxStab[it]>0.){
 			double pp	= ptot[it];											// each species only below its ptot cap (fluct_common.h)
-			if		(pp<Species_pmax_pid[0] && inGate(0,pp,dedxKFP[it])) k = 0;		// pions first,
-			else if	(pp<Species_pmax_pid[2] && inGate(2,pp,dedxKFP[it])
-			         && !inGate(1,pp,dedxKFP[it])) k = 2;							// then protons outside the K band (K and p overlap near 0.75 GeV/c),
-			else if	(pp<Species_pmax_pid[1] && inGate(1,pp,dedxKFP[it])
-			         && !inGate(2,pp,dedxKFP[it])) k = 1;							// then kaons outside the p band (they overlap from 0.45 GeV/c)
+			if		(pp<Species_pmax_pid[0] && inGate(0,pp,dedxStab[it])) k = 0;		// pions first,
+			else if	(pp<Species_pmax_pid[2] && inGate(2,pp,dedxStab[it])
+			         && !inGate(1,pp,dedxStab[it])) k = 2;							// then protons outside the K band (K and p overlap near 0.75 GeV/c),
+			else if	(pp<Species_pmax_pid[1] && inGate(1,pp,dedxStab[it])
+			         && !inGate(2,pp,dedxStab[it])) k = 1;							// then kaons outside the p band (they overlap from 0.45 GeV/c)
 		}
 		return k;
 	};
@@ -690,8 +679,8 @@ void corral::Loop(){
 	TH1D *hdcazdiff_ridge_flagged	= new TH1D("hdcazdiff_ridge_flagged","ridge box, flagged by SL/SKF -- |dcaz[i]-dcaz[j]| (sec 17.10)",200,0,2.0);
 	//---- user question (sec 17.19): is dE/dx also similar between legs of a "duplicate" pair, the
 	//---- way ntpc/quality already show measurable asymmetry (not identical copies)?
-	TH1D *hdedxdiff_ridge_survive	= new TH1D("hdedxdiff_ridge_survive","ridge box, NOT flagged by SL/SKF -- |dedx70s[i]-dedx70s[j]| (sec 17.19)",200,0,1000);
-	TH1D *hdedxdiff_ridge_flagged	= new TH1D("hdedxdiff_ridge_flagged","ridge box, flagged by SL/SKF -- |dedx70s[i]-dedx70s[j]| (sec 17.19)",200,0,1000);
+	TH1D *hdedxdiff_ridge_survive	= new TH1D("hdedxdiff_ridge_survive","ridge box, NOT flagged by SL/SKF -- |dedxStab[i]-dedxStab[j]| (sec 17.19)",200,0,1000);
+	TH1D *hdedxdiff_ridge_flagged	= new TH1D("hdedxdiff_ridge_flagged","ridge box, flagged by SL/SKF -- |dedxStab[i]-dedxStab[j]| (sec 17.19)",200,0,1000);
 	//---- user's sharper follow-up (sec 17.19): track-level <dedx> is fluctuation-dominated, not a
 	//---- clean test. Real test: per-SHARED-TPC-layer cluster position agreement (sec 12b.5/12b.6's
 	//---- d_mm formula) -- if "duplicate" really means the same physical cluster reused by both
@@ -901,15 +890,15 @@ void corral::Loop(){
 	TH2D *hdedxp		= new TH2D("hdedxp"  ,"dedx vs p"      ,400,0,4.,1000,0.,10000.);
 	TH2D *hdedxpz		= new TH2D("hdedxpz" ,"dedx vs p, zoom",200,0,2.,200,0., 2000.);
 	//---- README_PID.md: dedxKFP (the value the gates are defined on), and its match to our dedx70s
-	TH2D *hdedxKFPp		= new TH2D("hdedxKFPp"   ,"dedxKFP vs p, all tracks;p (GeV/c);dedxKFP",200,0,2.,200,0.,4000.);
+	TH2D *hdedxKFPp		= new TH2D("hdedxKFPp"   ,"dedxStab vs p, all tracks;p (GeV/c);dedxStab",200,0,2.,200,0.,4000.);
 	TH2D *hdedxKFPp_id[4];									// 0 pi, 1 K, 2 p, 3 unidentified
 	const char* idName[4]	= {"#pi","K","p","unidentified"};
-	for (int k=0;k<4;k++) hdedxKFPp_id[k] = new TH2D(Form("hdedxKFPp_id%d",k),Form("dedxKFP vs p, PID = %s;p (GeV/c);dedxKFP",idName[k]),200,0,2.,200,0.,4000.);
-	TProfile *hdedxratio_p	= new TProfile("hdedxratio_p","dedxKFP/dedx70s vs p;p (GeV/c);<dedxKFP/dedx70s>",100,0.,2.,0.,5.);
-	TH2D *hdedxratio2_p		= new TH2D("hdedxratio2_p","dedxKFP/dedx70s vs p;p (GeV/c);dedxKFP/dedx70s",100,0.,2.,200,0.5,1.5);
+	for (int k=0;k<4;k++) hdedxKFPp_id[k] = new TH2D(Form("hdedxKFPp_id%d",k),Form("dedxStab vs p, PID = %s;p (GeV/c);dedxStab",idName[k]),200,0,2.,200,0.,4000.);
+	TProfile *hdedxratio_p	= new TProfile("hdedxratio_p","dedxStab/dedxKFP vs p;p (GeV/c);<dedxStab/dedxKFP>",100,0.,2.,0.,5.);
+	TH2D *hdedxratio2_p		= new TH2D("hdedxratio2_p","dedxStab/dedxKFP vs p;p (GeV/c);dedxStab/dedxKFP",100,0.,2.,200,0.5,1.5);
 	TH2D *hdedxKFPp_tagged[2][3];							// V0 daughters, as hdedxp_tagged but on dedxKFP
 	for (int iv=0;iv<3;iv++) for (int ic=0;ic<2;ic++)
-		hdedxKFPp_tagged[ic][iv]	= new TH2D(Form("hdedxKFPp_tagged_%d_%d",ic,iv),Form("dedxKFP vs p, %s#rightarrow%s;p (GeV/c);dedxKFP",strv0[iv],strch[ic]),200,0.,2.,200,0.,4000.);
+		hdedxKFPp_tagged[ic][iv]	= new TH2D(Form("hdedxKFPp_tagged_%d_%d",ic,iv),Form("dedxStab vs p, %s#rightarrow%s;p (GeV/c);dedxStab",strv0[iv],strch[ic]),200,0.,2.,200,0.,4000.);
 	//---- gate efficiency on V0 daughters: [0] Lambda->p & Lbar->pbar (true protons), [1] all K0s->pi (true pions);
 	//---- y bin = PID given (0 pi, 1 K, 2 p, 3 none)
 	TH2D *hPIDtagged[2];
@@ -1801,7 +1790,7 @@ void corral::Loop(){
 							double qualitydiffR	= fabs(quality[i]-quality[j]);
 							double dcaxydiffR	= fabs(dcaxy[i]-dcaxy[j]);
 							double dcazdiffR	= fabs(dcaz[i]-dcaz[j]);
-							double dedxdiffR	= fabs(dedx70s[i]-dedx70s[j]);
+							double dedxdiffR	= fabs(dedxStab[i]-dedxStab[j]);
 							(wouldFlag? hptreldiff_ridge_flagged    : hptreldiff_ridge_survive   )->Fill(ptreldiffR);
 							(wouldFlag? hptotreldiff_ridge_flagged  : hptotreldiff_ridge_survive )->Fill(ptotreldiffR);
 							(wouldFlag? hqualitydiff_ridge_flagged  : hqualitydiff_ridge_survive )->Fill(qualitydiffR);
@@ -2243,11 +2232,11 @@ void corral::Loop(){
 			hdcaxy0		->Fill(dcaxy[it]);
 			hdcaz0		->Fill(dcaz[it]);
 			hdcaxyz0	->Fill(dcaz[it],dcaxy[it]);
-			hdedx0		->Fill(dedx70s[it]);
+			hdedx0		->Fill(dedxStab[it]);
 			hndedx0		->Fill(dedx70n[it]);
-			hdedxphi0	->Fill(phi[it],dedx70s[it]);
-			if (eta[it]>=0) hdedxphi_etap0->Fill(phi[it],dedx70s[it]);
-			if (eta[it]< 0) hdedxphi_etan0->Fill(phi[it],dedx70s[it]);
+			hdedxphi0	->Fill(phi[it],dedxStab[it]);
+			if (eta[it]>=0) hdedxphi_etap0->Fill(phi[it],dedxStab[it]);
+			if (eta[it]< 0) hdedxphi_etan0->Fill(phi[it],dedxStab[it]);
 			//
 			//------------------------------
 			//
@@ -2304,7 +2293,7 @@ void corral::Loop(){
 			hrirun_phi		->Fill((*run),phi[it]);
 			hrirun_pt		->Fill((*run),pt[it]);
 			hrirun_ntpc		->Fill((*run),ntpc[it]);
-			hrirun_dedx		->Fill((*run),dedx70s[it]);
+			hrirun_dedx		->Fill((*run),dedxStab[it]);
 			hrirun_ndedx	->Fill((*run),dedx70n[it]);
 			//
 				//hri_eta[0]		->Fill(kRunIndex,eta[it]);
@@ -2365,7 +2354,7 @@ void corral::Loop(){
 			hntpc_phieta	->Fill(eta[it],phi[it],      ntpc[it] );
 			habsdcaxy_phieta->Fill(eta[it],phi[it],fabs(dcaxy[it]));
 			habsdcaz_phieta	->Fill(eta[it],phi[it], fabs(dcaz[it]));
-			hdedx_phieta	->Fill(eta[it],phi[it],   dedx70s[it] );
+			hdedx_phieta	->Fill(eta[it],phi[it],   dedxStab[it] );
 			if (chg[it]!=0){	// README_PID.md sec 10.2
 				const double aR	= 0.3*1.4/2.0*0.55;
 				int q		= chg[it]>0 ? 0 : 1;
@@ -2384,8 +2373,8 @@ void corral::Loop(){
 				if (chg[it]         <   0   ) kch = 1;		// pos=0, neg=1
 				double fillpt	= pt[it]; if (fillpt>4.99){ fillpt = 4.99; }
 								  hpt_tagged[kch][kv0]	->Fill(fillpt);
-				               hdedxp_tagged[kch][kv0]	->Fill(ptot[it],dedx70s[it]);
-				            hdedxKFPp_tagged[kch][kv0]	->Fill(ptot[it],dedxKFP[it]);
+				               hdedxp_tagged[kch][kv0]	->Fill(ptot[it],dedxStab[it]);
+				            hdedxKFPp_tagged[kch][kv0]	->Fill(ptot[it],dedxStab[it]);
 				//---- README_PID.md: the proton is the + daughter of a Lambda, the - daughter of a Lbar
 				if ((kv0==1 && kch==0) || (kv0==2 && kch==1))	hPIDtagged[0]->Fill(ptot[it],thisPIDk);
 				if  (kv0==0)									hPIDtagged[1]->Fill(ptot[it],thisPIDk);
@@ -2396,11 +2385,11 @@ void corral::Loop(){
 			if (nmvtx[it]>0&&nintt[it]>0) heta_mvtint	->Fill(eta[it]);
 			hpteta		->Fill(eta[it],pt[it]);
 			hptphi		->Fill(phi[it],pt[it]);
-			hdedxp		->Fill(ptot[it],dedx70s[it]);
-			hdedxpz		->Fill(ptot[it],dedx70s[it]);
-			hdedxKFPp	->Fill(ptot[it],dedxKFP[it]);
-			hdedxKFPp_id[thisPIDk]	->Fill(ptot[it],dedxKFP[it]);
-			if (dedx70s[it]>0.){ hdedxratio_p->Fill(ptot[it],dedxKFP[it]/dedx70s[it]); hdedxratio2_p->Fill(ptot[it],dedxKFP[it]/dedx70s[it]); }
+			hdedxp		->Fill(ptot[it],dedxStab[it]);
+			hdedxpz		->Fill(ptot[it],dedxStab[it]);
+			hdedxKFPp	->Fill(ptot[it],dedxStab[it]);
+			hdedxKFPp_id[thisPIDk]	->Fill(ptot[it],dedxStab[it]);
+			if (dedxKFP[it]>0.){ hdedxratio_p->Fill(ptot[it],dedxStab[it]/dedxKFP[it]); hdedxratio2_p->Fill(ptot[it],dedxStab[it]/dedxKFP[it]); }
 			hPIDcount	->Fill(2*thisPIDk + kch);
 			if (thisPIDk<3){ hpt_id[thisPIDk][kch]->Fill(pt[it]); hdcaxy_id[thisPIDk][kch]->Fill(pt[it],dcaxy[it]); hdcaz_id[thisPIDk][kch]->Fill(pt[it],dcaz[it]);
 				const double dv[4]	= {dcaxy[it],fabs(dcaxy[it]),dcaz[it],fabs(dcaz[it])};
@@ -2410,11 +2399,11 @@ void corral::Loop(){
 			hdcaz		->Fill(dcaz[it]);
 			hdcaxyz		->Fill(dcaz[it],dcaxy[it]);
 			hquality	->Fill(quality[it]);
-			hdedx		->Fill(dedx70s[it]);
+			hdedx		->Fill(dedxStab[it]);
 			hndedx		->Fill(dedx70n[it]);
-			hdedxphi	->Fill(phi[it],dedx70s[it]);
-			if (eta[it]>=0) hdedxphi_etap->Fill(phi[it],dedx70s[it]);
-			if (eta[it]< 0) hdedxphi_etan->Fill(phi[it],dedx70s[it]);
+			hdedxphi	->Fill(phi[it],dedxStab[it]);
+			if (eta[it]>=0) hdedxphi_etap->Fill(phi[it],dedxStab[it]);
+			if (eta[it]< 0) hdedxphi_etan->Fill(phi[it],dedxStab[it]);
 			//
 			hetazvtx						->Fill((*vtxz),eta[it]);
 			if (pt[it]>0.5) hetazvtx_pta	->Fill((*vtxz),eta[it]);
@@ -3984,6 +3973,7 @@ void corral::Loop(){
 		auto drawGates	= [&](){
 			if (doOldPID) return;
 			for (int ig=0;ig<NGATE;ig++) for (TGraph *g : {gGateLo[ig],gGateHi[ig]}){
+				if (!g) continue;
 				g->SetLineColor(gcol[ig]); g->SetLineStyle(2); g->SetLineWidth(1); g->Draw("L same");
 			}
 		};

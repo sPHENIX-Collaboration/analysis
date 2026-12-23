@@ -332,6 +332,7 @@ public:
 	TTreeReaderArray<Float_t>          dcaz;
 	TTreeReaderArray<UChar_t>          dedx70n;
 	TTreeReaderArray<Float_t>          dedx70s;
+	TTreeReaderArray<Float_t>          dedxStab;	// stabilized dE/dx (dedxStabilizer, required by Collect from ana591pp 2026-12-22): PID + all dE/dx QA
 	TTreeReaderArray<Float_t>          dedxKFP;	// dedx value KFP actually cuts on (PID set via CDB, not ours) -- for QA vs dedxQA bands
 	TTreeReaderArray<ULong64_t>        layermask;	// bit per absolute TrkrDefs layer w/ a cluster on this track (0-2 MVTX, 3-6 INTT, 7-54 TPC) -- see README_SplitTracks.md sec 9/10
 	// siclukey/tpcsector/tpcarclen/tpcz below are new-this-round raw per-track/per-Si-or-TPC-layer

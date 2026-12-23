@@ -257,23 +257,22 @@ inline void QAPages(TCanvas *c, const char* pdf, const std::vector<TFile*> &fch,
 		c->cd(9); lg = Leg(0.15,0.72,0.55,0.89); Pair(S("hnintt0"),S("hnintt"),"INTT clusters;nintt;tracks","all tracks","accepted",false,lg); lg->Draw();
 	}
 	c->cd(); c->Print(pdf);
-	//---------------- dE/dx PID: the KFP gates (dedxGates_KFP.root, as the chunks)
+	//---------------- dE/dx PID: the stabilized dE/dx with the dedxStabilizer gates (DedxGateGraphs, as the chunks)
 	c->Clear(); c->Divide(2,2,0.0001,0.0001);
 	{
 		const char* sp[4]	= {"pi","K","p","d"}; const int gcol[4] = {kBlue,kGreen+2,kRed,kGray+2};
 		std::vector<TGraph*> g;
-		TFile *fg	= TFile::Open((CorralDir()+"dedxGates_KFP.root").Data());
-		if (fg && !fg->IsZombie()) for (int i=0;i<4;i++) for (const char* s : {"lo","hi"}){
-			TGraph *x = (TGraph*)fg->Get(Form("g_%s_%s",sp[i],s)); if (!x) continue; x = (TGraph*)x->Clone(); x->SetLineColor(gcol[i]); x->SetLineStyle(2); x->SetLineWidth(2); g.push_back(x); }
-		if (fg) fg->Close();
+		TGraph *glo[3] = {0}, *ghi[3] = {0};
+		if (!fch.empty()) DedxGateGraphs(gSystem->BaseName(gSystem->DirName(gSystem->DirName(fch[0]->GetName()))),glo,ghi);	// root/<set>/chunks/x.root -> <set>
+		for (int i=0;i<3;i++) for (TGraph *x : {glo[i],ghi[i]}){ if (!x) continue; x->SetLineColor(gcol[i]); x->SetLineStyle(2); x->SetLineWidth(2); g.push_back(x); }
 		const char* nm[4]	= {"hdedxKFPp","hdedxKFPp_id0","hdedxKFPp_id1","hdedxKFPp_id2"};
 		const char* tt[4]	= {"all accepted tracks","PID #pi","PID K","PID p"};
 		for (int k=0;k<4;k++){
 			c->cd(1+k); gPad->SetLogz(1); gPad->SetRightMargin(0.13);
 			TH1 *h = S(nm[k]); if (!h) continue;
-			h->SetTitle(Form("dE/dx (KFP) vs p, %s;p (GeV/c);dE/dx (KFP)",tt[k])); h->SetStats(0); h->Draw("colz");
+			h->SetTitle(Form("stabilized dE/dx vs p, %s;p (GeV/c);dE/dx (stabilized)",tt[k])); h->SetStats(0); h->Draw("colz");
 			for (TGraph *x : g) x->Draw("L same");
-			if (k==0){ TLegend *lg = Leg(0.55,0.65,0.86,0.89); for (int i=0;i<4;i++){ TLine *l = new TLine(); l->SetLineColor(gcol[i]); l->SetLineStyle(2); l->SetLineWidth(2); lg->AddEntry(l,Form("%s gate",sp[i]),"l"); } lg->Draw(); }
+			if (k==0){ TLegend *lg = Leg(0.55,0.65,0.86,0.89); for (int i=0;i<3;i++){ TLine *l = new TLine(); l->SetLineColor(gcol[i]); l->SetLineStyle(2); l->SetLineWidth(2); lg->AddEntry(l,Form("%s gate",sp[i]),"l"); } lg->Draw(); }
 		}
 	}
 	c->cd(); c->Print(pdf);
