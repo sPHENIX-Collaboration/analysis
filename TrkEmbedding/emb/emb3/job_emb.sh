@@ -90,6 +90,14 @@ echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SP
 echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $( [ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >> $LOG
 echo "EMBJOB TPC time-bin shift $SH ($SHSRC)" >> $LOG
 t0=$(date +%s); st=0
+# [emb-ref] reference samples made by the same chain (config or environment; 0 or empty = off):
+#   EMBNODATA=1   simulation only: the merge runs as usual (INTT timing, crossing, MVTX strobe, dead-pad and dead-ladder masks from the data), then every data hit is removed
+#   EMBDATAONLY=1 data only: no pass 1, pass 2 without embedded hits, no efficiency / KFParticle step
+[ "${EMBNODATA:-0}" = 0 ] && unset EMBNODATA; [ "${EMBDATAONLY:-0}" = 0 ] && unset EMBDATAONLY
+[ -n "$EMBNODATA" ] && [ -n "$EMBDATAONLY" ] && { echo "EMBJOB STOP: EMBNODATA and EMBDATAONLY are both set; choose one" >> $LOG; st=2; }
+[ -n "$EMBNODATA" ] && { export EMBNODATA; echo "EMBJOB EMBNODATA=$EMBNODATA: simulation only (all data hits removed after the merge; data crossing, strobe and dead masks kept)" >> $LOG; }
+[ -n "$EMBDATAONLY" ] && echo "EMBJOB EMBDATAONLY=$EMBDATAONLY: data only (no pass 1, no embedded hits, no efficiency step)" >> $LOG
+[ -n "$EMBNODATA" ] && [ -z "$PYM" ] && echo "EMBJOB WARNING: EMBNODATA with XING_X=particle: in the 2026-12-24 test the reconstruction found a TPC seed for almost none of the isolated embedded particles (efficiency not usable; see README)" >> $LOG
 [ -n "$SIMDISTOVR" ] && DIST=$SIMDISTOVR   # [emb-ovr] the override map is the one that must exist
 [ -s $DIST ] || { echo "EMBJOB STOP: no distortion map $DIST" >> $LOG; st=2; }
 [ -s $MASK ] || { echo "EMBJOB STOP: no TPC dead map $MASK (TPCDEAD=${TPCDEAD:-own}; for cdb make it with prep/cdbdead.sh)" >> $LOG; st=2; }
@@ -117,7 +125,7 @@ fi
 echo "EMBJOB data vertices from $TF" >> $LOG
 [ $st = 0 ] && ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; root -l -b -q "vtxdump2.C(\"$IN\",\"$TF\",\"$V0\",\"$VX\")" 2>&1 | grep "VTXDUMP2\| error" ) >> $LOG 2>&1
 tail -n +$(( SKIP + 1 )) $V0 | head -$N > v0_chunk.txt; tail -n +$(( SKIP + 1 )) $VX | head -$N > vx_chunk.txt; [ $st = 0 ] && { [ -s v0_chunk.txt ] || { echo "EMBJOB STOP: no events" >> $LOG; st=3; }; }
-SIMK="0 x"; [ -n "$PYM" ] && SIMK="x"
+SIMK="0 x"; [ -n "$PYM" ] && SIMK="x"; [ -n "$EMBDATAONLY" ] && SIMK=""   # [emb-ref] data only: no pass 1
 for k in $SIMK; do [ $st = 0 ] || break
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM > /dev/null 2>&1; mkdir s$k; cd s$k; cp $V/sim1_v2l.C $V/V0DecayGen.h $C/SiG4Shift.h $C/TpcG4Shift.h $C/G4Setup_sPHENIX.C $C/VtxSetter.h .
    export SIMRUN=$RUN SIMDIST=1 SIMVTXFILE=$WK/v${k}_chunk.txt SIMDISTFILE=$DIST SIMONLY=$PID SIMPTMIN=$PT0 SIMPTMAX=$PT1 SIMYMIN=$Y0 SIMYMAX=$Y1 SIMV0LXY=$LXY; OUT=$S0; SD=$SEED; SIMV0SIDE=$SD0; [ $k = x ] && { OUT=$SX; SD=$(( SEED + 50000 )); SIMV0SIDE=$SDX; }; export SIMV0SIDE; t1=$(date +%s)
@@ -132,12 +140,13 @@ for k in $SIMK; do [ $st = 0 ] || break
      cp log_sim.txt $(lio_out $OD/log_sim${k}_$TAG.txt) 2>/dev/null; fi ) >> $LOG 2>&1
  [ "$(cat $WK/rc_sim$k 2>/dev/null)" = 0 ] || { echo "EMBJOB STOP: pass 1 ($k) failed" >> $LOG; st=4; }
 done
-[ $st = 0 ] && { { [ -n "$PYM" ] || [ -s $S0 ]; } && [ -s $SX ] || { echo "EMBJOB STOP: no sim output" >> $LOG; st=4; }; }
+[ $st = 0 ] && [ -z "$EMBDATAONLY" ] && { { [ -n "$PYM" ] || [ -s $S0 ]; } && [ -s $SX ] || { echo "EMBJOB STOP: no sim output" >> $LOG; st=4; }; }
 : > $WK/nox0.txt  # PYTHIA mode: empty crossing-0 target list -> nothing merged at crossing 0
 if [ $st = 0 ]; then
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO > /dev/null 2>&1; mkdir p2; cd p2; cp $PMF $RM/$JM.C $D/emb3/EmbMerge3.h $D/emb3/HitOcc.h .
    export SIMDST=$S0 SIMDST2=$SX EMBTPCSHIFT=$SH EMBPAIRS=$PAIRS EMBSKIP=$SKIP EMBXINGFILE=$VX EMBX0FILE=$V0 EMBTPCDEAD=$MASK; t1=$(date +%s)
    [ -n "$PYM" ] && export SIMDST=$SX EMBX0FILE=$WK/nox0.txt
+   [ -n "$EMBDATAONLY" ] && { unset SIMDST SIMDST2; echo "EMBJOB EMBDATAONLY: pass 2 without embedded hits"; }   # [emb-ref] no SIMDST -> EmbMerge3 is not registered
    root.exe -q -b "$PM.C($N,\"$IN\",\"SEED_$TAG-$R8-$S5.root\",\"$DBT\")" > log_poly.txt 2>&1; s1=$?; t2=$(date +%s)
    echo SEED_$TAG-$R8-$S5.root > jc.list; root.exe -q -b "$JM.C($N,\"TRK_$TAG-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?
    mv TRK_$TAG-$R8-$S5.root $EMB 2>/dev/null
@@ -145,7 +154,7 @@ if [ $st = 0 ]; then
    grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt | sort | uniq -c | head -4 | cut -c1-200 ) >> $LOG 2>&1
  [ -s $EMB ] || { echo "EMBJOB STOP: no embedded output" >> $LOG; st=5; }
 fi
-if [ $st = 0 ] && [ $KIND = v0 ]; then
+if [ $st = 0 ] && [ $KIND = v0 ] && [ -z "$EMBDATAONLY" ]; then
  KP=$(lio_out $OD/kfp_pipi_$TAG.root); KL=$(lio_out $OD/kfp_ppi_$TAG.root)
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1
    mkdir kf; cd kf; cp $C/kfp/Fun4All_HF_Polyseed.C $C/kfp/HF_selections_Oct26.C $V/effemb3t.C .
@@ -156,12 +165,12 @@ if [ $st = 0 ] && [ $KIND = v0 ]; then
      root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\")" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[$k] /"; done ) >> $LOG 2>&1
  rm -rf $WK/kout
 fi
-if [ $st = 0 ] && [ $KIND = trk ]; then
+if [ $st = 0 ] && [ $KIND = trk ] && [ -z "$EMBDATAONLY" ]; then
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; mkdir te; cd te; cp $V/trkeff.C .
    for k in 0 x; do EF=$E0; SDF=$SD0; VF=$V0; [ $k = x ] && { EF=$EX; SDF=$SDX; VF=$VX; }
      root -l -b -q "trkeff.C(\"$EMB\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\",$PT0,$PT1,$Y0,$Y1)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[$k] /"; done ) >> $LOG 2>&1
 fi
-if [ $st = 0 ] && [ -n "$PYM" ]; then
+if [ $st = 0 ] && [ -n "$PYM" ] && [ -z "$EMBDATAONLY" ]; then
  KP=$(lio_out $OD/kfp_pipi_$TAG.root); KL=$(lio_out $OD/kfp_ppi_$TAG.root); GV=$(lio_out $OD/sidev0x_$TAG.txt); GT=$(lio_out $OD/sidetrkx_$TAG.txt)
  EV=$(lio_out $OD/effv0x_$TAG.root); ET=$(lio_out $OD/efftrkx_$TAG.root)
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1
@@ -175,6 +184,6 @@ if [ $st = 0 ] && [ -n "$PYM" ]; then
  rm -rf $WK/kout
  [ -s $EV ] && [ -s $ET ] || { echo "EMBJOB STOP: no PYTHIA analysis output" >> $LOG; st=6; }  # KFP writes no file when there is no candidate
 fi
-[ $st = 0 ] && [ -z "$PYM" ] && { [ -s $E0 ] && [ -s $EX ] || { echo "EMBJOB STOP: no efficiency output" >> $LOG; st=6; }; }
+[ $st = 0 ] && [ -z "$PYM" ] && [ -z "$EMBDATAONLY" ] && { [ -s $E0 ] && [ -s $EX ] || { echo "EMBJOB STOP: no efficiency output" >> $LOG; st=6; }; }
 echo "EMBJOB END $TAG rc $st wall $(( $(date +%s) - t0 )) s" >> $LOG
 lio_flush || st=1; exit $st

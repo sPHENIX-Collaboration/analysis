@@ -30,6 +30,34 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
   - **With `pythia_*`, nothing is embedded at crossing 0, and `SPECIES`/`PTMIN`/`PTMAX`/`YMIN`/`YMAX` are not used.**
 - **`PY_TRIG_PIDS`, `PY_TRIG_PTMIN`, `PY_TRIG_YMAX` (and optional `PY_TRIG_ETAMAX`):** the `pythia_v0` trigger, i.e. any of these PDG ids above the pT threshold and within |y| (and |η| if set). Default: K0S, Λ, Λ̄, pT > 0.5 GeV/c, |y| < 1.1, no η cut.
 - **`PY_TRK_PTMIN`, `PY_TRK_PTMAX`, `PY_TRK_YMAX`:** the range of charged primaries counted in the PYTHIA single-track efficiency. Default 0.2–6 GeV/c, |y| < 1.1.
+- **Reference samples from the same chain: `EMBNODATA`, `EMBDATAONLY`** (in the config or the environment; default off, `0` or a
+  commented line = off; the job stops if both are set).
+  - **`EMBNODATA=1`, simulation only.** The embedded hits are merged as usual, so the crossing, the INTT timing, the MVTX strobe, the
+    dead-pad mask and the dead INTT ladders still come from the data event. Then every data hit is removed, and the reconstruction and
+    the efficiency step run on the embedded particles alone. An embedded hit on the same pixel, strip or pad-time bin as a data hit is
+    removed with it (1-2% of the embedded hits in the tests). Chunk log: `EMBJOB EMBNODATA=1: simulation only ...` and
+    `EMBMERGE3 EMBNODATA: removed data hits N ; embedded hits lost with them M`.
+  - **`EMBDATAONLY=1`, data only.** No simulation and no embedded hits: the data events of the chunk are reconstructed by the same
+    pass-2 macros. Output: the track DST `emb_<tag>.root`, the vertex lists and the log; no efficiency or KFParticle step. `SPECIES`
+    and the pT / rapidity ranges are not used (the species still appears in the chunk name).
+  - **Tests** (2026-12-24, run 79516 segment 100, this checkout, one chunk each, interactive):
+
+    | setting | events | result |
+    |---|---|---|
+    | both set | 5 | job stops at once, `EMBJOB STOP: EMBNODATA and EMBDATAONLY are both set` |
+    | both `0`, pi+- | 5 | normal embedding: matched 3 of 4 (crossing 0), 3 of 4 (crossings 1-359) |
+    | `EMBDATAONLY=1`, pi+- | 5 | rc 0; no pass 1, no efficiency files |
+    | `EMBDATAONLY=1`, `XING_X=pythia_mb` | 5 | rc 0; no pass 1, no analysis files |
+    | `EMBNODATA=1`, `XING_X=pythia_mb` | 20 | rc 0; 46 of 63 charged primaries matched to a track (0.73); 3,535,273 data hits removed, 1,493 embedded hits lost with them |
+    | `EMBNODATA=1`, pi+- | 20 | rc 0, but matched only 1 of 9 (crossing 0) and 0 of 16 (crossings 1-359) |
+
+  - **`EMBNODATA` with single particles is not usable yet.** In the last test the 20 events hold 31 silicon seeds but only 2 TPC
+    seeds: the reconstruction finds almost no TPC seed for one or two isolated particles in an otherwise empty TPC, while the PYTHIA
+    events (several tracks per collision) are reconstructed. The cause is not established. The job writes a warning into the chunk log
+    in this mode. The data-only output was not compared with the production tracks of the same events.
+  - Differences from the `[hermes pyx]` version of these switches in the working package: `EMBNODATA` also merges the crossing-0
+    particle, a plain `EMBNODATA=1` in the config is enough (no `export`), and `EMBDATAONLY` skips the efficiency step by itself
+    (there it needed `EMBSKIPANA=1`).
 
 ## Reconstruction release and CDB tag (pass 2)
 

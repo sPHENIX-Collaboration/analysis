@@ -83,12 +83,23 @@ class EmbMerge3 : public SubsysReco
       m_inttdead.clear(); if (nint > 0) { const int nld[4] = {12, 12, 16, 16}; for (int l = 3; l < 7; l++) for (int z = 0; z < 4; z++) for (int p = 0; p < nld[l - 3]; p++) { auto it = m_last.find(ikey(l, z, p)); if (it == m_last.end() || it->second < m_n - m_intmem) m_inttdead.insert(ikey(l, z, p)); }
       } m_ndeadsum += m_inttdead.size(); m_ndeadev++;
       if (m_n <= 3 || m_n % 50 == 0) std::cout << "EMBMERGE3 ev " << m_n << " INTT dead half-ladders " << m_inttdead.size() << std::endl; }
+    if (getenv("EMBNODATA")) {  // [emb-ref] simulation-only mode: merge as usual (INTT FPHX/BCO, crossing, strobe and masks from the data), then remove every data hit
+      static bool once = false; if (!once) { once = true; std::cout << "EMBMERGE3 EMBNODATA: data hits removed after merging" << std::endl; }
+      std::vector<std::pair<TrkrDefs::hitsetkey, std::vector<TrkrDefs::hitkey>>> dk; long nd = 0;
+      for (auto r = dh->getHitSets(); r.first != r.second; ++r.first) { std::vector<TrkrDefs::hitkey> v; for (auto hr = r.first->second->getHits(); hr.first != hr.second; ++hr.first) v.push_back(hr.first->first); nd += v.size(); dk.emplace_back(r.first->first, std::move(v)); }
+      if (sh0 && (!m_usex0 || m_x0.count(m_seq))) merge(sh0, dh, 0, 0, a0, ovl);
+      if (shx && m_c != 0) merge(shx, dh, m_c, m_ms, ax, ovl);
+      for (auto& [k, v] : dk) { auto* hs = dh->findHitSet(k); if (hs) for (auto hk : v) hs->removeHit(hk); }   // an embedded hit on the same pixel / strip / pad-time bin as a data hit goes with it
+      m_nodata += nd; m_nodataovl += ovl;
+      if (m_n <= 3) std::cout << "EMBMERGE2 ev " << m_n << " seq " << m_seq << " | EMBNODATA removed data hits " << nd << " (embedded hits on a data hit, lost: " << ovl << ") | crossing 0 added MVTX " << a0[0] << " INTT " << a0[1] << " TPC " << a0[2] << " | crossing " << m_c << " added MVTX " << ax[0] << " INTT " << ax[1] << " TPC " << ax[2] << std::endl;
+      return 0; }
     if (sh0 && (!m_usex0 || m_x0.count(m_seq))) merge(sh0, dh, 0, 0, a0, ovl);           // crossing-0 V0
     if (shx && m_c != 0) merge(shx, dh, m_c, m_ms, ax, ovl);  // crossing-c V0 (skipped when the event has no crossing-1..359 vertex)
     if (m_n <= 3) std::cout << "EMBMERGE2 ev " << m_n << " seq " << m_seq << " | crossing 0 added MVTX " << a0[0] << " INTT " << a0[1] << " TPC " << a0[2] << " | crossing " << m_c << " (MVTX strobe " << m_ms << ") added MVTX " << ax[0] << " INTT " << ax[1] << " TPC " << ax[2] << " | overlapping " << ovl << std::endl;
     return 0; }
-  int End(PHCompositeNode*) override { m_f->cd(); m_t->Write(); m_f->Close(); std::cout << "EMBMERGE3 masked sim hits: INTT " << m_nintmask << " TPC " << m_ntpcmask << " ; mean INTT dead half-ladders per event " << (m_ndeadev ? double(m_ndeadsum) / m_ndeadev : 0.) << std::endl; std::cout << "EMBMERGE2 events " << m_n << " ; MVTX strobe found " << m_nstrobe << " missing " << m_nnostrobe << " ; sim TPC hits in " << m_ntpcin << " kept " << m_ntpcout << std::endl; return 0; }
+  int End(PHCompositeNode*) override { m_f->cd(); m_t->Write(); m_f->Close(); if (getenv("EMBNODATA")) std::cout << "EMBMERGE3 EMBNODATA: removed data hits " << m_nodata << " ; embedded hits lost with them " << m_nodataovl << std::endl; std::cout << "EMBMERGE3 masked sim hits: INTT " << m_nintmask << " TPC " << m_ntpcmask << " ; mean INTT dead half-ladders per event " << (m_ndeadev ? double(m_ndeadsum) / m_ndeadev : 0.) << std::endl; std::cout << "EMBMERGE2 events " << m_n << " ; MVTX strobe found " << m_nstrobe << " missing " << m_nnostrobe << " ; sim TPC hits in " << m_ntpcin << " kept " << m_ntpcout << std::endl; return 0; }
  private:
+  long m_nodata = 0, m_nodataovl = 0;   // [emb-ref]
   static uint32_t ikey(int l, int z, int p) { return (l << 16) | (z << 8) | p; }
   static uint64_t tkey(int l, int sd, int sc, int p) { return ((uint64_t) l << 32) | ((uint64_t) sd << 24) | ((uint64_t) sc << 16) | (uint64_t) p; }
   std::set<uint64_t> m_tpcdead; std::set<uint32_t> m_inttdead; std::map<uint32_t, int> m_last; int m_intmem = 30; long m_nintmask = 0, m_ntpcmask = 0, m_ndeadsum = 0, m_ndeadev = 0;
