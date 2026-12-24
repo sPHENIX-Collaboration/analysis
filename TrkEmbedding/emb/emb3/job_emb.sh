@@ -99,7 +99,8 @@ t0=$(date +%s); st=0
 [ -n "$EMBNODATA" ] && [ -n "$EMBDATAONLY" ] && { echo "EMBJOB STOP: EMBNODATA and EMBDATAONLY are both set; choose one" >> $LOG; st=2; }
 [ -n "$EMBNODATA" ] && { export EMBNODATA; echo "EMBJOB EMBNODATA=$EMBNODATA: simulation only (all data hits removed after the merge; data crossing, strobe and dead masks kept)" >> $LOG; }
 [ -n "$EMBDATAONLY" ] && echo "EMBJOB EMBDATAONLY=$EMBDATAONLY: data only (no pass 1, no embedded hits, no efficiency step)" >> $LOG
-[ -n "$EMBNODATA" ] && [ -z "$PYM" ] && echo "EMBJOB WARNING: EMBNODATA with XING_X=particle: in the 2026-12-24 test the reconstruction found a TPC seed for almost none of the isolated embedded particles (efficiency not usable; see README)" >> $LOG
+[ "${EMBTIER2:-0}" = 0 ] && unset EMBTIER2; [ -n "$EMBTIER2" ] && { export EMBTIER2; echo "EMBJOB EMBTIER2=$EMBTIER2: pass 2 accepts TPC tracks in crossings without a silicon vertex (diagnostic, ana.591 macros only; not the production setting)" >> $LOG; }   # [emb-ref]
+[ -n "$EMBNODATA" ] && [ -z "$PYM" ] && [ -z "$EMBTIER2" ] && echo "EMBJOB WARNING: EMBNODATA with single particles and without EMBTIER2=1: an isolated particle has no silicon vertex in its crossing, and the production setting reconstructs no TPC track there (efficiency near 0; see README)" >> $LOG
 [ -n "$SIMDISTOVR" ] && DIST=$SIMDISTOVR   # [emb-ovr] the override map is the one that must exist
 [ -s $DIST ] || { echo "EMBJOB STOP: no distortion map $DIST" >> $LOG; st=2; }
 [ -s $MASK ] || { echo "EMBJOB STOP: no TPC dead map $MASK (TPCDEAD=${TPCDEAD:-own}; for cdb make it with prep/cdbdead.sh)" >> $LOG; st=2; }

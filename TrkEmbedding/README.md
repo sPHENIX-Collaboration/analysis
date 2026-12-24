@@ -50,11 +50,18 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
     | `EMBDATAONLY=1`, `XING_X=pythia_mb` | 5 | rc 0; no pass 1, no analysis files |
     | `EMBNODATA=1`, `XING_X=pythia_mb` | 20 | rc 0; 46 of 63 charged primaries matched to a track (0.73); 3,535,273 data hits removed, 1,493 embedded hits lost with them |
     | `EMBNODATA=1`, pi+- | 20 | rc 0, but matched only 1 of 9 (crossing 0) and 0 of 16 (crossings 1-359) |
+    | `EMBNODATA=1`, `EMBTIER2=1`, pi+- | 20 | rc 0; matched 7 of 9 (crossing 0) and 15 of 16 (crossings 1-359) |
 
-  - **`EMBNODATA` with single particles is not usable yet.** In the last test the 20 events hold 31 silicon seeds but only 2 TPC
-    seeds: the reconstruction finds almost no TPC seed for one or two isolated particles in an otherwise empty TPC, while the PYTHIA
-    events (several tracks per collision) are reconstructed. The cause is not established. The job writes a warning into the chunk log
-    in this mode. The data-only output was not compared with the production tracks of the same events.
+  - **`EMBNODATA` with single particles needs `EMBTIER2=1`.** Before TPC clustering, `TpcCrossingFinder` gives every TPC track
+    candidate a crossing and a tier: 0 or 1 if the crossing has a silicon vertex, 2 if it is known only from the INTT timing.
+    `Tpc_PolyClusterizer` accepts tiers 0 and 1 by default, so a candidate in a crossing without silicon vertex gets no clusters and
+    no TPC seed. A silicon vertex needs two silicon tracks: an isolated embedded particle never has one, a PYTHIA collision usually
+    does, and in the normal embedding the particle sits at a data vertex. `EMBTIER2=1` (config or environment; `[emb-ref]` in
+    `job_emb.sh` and `code/prod591/poly_emb591.C`, ana.591 macros only) sets the accepted tier to 2. Same 20 events and seeds:
+    TPC seeds 2 -> 33 (silicon seeds 31 in both), matched pions 1 -> 22 of 25 (7 of 9 at crossing 0, 15 of 16 at crossings 1-359; 19 pass the quality cuts).
+    This is NOT the production setting: the production reconstructs no TPC track in a crossing without silicon vertex, so an
+    efficiency made with `EMBTIER2=1` is that of a different reconstruction. Without it the job writes a warning into the chunk log.
+    The data-only output was not compared with the production tracks of the same events.
   - Differences from the `[hermes pyx]` version of these switches in the working package: `EMBNODATA` also merges the crossing-0
     particle, a plain `EMBNODATA=1` in the config is enough (no `export`), and `EMBDATAONLY` skips the efficiency step by itself
     (there it needed `EMBSKIPANA=1`).
@@ -102,7 +109,7 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
     (±0.3–0.5%), resolution 0.060–0.076, matched + quality 0.75–0.77. The previous map without the static field gave π⁺ +2.3 / +2.7%,
     π⁻ −2.0 / −2.2%. The small π⁻ crossing 1–359 excess (+0.8–1.5%, ≈ 2σ) appears in every release/tag and is not map related.
 - **Known issue.** The 2026p006 INTT alignment moves a few INTT sensors by up to 35 mm / 1.1 rad (2026p007 is sane, ≤ 4 mm).
-- **Diagnostics** (environment, default off): `EMBNODRIFTCORR` (ana.591 pass 2 without CDB t0 / drift velocity), `EMBNOSECOND`
+- **Diagnostics** (environment, default off): `EMBTIER2` (pass 2 accepts TPC tracks in crossings without silicon vertex, see "Reference samples"), `EMBNODRIFTCORR` (ana.591 pass 2 without CDB t0 / drift velocity), `EMBNOSECOND`
   (ana.591 pass 2 without second-order corrections), `EMBRECONODIST`, `KEEPCLUS` (keep `TRKR_CLUSTER`).
 - **O+O runs 82690 / 82702** (`SYSTEM=auto`): maps `fwd82690_static.root`, `fwd82702_static.root` and dead-pad masks are included; the
   O+O efficiency is still under study.

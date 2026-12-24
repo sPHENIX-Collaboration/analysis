@@ -1,4 +1,4 @@
-37300c31667e3900e31592aa8556a836  ./README.md
+3e1bffeba77944613162bc23a8a9a404  ./README.md
 3b715cb5abdf123e1e91dfe0956d6fa0  ./condor/localio.sh
 f55e73f5a1430b6ce0cfce78e37bca02  ./config/binning.h
 6bfb87fe584399c5e110280ff6dc17f5  ./config/cuts.h
@@ -14,14 +14,14 @@ c53a61350fd7c7d3549ac6fcfe2c8d06  ./emb/code/kfp/Fun4All_charm_KFP.C
 20af9da71d870bfd1ddf411c01ed877f  ./emb/code/kfp/HF_selections_Oct26.C
 aadc77919dafa049361a57a487a2abbc  ./emb/code/prod581/jobc_emb.C
 a91fe94c993ee2e1fa75c42d5fbc66c0  ./emb/code/prod591/jobc_emb591.C
-d57fdce35c8665695bf6bb10fdf421cf  ./emb/code/prod591/poly_emb591.C
-7b6ffdb4ab762026ad47454c80e1718f  ./emb/emb.cfg
+285bbbb35e17186b68e647d677682b0a  ./emb/code/prod591/poly_emb591.C
+abb6affe7bb64236f925af6ca3984c54  ./emb/emb.cfg
 f510c4f6feaa570485b1a0061165d67d  ./emb/emb3/EmbMerge3.h
 d9a827ee41795c327a3068f036be202f  ./emb/emb3/HitOcc.h
 1f714dabfc0058016d1e5ba20eb93de4  ./emb/emb3/datareco.job
 61f579794709c526bd946f66d4926fa5  ./emb/emb3/datareco.sh
 a66d874d668ef74b45a359b7fca7eeff  ./emb/emb3/emb.job
-baae0daf5f0cc2f0830d62d2eb23552a  ./emb/emb3/job_emb.sh
+b996aeef080295dd94b65dd7ee6d0455  ./emb/emb3/job_emb.sh
 fc5530634c4515d308ed833f7b5ad97f  ./emb/emb3/lists/all_79516.txt
 923926163a09efc585ea9b48ca53bd51  ./emb/emb3/lists/all_82690.txt
 536f45cea124a0524df7d41728caeec1  ./emb/emb3/poly_emb3.C

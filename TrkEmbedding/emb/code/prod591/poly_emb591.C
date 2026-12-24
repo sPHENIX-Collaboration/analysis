@@ -263,6 +263,7 @@ void poly_emb591(
   se->registerSubsystem(crossingFinder);
 
   auto *cluster = new Tpc_PolyClusterizer();  // makes TPC_POLYCLUSTERS
+  if (getenv("EMBTIER2")) { cluster->setMaxAcceptedTier(2); std::cout << "EMBPROD EMBTIER2: TPC tracks in crossings without a silicon vertex accepted (crossing tier 2; diagnostic, not the production setting)" << std::endl; }  // [emb-ref]
   if (std::string(getenv("EMBSYS") ? getenv("EMBSYS") : "oo") == "oo") cluster->setUseSurveyGeometry(true);  // [emb] run3oo production only
   se->registerSubsystem(cluster);
 
