@@ -12,7 +12,8 @@
 #include <phool/recoConsts.h>
 #include <ffamodules/CDBInterface.h>
 #include "VtxSetter.h"
-#include "V0DecayGen.h"  // [emb-v2l]
+#include "V0DecayGen.h"
+#include "DDecayGen3.h"  // [emb-charm]  // [emb-v2l]
 #include "SiG4Shift.h"  // [emb-shift] hit shift
 #include "TpcG4Shift.h"  // [emb-align] TPC hit shift for an aligned-TPC reconstruction tag
 #include <phpythia8/PHPy8ParticleTrigger.h>
@@ -42,6 +43,10 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
     if (getenv("SIMVTXFILE")) se->registerSubsystem(new VtxSetterPy(INPUTGENERATOR::Pythia8[0], getenv("SIMVTXFILE")));
     else Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
     std::cout << "SIM1 PYTHIA8 " << py << " card " << PYTHIA8::config_file[0] << std::endl;
+  } else if (getenv("SIMDPLUS")) {  // [emb-charm] open-charm decay (DDecayGen3, mode SIMDMODE): pT flat in SIMPTMIN..SIMPTMAX, |y| < SIMYMAX
+    Input::SIMPLE = false; Input::VERBOSITY = 0; InputInit();
+    se->registerSubsystem(new DDecayGen3(getenv("SIMVTXFILE") ? getenv("SIMVTXFILE") : "", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",
+                                        getenv("SIMPTMIN") ? atof(getenv("SIMPTMIN")) : 0.0, getenv("SIMPTMAX") ? atof(getenv("SIMPTMAX")) : 10.0, getenv("SIMYMAX") ? atof(getenv("SIMYMAX")) : 1.1, seed));
   } else if (getenv("SIMV0LXY") && getenv("SIMONLY")) {  // [emb-v2l]
     Input::SIMPLE = false; Input::VERBOSITY = 0; InputInit();
     se->registerSubsystem(new V0DecayGen(atoi(getenv("SIMONLY")), getenv("SIMVTXFILE") ? getenv("SIMVTXFILE") : "", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "v0side.txt",

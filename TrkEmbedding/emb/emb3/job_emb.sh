@@ -33,6 +33,7 @@ case "$SPN" in
   K+) PID=321; KEY=Kp; KIND=trk;;            K-) PID=-321; KEY=Km; KIND=trk;;
   proton) PID=2212; KEY=proton; KIND=trk;;   antiproton) PID=-2212; KEY=antiproton; KIND=trk;;
   Kshort) PID=310; KEY=Kshort; KIND=v0;;     Lambda) PID=3122; KEY=Lambda; KIND=v0;;    Lambda_bar) PID=-3122; KEY=Lambda_bar; KIND=v0;;
+  Dplus) PID=411; KEY=Dplus; KIND=charm; DMODE=dplus; KCH=Dplus; ETRK="track_1_,track_2_,track_3_";;   # [emb-charm] D+- -> K-+ pi+- pi+- (both charges, phase space)
   *) echo "EMBJOB STOP: unknown species '$SPN' in $CFG"; exit 2;;
 esac
 # per-species overrides (PTMIN_<KEY> etc.), else the defaults of the config
@@ -43,6 +44,7 @@ PYC=${PY_CARD:-Detroit_Tony}; case "$PYC" in Detroit_Tony) PYCF=$T/config/pythia
   /*) PYCF=$PYC; PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9);; *) PYCF=$T/config/$PYC; PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9);; esac
 [ -n "$PYM" ] && [ ! -s "$PYCF" ] && { echo "EMBJOB STOP: PYTHIA card '$PYC' not found ($PYCF)"; exit 2; }
 [ -n "$PYM" ] && { KEY=PY$(echo $PYM | tr A-Z a-z)$PYCK; SPN=none; PID=0; KIND=pythia; PT0=${PY_TRK_PTMIN:-0.2}; PT1=${PY_TRK_PTMAX:-6.0}; Y0=-${PY_TRK_YMAX:-1.1}; Y1=${PY_TRK_YMAX:-1.1}; }
+[ $KIND = charm ] && [ "$Y0" != "-$Y1" ] && { echo "EMBJOB STOP: species $SPN needs a symmetric rapidity range (YMIN = -YMAX), got $Y0..$Y1 in $CFG"; exit 2; }   # [emb-charm] DDecayGen3 generates |y| < YMAX
 R8=$(printf %08d $RUN); S5=$(printf %05d $SEG); LO=$(( RUN / 100 * 100 )); RD=run_$(printf %08d $LO)_$(printf %08d $(( LO + 100 )))
 # collision system: SYSTEM = auto | pp | oo (auto = whichever of run3pp / run3oo has the DST_COMBINED segment)
 # releases: REL_RECO (pass 2 + vertex pre-pass; ana.591 -> emb/code/prod591 macros = ana591_2026p007 production, ana.581 -> prod581
@@ -80,7 +82,7 @@ case "${TPCDEAD:-own}" in own) ;; cdb) MASK=$D/mask/cdb/tpcdead_${RUN}_${TPCDEAD
 SMAP=$D/lut/fwd${RUN}_${DBT}_segmap.txt; if [ -s $SMAP ]; then n=$(awk -v s=$SEG '$1 !~ /^#/ && $1 <= s && s <= $2 {print $3}' $SMAP); [ -n "$n" ] && [ -s $D/lut/$n.root ] && DIST=$D/lut/$n.root; fi   # [emb-591] kEff-bin map of this segment (runs with a large GEM-current spread)
 STAB=$D/lut/tpcshift_$DBT.txt; SHSRC="script default"; [ -n "$6" ] && SHSRC="argument"   # [emb-shift] per-run TPC merge shift: cfg TPCSHIFT > argument 6 > table lut/tpcshift_<tag>.txt > 7 (tags without a table)
 if [ -n "$TPCSHIFT" ]; then SHSRC="config TPCSHIFT"; elif [ -z "$6" ] && [ -s $STAB ]; then s=$(awk -v r=$RUN '$1 == r {print $2}' $STAB); [ -n "$s" ] || { echo "EMBJOB STOP: run $RUN not in $STAB (measure its shift or set TPCSHIFT= in the config)"; exit 2; }; SH=$s; SHSRC="table $(basename $STAB)"; fi
-TAG=w${KEY}${RUN}_s${S5}_c${CH}; OD=${EMBOUT:-$D/out/$RUN}/$TAG; mkdir -p $OD; SKIP=$(( CH * N )); SEED=$(( 300000 + (RUN % 1000) * 1000000 + SEG * 10 + CH ))
+TAG=w${KEY}${RUN}_s${S5}_c${CH}; OD=${EMBOUT:-$D/out/$RUN}/$TAG; mkdir -p $OD; SKIP=$(( CH * N )); SEED=$(( 300000 + (RUN % 1000) * 1000000 + SEG * 10 + CH )); [ -n "$EMBSEED" ] && SEED=$EMBSEED   # [emb-charm] EMBSEED = fixed pass-1 seed (diagnostic: reproduce a chunk made with another seed convention)
 WK=${_CONDOR_SCRATCH_DIR:-/tmp/yz_emb_$$}/work; mkdir -p $WK; cd $WK; cp $A/vtxdump2.C .
 LOG=$(lio_out $OD/log_$TAG.txt); V0=$(lio_out $OD/vtx0_$TAG.txt); VX=$(lio_out $OD/vtxx_$TAG.txt); PAIRS=$(lio_out $OD/pairs_$TAG.root)
 SD0=$(lio_out $OD/side0_$TAG.txt); SDX=$(lio_out $OD/sidex_$TAG.txt); E0=$(lio_out $OD/eff0_$TAG.root); EX=$(lio_out $OD/effx_$TAG.root)
@@ -127,12 +129,13 @@ echo "EMBJOB data vertices from $TF" >> $LOG
 tail -n +$(( SKIP + 1 )) $V0 | head -$N > v0_chunk.txt; tail -n +$(( SKIP + 1 )) $VX | head -$N > vx_chunk.txt; [ $st = 0 ] && { [ -s v0_chunk.txt ] || { echo "EMBJOB STOP: no events" >> $LOG; st=3; }; }
 SIMK="0 x"; [ -n "$PYM" ] && SIMK="x"; [ -n "$EMBDATAONLY" ] && SIMK=""   # [emb-ref] data only: no pass 1
 for k in $SIMK; do [ $st = 0 ] || break
- ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM > /dev/null 2>&1; mkdir s$k; cd s$k; cp $V/sim1_v2l.C $V/V0DecayGen.h $C/SiG4Shift.h $C/TpcG4Shift.h $C/G4Setup_sPHENIX.C $C/VtxSetter.h .
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM > /dev/null 2>&1; mkdir s$k; cd s$k; cp $V/sim1_v2l.C $V/V0DecayGen.h $V/DDecayGen3.h $C/SiG4Shift.h $C/TpcG4Shift.h $C/G4Setup_sPHENIX.C $C/VtxSetter.h .
    export SIMRUN=$RUN SIMDIST=1 SIMVTXFILE=$WK/v${k}_chunk.txt SIMDISTFILE=$DIST SIMONLY=$PID SIMPTMIN=$PT0 SIMPTMAX=$PT1 SIMYMIN=$Y0 SIMYMAX=$Y1 SIMV0LXY=$LXY; OUT=$S0; SD=$SEED; SIMV0SIDE=$SD0; [ $k = x ] && { OUT=$SX; SD=$(( SEED + 50000 )); SIMV0SIDE=$SDX; }; export SIMV0SIDE; t1=$(date +%s)
+   [ $KIND = charm ] && export SIMDPLUS=1 SIMDMODE=$DMODE SIMYMAX=$Y1   # [emb-charm] open-charm decay generator instead of the single particle / V0
    [ -n "$SIMNODIST" ] && unset SIMDIST; [ -n "$SIMDISTOVR" ] && export SIMDISTFILE=$SIMDISTOVR   # diagnostics: pass-1 distortion off / other map
    if [ -n "$PYM" ]; then export SIMPYTHIA=$PYM SIMPYCARD=$PYCF SIMPYTRIG_PIDS="${PY_TRIG_PIDS:-310 3122 -3122}" SIMPYTRIG_PTMIN=${PY_TRIG_PTMIN:-0.5} SIMPYTRIG_YMAX=${PY_TRIG_YMAX:-1.1}
      [ -n "$PY_TRIG_ETAMAX" ] && export SIMPYTRIG_ETAMAX=$PY_TRIG_ETAMAX; fi
-   root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" > log_sim.txt 2>&1; rc=$?; echo $rc > $WK/rc_sim$k; echo "PASS1 $k rc $rc wall $(( $(date +%s) - t1 )) s release $REL_SIM"; grep -m7 "V0DECAYGEN\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 static" log_sim.txt | cut -c1-220; grep -m3 "error:\|Break" log_sim.txt
+   root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" > log_sim.txt 2>&1; rc=$?; echo $rc > $WK/rc_sim$k; echo "PASS1 $k rc $rc wall $(( $(date +%s) - t1 )) s release $REL_SIM"; grep -m7 "V0DECAYGEN\|DDECAYGEN3\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 static" log_sim.txt | cut -c1-220; grep -m3 "error:\|Break" log_sim.txt
    if [ $rc != 0 ]; then   # crash diagnostics: last event processed and the stack trace
      echo "PASS1 $k FAILED: last event lines:"; grep -a -i "event [0-9]\|processing event\|run\.event\|Fun4AllServer::run" log_sim.txt | tail -2 | cut -c1-200
      echo "PASS1 $k FAILED: stack trace:"; grep -a -A40 "\*\*\* Break\|signal\|There was a crash" log_sim.txt | grep -a "^#\|Break\|signal\|G4Exception\|-------- EEEE\|Issued by\|ERROR" | head -30 | cut -c1-230
@@ -170,6 +173,19 @@ if [ $st = 0 ] && [ $KIND = trk ] && [ -z "$EMBDATAONLY" ]; then
    for k in 0 x; do EF=$E0; SDF=$SD0; VF=$V0; [ $k = x ] && { EF=$EX; SDF=$SDX; VF=$VX; }
      root -l -b -q "trkeff.C(\"$EMB\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\",$PT0,$PT1,$Y0,$Y1)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[$k] /"; done ) >> $LOG 2>&1
 fi
+# [emb-charm] open charm: candidates with the release KFParticle (code/kfp/Fun4All_charm_KFP.C, cuts of the HF data production), truth matching with effD2.C
+if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
+ KC=$(lio_out $OD/kfp_${KCH}_$TAG.root); DM=$(lio_out $OD/dmatch_$TAG.root)
+ ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1
+   mkdir kc; cd kc; cp $C/kfp/Fun4All_charm_KFP.C $V/effD2.C .
+   KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root; ln -s $EMB $KIN; t1=$(date +%s)
+   root.exe -b -q "Fun4All_charm_KFP.C(-1,\"$KIN\",\"$WK/kout\",\"$KCH\")" > kfp.txt 2>&1; echo "KFP ($KCH, release $REL_ANA library) rc $? wall $(( $(date +%s) - t1 )) s"
+   grep -m3 "CHARMCUTS\|^nEventsProcessed" kfp.txt | cut -c1-250; grep -m5 "error\|Error in <TFile\|Break" kfp.txt | cut -c1-200; grep -q "^All done" kfp.txt || echo "KFP no All done"
+   fd=$(ls $WK/kout/KFP_${KCH}_*.root 2>/dev/null | head -1); [ -n "$fd" ] && cp $fd $KC
+   EFFD_TRK="$ETRK" root -l -b -q "effD2.C+(\"$KC\",\"$SD0\",\"$SDX\",\"$PAIRS\",\"$V0\",\"$VX\",\"$DM\")" 2>&1 | grep "EFFD\| error" ) >> $LOG 2>&1
+ rm -rf $WK/kout
+ [ -s $KC ] && [ -s $DM ] || { echo "EMBJOB STOP: no charm candidate / matching output" >> $LOG; st=6; }
+fi
 if [ $st = 0 ] && [ -n "$PYM" ] && [ -z "$EMBDATAONLY" ]; then
  KP=$(lio_out $OD/kfp_pipi_$TAG.root); KL=$(lio_out $OD/kfp_ppi_$TAG.root); GV=$(lio_out $OD/sidev0x_$TAG.txt); GT=$(lio_out $OD/sidetrkx_$TAG.txt)
  EV=$(lio_out $OD/effv0x_$TAG.root); ET=$(lio_out $OD/efftrkx_$TAG.root)
@@ -184,6 +200,6 @@ if [ $st = 0 ] && [ -n "$PYM" ] && [ -z "$EMBDATAONLY" ]; then
  rm -rf $WK/kout
  [ -s $EV ] && [ -s $ET ] || { echo "EMBJOB STOP: no PYTHIA analysis output" >> $LOG; st=6; }  # KFP writes no file when there is no candidate
 fi
-[ $st = 0 ] && [ -z "$PYM" ] && [ -z "$EMBDATAONLY" ] && { [ -s $E0 ] && [ -s $EX ] || { echo "EMBJOB STOP: no efficiency output" >> $LOG; st=6; }; }
+[ $st = 0 ] && [ -z "$PYM" ] && [ -z "$EMBDATAONLY" ] && [ $KIND != charm ] && { [ -s $E0 ] && [ -s $EX ] || { echo "EMBJOB STOP: no efficiency output" >> $LOG; st=6; }; }
 echo "EMBJOB END $TAG rc $st wall $(( $(date +%s) - t0 )) s" >> $LOG
 lio_flush || st=1; exit $st

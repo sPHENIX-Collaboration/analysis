@@ -10,7 +10,7 @@ This directory has everything needed to embed π±, K±, p, p̄, K0S, Λ and Λ�
 
 The file uses bash syntax. The job reads it at start; a different file can be passed as the 5th job argument.
 
-- **`SPECIES`:** the particles to embed. Choices: `pi+ pi- K+ K- Kshort proton antiproton Lambda Lambda_bar`.
+- **`SPECIES`:** the particles to embed. Choices: `pi+ pi- K+ K- Kshort proton antiproton Lambda Lambda_bar Dplus` (`Dplus`: see "Open charm").
   - With several species listed, each chunk embeds one of them. The species rotates with `(segment + chunk) % N` over the list.
   - Default: `"Kshort Lambda Lambda_bar"`.
 - **`PTMIN`, `PTMAX`:** generated pT range in GeV/c, flat in pT. Default 0.3–6.0.
@@ -213,6 +213,40 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
      - The efficiency macros accept several particles per event.
 
 **Output.** Everything goes to `emb/out/<RUN>/<tag>`, with tag `w<key><RUN>_s<seg>_c<chunk>`. All outputs, including the sim and embedded DSTs, are written on the worker's scratch disk and copied there at the end of the job by `condor/localio.sh`.
+
+## Open charm: D+- -> K pi pi (species `Dplus`)
+
+`SPECIES="Dplus"` embeds one D+ or D- (50/50) per target vertex, as for the other species one at crossing 0 and one at crossings 1-359.
+
+- **Generator** (`emb/v2l/code/DDecayGen3.h`, from the heavy-flavour embedding chain): flat in pT (`PTMIN`..`PTMAX`) and rapidity
+  (|y| < `YMAX`; the job stops unless `YMIN = -YMAX`), exponential decay time (c tau 311.8 um), K pi pi three-body phase space. The three
+  daughters are Geant4 primaries at the decay point. Typical setting: `PTMIN_Dplus=0.0`, `PTMAX_Dplus=10`.
+- **Candidates** (`emb/code/kfp/Fun4All_charm_KFP.C`): KFParticle_sPHENIX of the release (`REL_ANA`), no private library. Settings and
+  cuts are those of the heavy-flavour data production ("prod" cut set of X. Dong's `Fun4All_run3pp_KFP.C`): daughters and primary vertex
+  from one crossing, no PID, track pT > 0.5 GeV/c, MVTX >= 2, TPC >= 20, track-to-vertex DCA > 0.005 cm, pair DCA < 0.03 cm, vertex
+  chi2/ndf < 10, DIRA > 0.95, mass 1.70-2.05 GeV/c^2, vertex volume < 0.1 cm^3. Change cuts with
+  `export KFP_CHARM_CUTS="Dplus:trkPt=0.5,trkPVDCA=0.01"` in the config.
+- **Truth matching** (`emb/v2l/code/effD2.C`): a candidate is matched when its three tracks match the generated daughters
+  (|dphi| < 0.03, |deta| < 0.03, |dpT/pT| < 0.15).
+- **Outputs per chunk**, besides the usual ones: `kfp_Dplus_<tag>.root` (tree `DecayTree`), `dmatch_<tag>.root` (trees `gen`: one entry
+  per generated D with its kinematics, crossing mode and the data-vertex flag `vok`; `cand`: one entry per candidate, friend of
+  `DecayTree`), `side0_` / `sidex_<tag>.txt` (truth). Log: `KFP (Dplus, release ... library) rc 0`, `CHARMCUTS ...`,
+  `EFFD generated N | KFP candidates N | matched candidates N | generated D with >=1 matched candidate N (fraction)`. That fraction is
+  raw: it includes D without a found data vertex. For an efficiency per host vertex use the `gen` tree (`vok == 1`).
+- **Cost:** pass 1 (Geant4 of the three daughters) took 17 s per event and pass in the interactive test; the candidate step takes
+  238 s (run 81566) to 833 s (run 81556, high rate) for 250 events, against 68 and 165 s with the patched library.
+- **Validation against the heavy-flavour chain** (2026-12-24; logs and drivers in `hermes_tmp/charm` of the working package):
+  - *Candidate step alone*, rerun on 8 existing embedded chunks of that chain (5 of run 81566, 3 of run 81556; 4,000 generated D): every one
+    of its 255 candidates is reproduced with identical mass and pT. The release finds 4 more (259 in total), of which 1 more is matched
+    to a generated D (177 against 176). The patched library applies a single-track preselection before the combinatorics, which removes
+    these few.
+  - *Whole chain*, one chunk of 25 events (run 81566, segment 700) with the pass-1 seed of the corresponding heavy-flavour chunk
+    (`EMBSEED`): the 50 generated D are identical, and the 5 candidates are the same 5 that chain has in these events, with identical
+    mass and pT (5 matched).
+- **Limits.** One chunk of 25 events for the whole chain; no Condor batch yet. For data candidates made with the patched library the
+  release efficiency is higher by the preselection loss above (1 of 177 matched D in the 8 chunks). The other generator modes of
+  `DDecayGen3.h` (D0, Ds, D+ -> phi pi, Lambda_c, D*) are not wired into `job_emb.sh`; `Fun4All_charm_KFP.C` also knows `Ds` and `Lc`,
+  not run here. `EMBSEED=<n>` in the config fixes the pass-1 seed (diagnostic; the default seed depends on run, segment and chunk).
 
 ## Input files that are not in the CDB
 
