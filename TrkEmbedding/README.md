@@ -4,7 +4,6 @@ This directory has everything needed to embed π±, K±, p, p̄, K0S, Λ and Λ�
 
 - Every path in the scripts points into this directory.
 - The data DSTs are read in place from `/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana581_2026p005_v001/` (`DST_COMBINED` + `DST_TRKR_TRACKS`).
-- `MD5SUMS.txt` lists every file.
 
 ## Configuration: `emb/emb.cfg`
 
@@ -111,8 +110,9 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
 - **Known issue.** The 2026p006 INTT alignment moves a few INTT sensors by up to 35 mm / 1.1 rad (2026p007 is sane, ≤ 4 mm).
 - **Diagnostics** (environment, default off): `EMBTIER2` (pass 2 accepts TPC tracks in crossings without silicon vertex, see "Reference samples"), `EMBNODRIFTCORR` (ana.591 pass 2 without CDB t0 / drift velocity), `EMBNOSECOND`
   (ana.591 pass 2 without second-order corrections), `EMBRECONODIST`, `KEEPCLUS` (keep `TRKR_CLUSTER`).
-- **O+O runs 82690 / 82702** (`SYSTEM=auto`): maps `fwd82690_static.root`, `fwd82702_static.root` and dead-pad masks are included; the
-  O+O efficiency is still under study.
+- **O+O.** The inputs of the O+O runs (82690, 82702) are not part of this package: their maps were built without the survey position
+  and there is no 2026p007 map or merge-shift entry. The O+O code paths (`SYSTEM=oo`) are kept; an O+O run needs its maps, mask and
+  shift entry made first (`prep/`).
 
 ## Per-run inputs for ana.591 + 2026p007: all p+p runs
 
@@ -129,16 +129,15 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
   the values read from the ana.591 reco `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...` prints
   the lines from the `prep/logs/initrun_*` files). Runs whose kEff samples span more than 6% (80858, 80859, 80878, 80891, 81556, 81600) have several kEff-bin maps
   `_k<j>`; `emb/lut/fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from `newruns.py segmap`) tells `job_emb.sh` which one a
-  segment uses. `fwd81556_static_2026p007_tol110` is 81556 with kEff × 1.10, for tolerance tests only (built without the survey position).
-  `emb/prep/mapdiff.C` compares two maps bin by bin.
+  segment uses.
   - **TPC survey position (`[emb-tilt]` in `fwdmapr.C`, default on since 2026-12-24; `FWDTILT=0` switches it off).** The reconstruction's
     drift model (`PHGarfield`, `use_survey_geometry`) samples the magnetic field with the TPC at its survey position (rotation about x
     −0.298 mrad, about y +1.483 mrad, offset −1.68/−0.34/−7.14 mm, from `G4_TrkrSimulation.C`). The standalone map builder has no node tree,
     so `fwdmapr.C` sets the position by hand. Maps without it displace embedded TPC clusters transversally by up to 1.2–1.4 mm at the
     central membrane and give a charge-odd pT bias (π⁺ − π⁻)/2 = A(η) sin φ with A up to ±5.5% at 4–6 GeV/c, invisible in a φ-integrated
     closure. With the survey position (7 runs, 16 or 8 chunks each): cluster displacement ≤ 0.12 mm, sin φ coefficient within ±0.4% in
-    every pT bin, efficiency unchanged. The maps of other tags and of O+O (`fwd79516_static.root`, `_2026p006`, `fwd82690_static.root`,
-    `fwd82702_static.root`) were NOT rebuilt and still lack it.
+    every pT bin, efficiency unchanged. The maps of the other tags (`fwd79516_static.root`, `fwd79516_static_2026p006.root`)
+    were NOT rebuilt and still lack it.
 - **TPC merge time shift, `emb/lut/tpcshift_2026p007.txt`** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
   `job_emb.sh` takes, in this order: `TPCSHIFT=` in the config, argument 6, the table of the CDB tag, 7 for tags without a table. A run
   missing from an existing table stops the job. The chunk log prints `EMBJOB TPC time-bin shift N (source)`. **All 44 runs use 8.**
@@ -168,7 +167,7 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
   79516 at shift 7 gave 0.833 / 0.768 and −0.40 ± 0.10%.
 - **Not understood:** a φ-independent charge-odd bias at |η| > 0.5 (about −0.7% at η > 0.5 and −0.5% at η < −0.5, pT > 2 GeV/c, 14 samples,
   mostly at shift 8; 79516 at shift 8 shows −0.2 ± 0.2%), and a rotation of the embedded TPC clusters about z of 0.2–0.3 mrad.
-- **Not validated:** the runs without embedded chunks; ana.591 O+O (82690, 82702: no 2026p007 map and no shift entry, the job stops).
+- **Not validated:** the runs without embedded chunks; O+O (no inputs in this package).
 - **Diagnostics, `emb/xing/`** (run on the chunk outputs): `trkdiag2.C` (tree of embedded particles with matched track, TPC-seed and
   silicon-seed z0/η), `dzdata.sh` (data-matched merge shift, see above), `tsdz2.C` (TPC − silicon seed z0 per side; coarse shift only),
   `tsdeta.C` (η difference vs |η|, the drift-velocity check), `sidec.C` (silicon seed found / used), `bsplit2.C` (charge-odd and
