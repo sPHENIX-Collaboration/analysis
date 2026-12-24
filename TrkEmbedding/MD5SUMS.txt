@@ -1,4 +1,4 @@
-3e1bffeba77944613162bc23a8a9a404  ./README.md
+2ad16fecf88ebdca5a6dc150ee4848fc  ./README.md
 3b715cb5abdf123e1e91dfe0956d6fa0  ./condor/localio.sh
 f55e73f5a1430b6ce0cfce78e37bca02  ./config/binning.h
 6bfb87fe584399c5e110280ff6dc17f5  ./config/cuts.h
@@ -10,18 +10,19 @@ f82b45060f4fc69eb786b44e6111ad1d  ./emb/code/SiG4Shift.h
 a7998d1de2acab75d99cc1239a918772  ./emb/code/TpcG4Shift.h
 cc0797e959525b67cb1635bd4f269bcf  ./emb/code/VtxSetter.h
 b659628a7fd1fab69bc864ba5de91560  ./emb/code/kfp/Fun4All_HF_Polyseed.C
-c53a61350fd7c7d3549ac6fcfe2c8d06  ./emb/code/kfp/Fun4All_charm_KFP.C
+30f73902b8f979422b12c0f429e8673c  ./emb/code/kfp/Fun4All_charm_KFP.C
 20af9da71d870bfd1ddf411c01ed877f  ./emb/code/kfp/HF_selections_Oct26.C
+270b1e38bdebd3b7eba7cfaad24b8e59  ./emb/code/kfp/dstar_skim.C
 aadc77919dafa049361a57a487a2abbc  ./emb/code/prod581/jobc_emb.C
 a91fe94c993ee2e1fa75c42d5fbc66c0  ./emb/code/prod591/jobc_emb591.C
 285bbbb35e17186b68e647d677682b0a  ./emb/code/prod591/poly_emb591.C
-abb6affe7bb64236f925af6ca3984c54  ./emb/emb.cfg
+e26e8c26cb1746152f83a5306bcd8fa2  ./emb/emb.cfg
 f510c4f6feaa570485b1a0061165d67d  ./emb/emb3/EmbMerge3.h
 d9a827ee41795c327a3068f036be202f  ./emb/emb3/HitOcc.h
 1f714dabfc0058016d1e5ba20eb93de4  ./emb/emb3/datareco.job
 61f579794709c526bd946f66d4926fa5  ./emb/emb3/datareco.sh
 a66d874d668ef74b45a359b7fca7eeff  ./emb/emb3/emb.job
-b996aeef080295dd94b65dd7ee6d0455  ./emb/emb3/job_emb.sh
+b9d39b7b61c15ba7ed89663341149146  ./emb/emb3/job_emb.sh
 fc5530634c4515d308ed833f7b5ad97f  ./emb/emb3/lists/all_79516.txt
 923926163a09efc585ea9b48ca53bd51  ./emb/emb3/lists/all_82690.txt
 536f45cea124a0524df7d41728caeec1  ./emb/emb3/poly_emb3.C
@@ -158,7 +159,7 @@ aa0a9198e123f878e5ce2e8ac79770d5  ./emb/prep/vdtab.C
 eecadb00640c43d7104a8fe5d0734866  ./emb/shift/tpc_shift_table_79516_2026p006.txt
 6b904c75dee4ea8ffd9e2c18f5990b9b  ./emb/shift/tpc_shift_table_79516_2026p007.txt
 269c4374bae496c9e319b6d0327385c6  ./emb/test82702/pp_591prep.cfg
-88b571c549a768be44d7e7fdf0d46dcd  ./emb/v2l/code/DDecayGen3.h
+11d63f98fc9590035b85c2cbeb140664  ./emb/v2l/code/DDecayGen3.h
 c946b750187cd4a0f36cf87b91a1fa88  ./emb/v2l/code/V0DecayGen.h
 8adb7cda08b387f8746b3e539632ed47  ./emb/v2l/code/effD2.C
 f60f67707f6282d081fb98143898e5c7  ./emb/v2l/code/effemb3t.C

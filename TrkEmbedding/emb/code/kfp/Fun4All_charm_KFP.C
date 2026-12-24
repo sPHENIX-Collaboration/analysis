@@ -1,10 +1,12 @@
 // [emb-charm] KFParticle reconstruction of embedded open-charm decays with the RELEASE KFParticle_sPHENIX (no private library):
 //   Dplus : [D+ -> K^- pi^+ pi^+]cc      Ds : [D_s+ -> {phi -> K^+ K^-} pi^+]cc      Lc : [Lambda_c+ -> proton^+ K^- pi^+]cc
+//   D0    : [D0 -> K^- pi^+]cc           Dstar : [D*+ -> {D0 -> K^- pi^+} pi^+]cc (+ Delta M branches and skim, dstar_skim.C)
 // Settings and default cuts are those of the heavy-flavour data production macro (X. Dong's Fun4All_run3pp_KFP.C, "prod" cut set,
-// functions kfpCommon / CharmCuts / makeCharm3, copied unchanged): daughters and primary vertex from the same crossing, no PID,
+// functions kfpCommon / makeD0 / CharmCuts / makeCharm3 / DstarCuts / makeDstar, copied unchanged): daughters and primary vertex from the same crossing, no PID,
 // every topological variable written to one flat ntuple (tree DecayTree) per channel. That macro runs with a patched library whose
 // only effect on these channels is a looser single-track preselection before the combinatorics (CPU); the candidates are the same.
-// Cut overrides: env KFP_CHARM_CUTS="Dplus:trkPt=0.5,trkPVDCA=0.01;Lc:trkPt=0.5" (keys = members of CharmCuts).
+// Cut overrides: env KFP_CHARM_CUTS="Dplus:trkPt=0.5,trkPVDCA=0.01;Lc:trkPt=0.5" (keys = members of CharmCuts), KFP_DSTAR_CUTS="trkPt=0.2,d0MinPt=1.5"
+// (members of DstarCuts), KFP_DSTAR_MAXDM (D* candidates kept if Delta M of the right- or wrong-sign assignment is below it; default 0.20).
 // Optional second input: env KFP_SEEDLIST = text file with DST_TRKR_SEED file(s) of the same events.
 // Usage: root.exe -b -q 'Fun4All_charm_KFP.C(nEvents, "DST_TRKR_TRACKS_..._<run>-<seg>.root", "outdir", "Dplus")'
 //   output outdir/KFP_<channel>_<run>_<seg>.root; a file with only the event count is written when there is no candidate.
@@ -35,6 +37,8 @@
 #include <iomanip>
 #include <sstream>
 
+#include "dstar_skim.C"  // D*: right-sign / wrong-sign masses and Delta M branches, Delta M skim
+
 R__LOAD_LIBRARY(libfun4all.so)
 R__LOAD_LIBRARY(libffamodules.so)
 R__LOAD_LIBRARY(libphool.so)
@@ -48,6 +52,7 @@ namespace KFPrun3pp
   bool getDetailedTracking = false;  // per-cluster vectors: large
   bool getdEdx = true;          // per-daughter TPC dE/dx
   bool getAllPVInfo = false;    // vectors with DCA to every PV: large
+  bool prod = true;             // "prod" cut set of the data production (D0: daughter PV-DCA > 0.003 cm, DIRA > 0.9)
   int verbosity = 0;
 }  // namespace KFPrun3pp
 
@@ -88,6 +93,31 @@ void kfpCommon(KFParticle_sPHENIX *kfp, const std::string &outfile, bool xMatch)
   kfp->setMotherPT(0);
 
   kfp->setOutputName(outfile);
+}
+
+KFParticle_sPHENIX *makeD0(const std::string &name, const std::string &outfile, bool xMatch)
+{
+  // NOTE: with "[...]cc" KFParticle keeps one mass hypothesis per track pair (best PV-DCA chi2);
+  // the swapped (K<->pi) mass can be recomputed offline from the stored daughter momenta.
+  auto *kfp = new KFParticle_sPHENIX(name);
+  kfp->setDecayDescriptor("[D0 -> K^- pi^+]cc");
+  kfpCommon(kfp, outfile, xMatch);
+  kfp->setMinimumTrackPT(0.2);
+  kfp->setMinMVTXhits(2);  // need MVTX pointing for charm
+  kfp->setMinINTThits(0);
+  kfp->setMinTPChits(20);
+  kfp->setMaximumDaughterDCA(0.05);  // 500 um
+  kfp->setMaximumVertexchi2nDOF(20);
+  kfp->setMinDIRA(0.0);
+  kfp->setMinimumMass(1.60);
+  kfp->setMaximumMass(2.10);
+  kfp->setMaximumMotherVertexVolume(0.1);
+  if (KFPrun3pp::prod)
+  {
+    kfp->setMinimumTrackPV_DCA(0.003);  // cm = 30 um
+    kfp->setMinDIRA(0.9);
+  }
+  return kfp;
 }
 
 struct CharmCuts
@@ -205,6 +235,102 @@ KFParticle_sPHENIX *makeCharm3(const std::string &ch, const std::string &outfile
   return kfp;
 }
 
+// ---------------------------------------------------------------------------------------------
+// [DSTAR] D*+ -> D0 pi+_soft, D0 -> K- pi+ (+ c.c.), cf. STAR PRD 86 (2012) 072013 (arXiv:1204.4244)
+// Descriptor "[D*+ -> {D0 -> K^- pi^+} pi^+]cc" (stock KFParticle, intermediate path).
+// Facts from the ana.581 source (KFParticle_eventReconstruction::buildChain):
+//  - the D0 intermediate keeps ONE K/pi assignment per track pair (smallest mass error), chosen BEFORE the soft pion is
+//    added; the D* stage only checks the total charge (D0 counts as neutral), so the soft pion is NOT required to match
+//    the D0 flavour: right-sign (K-+ pi+- pi_s+-) and wrong-sign (K+- pi-+ pi_s+-) combinations are both written.
+//    -> classify RS/WS offline from the charges and recompute M(Kpi), M(Kpipi) for the assignment implied by pi_s.
+//  - all single-track cuts (pT, hits, PV-DCA) are common to the D0 daughters and the soft pion: the track pT cut is the
+//    soft-pion cut of the paper (0.15) and no track PV-DCA cut is applied in the job (pi_s is primary); D0 daughter
+//    pT / DCA cuts are applied offline.
+//  - the pair-DCA, vertex chi2/ndf and volume cuts apply to the D0 pair AND to the (D0, pi_s) vertex.
+//  - the D* vertex coincides with the PV: no pointing / flight cut on the mother (DIRA > -1.1).
+// The D0 window is wide (side bands + K/pi-swapped assignment); Delta M = M(Kpipi) - M(Kpi) is computed offline.
+struct DstarCuts
+{
+  float trkPt;       // GeV/c, all tracks (= soft pion cut)
+  int minMVTX, minTPC;
+  float maxPairDCA;  // cm, D0 pair and (D0, pi_s)
+  float maxVtxChi2;  // chi2/ndf of D0 and D* vertex fits
+  float d0Lo, d0Hi;  // GeV/c^2 D0 (KF assignment) window
+  float d0MinPt;     // GeV/c
+  float d0MinDIRA;   // D0 pointing to the PV
+  float d0MaxVol;    // cm^3
+  float mLo, mHi;    // GeV/c^2 D* (KF) window
+  float maxVtxVol;   // cm^3, D* vertex
+};
+
+DstarCuts dstarCuts()
+{
+  //          pT    MVTX TPC pairDCA chi2 d0Lo  d0Hi  d0pT d0DIRA d0Vol mLo   mHi   vol
+  DstarCuts c{0.15, 2,   20, 0.05,   20,  1.55, 2.25, 1.0, 0.0,   0.1,  1.70, 2.50, 1.0};
+  const char *env = gSystem->Getenv("KFP_DSTAR_CUTS");  // e.g. "trkPt=0.2,d0MinPt=1.5"
+  if (env)
+  {
+    std::stringstream kv(env);
+    std::string item;
+    while (std::getline(kv, item, ','))
+    {
+      auto eq = item.find('=');
+      if (eq == std::string::npos) continue;
+      std::string k = item.substr(0, eq);
+      float v = std::stof(item.substr(eq + 1));
+      if (k == "trkPt") c.trkPt = v;
+      else if (k == "minMVTX") c.minMVTX = (int) v;
+      else if (k == "minTPC") c.minTPC = (int) v;
+      else if (k == "maxPairDCA") c.maxPairDCA = v;
+      else if (k == "maxVtxChi2") c.maxVtxChi2 = v;
+      else if (k == "d0Lo") c.d0Lo = v;
+      else if (k == "d0Hi") c.d0Hi = v;
+      else if (k == "d0MinPt") c.d0MinPt = v;
+      else if (k == "d0MinDIRA") c.d0MinDIRA = v;
+      else if (k == "d0MaxVol") c.d0MaxVol = v;
+      else if (k == "mLo") c.mLo = v;
+      else if (k == "mHi") c.mHi = v;
+      else if (k == "maxVtxVol") c.maxVtxVol = v;
+      else { std::cout << "KFP_DSTAR_CUTS: unknown key " << k << std::endl; gSystem->Exit(1); }
+    }
+  }
+  std::cout << "DSTARCUTS [D*+ -> {D0 -> K^- pi^+} pi^+]cc | trk pT>" << c.trkPt << " MVTX>=" << c.minMVTX << " TPC>="
+            << c.minTPC << " no trk PV-DCA cut | pairDCA<" << c.maxPairDCA << " vtxChi2/ndf<" << c.maxVtxChi2
+            << " | D0 " << c.d0Lo << "-" << c.d0Hi << " pT>" << c.d0MinPt << " DIRA>" << c.d0MinDIRA << " vol<" << c.d0MaxVol
+            << " | D* " << c.mLo << "-" << c.mHi << " vol<" << c.maxVtxVol << " no DIRA/FD cut" << std::endl;
+  return c;
+}
+
+KFParticle_sPHENIX *makeDstar(const std::string &outfile)
+{
+  const DstarCuts c = dstarCuts();
+  auto *kfp = new KFParticle_sPHENIX("Dstar_reco");
+  kfp->setDecayDescriptor("[D*+ -> {D0 -> K^- pi^+} pi^+]cc");
+  kfpCommon(kfp, outfile, true);
+  kfp->setMinimumTrackPT(c.trkPt);
+  kfp->setMinMVTXhits(c.minMVTX);
+  kfp->setMinINTThits(0);
+  kfp->setMinTPChits(c.minTPC);
+  kfp->setMinimumTrackPV_DCA(-1.);
+  kfp->setMaximumDaughterDCA(c.maxPairDCA);
+  kfp->setMaximumVertexchi2nDOF(c.maxVtxChi2);
+  kfp->setMinDIRA(-1.1);
+  kfp->setMinimumMass(c.mLo);
+  kfp->setMaximumMass(c.mHi);
+  kfp->setMaximumMotherVertexVolume(c.maxVtxVol);
+  kfp->constrainIntermediateMasses(false);
+  kfp->setIntermediateMassRange({{c.d0Lo, c.d0Hi}});
+  kfp->setIntermediateMinPT({c.d0MinPt});
+  kfp->setIntermediateMinDIRA({c.d0MinDIRA});
+  kfp->setIntermediateMinFDchi2({-1.});
+  kfp->setIntermediateMaxVertexVolume({c.d0MaxVol});
+  kfp->setIntermediatePV_DCARange({{-1., FLT_MAX}});
+  kfp->setIntermediatePV_DCARange_XY({{-1., FLT_MAX}});
+  kfp->setIntermediatePV_DCA_StdDevRange({{-1., FLT_MAX}});
+  kfp->setIntermediatePV_DCA_StdDevRange_XY({{-1., FLT_MAX}});
+  return kfp;
+}
+
 void Fun4All_charm_KFP(const int nEvents = -1, const std::string &input = "input.root", const std::string &outdir = "./", const std::string &channels = "Dplus")
 {
   std::pair<int, int> runseg = Fun4AllUtils::GetRunSegment(input);
@@ -257,7 +383,9 @@ void Fun4All_charm_KFP(const int nEvents = -1, const std::string &input = "input
   while (std::getline(cs, ch, ','))
   {
     if (ch.empty()) continue;
-    se->registerSubsystem(makeCharm3(ch, outname(ch)));   // stops on an unknown channel
+    if (ch == "D0") se->registerSubsystem(makeD0("D0_reco", outname(ch), true));
+    else if (ch == "Dstar") se->registerSubsystem(makeDstar(outname(ch)));
+    else se->registerSubsystem(makeCharm3(ch, outname(ch)));   // Dplus, Ds, Lc; stops on an unknown channel
     outputs.push_back(outname(ch));
   }
   if (outputs.empty())
@@ -269,6 +397,19 @@ void Fun4All_charm_KFP(const int nEvents = -1, const std::string &input = "input
   se->run(nEvents);
   se->End();
   se->PrintTimer();
+
+  // D*: RS/WS masses and Delta M branches; keep candidates with Delta M (RS or WS) below maxDM
+  for (const auto &o : outputs)
+  {
+    if (o.find("KFP_Dstar_") == std::string::npos || gSystem->AccessPathName(o.c_str())) continue;
+    float maxDM = 0.20;
+    if (const char *e = gSystem->Getenv("KFP_DSTAR_MAXDM")) maxDM = std::stof(e);
+    if (!dstarSkim(o, maxDM))
+    {
+      std::cout << "dstarSkim FAILED" << std::endl;
+      gSystem->Exit(1);
+    }
+  }
 
   // number of processed events, stored in every candidate file (hadd sums TParameter<Long64_t>)
   const Long64_t nProcessed = se->EventCounter();

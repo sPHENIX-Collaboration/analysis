@@ -1,5 +1,5 @@
 // [emb-charm] open-charm decay generator of the heavy-flavour embedding chain (HeavyFlavor/pp/code/emb6/DDecayGen3.h), unchanged.
-// The package uses mode dplus (species Dplus in emb.cfg); the other modes are not wired into job_emb.sh.
+// Species of emb.cfg -> mode: Dplus dplus, D0 d0, Ds ds, Dplus_phipi dpphi, Lc lc, Dstar dstar (job_emb.sh).
 // [hf-emb6] DDecayGen3 = DDecayGen2 + modes (env SIMDMODE):
 //   dplus : D+- -> K-+ pi+- pi+-   3-body phase space (as DDecayGen.h)        m 1.86966, c*tau 311.8 um
 //   lc    : Lambda_c+- -> p K- pi+ (c.c.), 3-body phase space (non-resonant)   m 2.28646, c*tau 60.7 um

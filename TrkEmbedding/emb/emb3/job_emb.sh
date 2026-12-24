@@ -33,7 +33,13 @@ case "$SPN" in
   K+) PID=321; KEY=Kp; KIND=trk;;            K-) PID=-321; KEY=Km; KIND=trk;;
   proton) PID=2212; KEY=proton; KIND=trk;;   antiproton) PID=-2212; KEY=antiproton; KIND=trk;;
   Kshort) PID=310; KEY=Kshort; KIND=v0;;     Lambda) PID=3122; KEY=Lambda; KIND=v0;;    Lambda_bar) PID=-3122; KEY=Lambda_bar; KIND=v0;;
-  Dplus) PID=411; KEY=Dplus; KIND=charm; DMODE=dplus; KCH=Dplus; ETRK="track_1_,track_2_,track_3_";;   # [emb-charm] D+- -> K-+ pi+- pi+- (both charges, phase space)
+  # [emb-charm] open charm, both charges: DMODE = generator mode (DDecayGen3.h), KCH = KFParticle channel (Fun4All_charm_KFP.C), ETRK = daughter-track prefixes for effD2.C
+  Dplus) PID=411; KEY=Dplus; KIND=charm; DMODE=dplus; KCH=Dplus; ETRK="track_1_,track_2_,track_3_";;                  # D+- -> K-+ pi+- pi+- (phase space)
+  D0) PID=421; KEY=D0; KIND=charm; DMODE=d0; KCH=D0; ETRK="track_1_,track_2_";;                                       # D0 / D0bar -> K-+ pi+-
+  Ds) PID=431; KEY=Ds; KIND=charm; DMODE=ds; KCH=Ds; ETRK="phi_track_1_,phi_track_2_,track_3_";;                      # Ds+- -> phi pi+-, phi -> K+ K-
+  Dplus_phipi) PID=411; KEY=Dplus_phipi; KIND=charm; DMODE=dpphi; KCH=Ds; ETRK="phi_track_1_,phi_track_2_,track_3_";; # D+- -> phi pi+-, phi -> K+ K- (KFParticle channel Ds: its mass window contains the D+)
+  Lc) PID=4122; KEY=Lc; KIND=charm; DMODE=lc; KCH=Lc; ETRK="track_1_,track_2_,track_3_";;                             # Lambda_c+- -> p K- pi+ (phase space)
+  Dstar) PID=413; KEY=Dstar; KIND=charm; DMODE=dstar; KCH=Dstar; ETRK="D0_track_1_,D0_track_2_,track_3_";;            # D*+- -> D0 pi+- (prompt), D0 -> K-+ pi+-
   *) echo "EMBJOB STOP: unknown species '$SPN' in $CFG"; exit 2;;
 esac
 # per-species overrides (PTMIN_<KEY> etc.), else the defaults of the config
@@ -178,10 +184,10 @@ fi
 if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
  KC=$(lio_out $OD/kfp_${KCH}_$TAG.root); DM=$(lio_out $OD/dmatch_$TAG.root)
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1
-   mkdir kc; cd kc; cp $C/kfp/Fun4All_charm_KFP.C $V/effD2.C .
+   mkdir kc; cd kc; cp $C/kfp/Fun4All_charm_KFP.C $C/kfp/dstar_skim.C $V/effD2.C .
    KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root; ln -s $EMB $KIN; t1=$(date +%s)
    root.exe -b -q "Fun4All_charm_KFP.C(-1,\"$KIN\",\"$WK/kout\",\"$KCH\")" > kfp.txt 2>&1; echo "KFP ($KCH, release $REL_ANA library) rc $? wall $(( $(date +%s) - t1 )) s"
-   grep -m3 "CHARMCUTS\|^nEventsProcessed" kfp.txt | cut -c1-250; grep -m5 "error\|Error in <TFile\|Break" kfp.txt | cut -c1-200; grep -q "^All done" kfp.txt || echo "KFP no All done"
+   grep -m4 "CHARMCUTS\|DSTARCUTS\|dstarSkim\|^nEventsProcessed" kfp.txt | cut -c1-250; grep -m5 "error\|Error in <TFile\|Break" kfp.txt | cut -c1-200; grep -q "^All done" kfp.txt || echo "KFP no All done"
    fd=$(ls $WK/kout/KFP_${KCH}_*.root 2>/dev/null | head -1); [ -n "$fd" ] && cp $fd $KC
    EFFD_TRK="$ETRK" root -l -b -q "effD2.C+(\"$KC\",\"$SD0\",\"$SDX\",\"$PAIRS\",\"$V0\",\"$VX\",\"$DM\")" 2>&1 | grep "EFFD\| error" ) >> $LOG 2>&1
  rm -rf $WK/kout

@@ -221,7 +221,9 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
 
 **Output.** Everything goes to `emb/out/<RUN>/<tag>`, with tag `w<key><RUN>_s<seg>_c<chunk>`. All outputs, including the sim and embedded DSTs, are written on the worker's scratch disk and copied there at the end of the job by `condor/localio.sh`.
 
-## Open charm: D+- -> K pi pi (species `Dplus`)
+## Open charm (species `Dplus`, `D0`, `Dstar`, `Ds`, `Dplus_phipi`, `Lc`)
+
+The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated against the heavy-flavour chain.
 
 `SPECIES="Dplus"` embeds one D+ or D- (50/50) per target vertex, as for the other species one at crossing 0 and one at crossings 1-359.
 
@@ -250,10 +252,31 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
   - *Whole chain*, one chunk of 25 events (run 81566, segment 700) with the pass-1 seed of the corresponding heavy-flavour chunk
     (`EMBSEED`): the 50 generated D are identical, and the 5 candidates are the same 5 that chain has in these events, with identical
     mass and pT (5 matched).
-- **Limits.** One chunk of 25 events for the whole chain; no Condor batch yet. For data candidates made with the patched library the
-  release efficiency is higher by the preselection loss above (1 of 177 matched D in the 8 chunks). The other generator modes of
-  `DDecayGen3.h` (D0, Ds, D+ -> phi pi, Lambda_c, D*) are not wired into `job_emb.sh`; `Fun4All_charm_KFP.C` also knows `Ds` and `Lc`,
-  not run here. `EMBSEED=<n>` in the config fixes the pass-1 seed (diagnostic; the default seed depends on run, segment and chunk).
+- **Other modes** (same generator, candidate macro and truth matching as `Dplus`; particle and antiparticle 50/50):
+
+  | `SPECIES` | Decay (and c.c.) | KFParticle channel, candidate file | Test: candidates / matched; mean matched mass (GeV/c^2) |
+  |---|---|---|---|
+  | `D0` | D0 -> K- pi+ | `D0`, `kfp_D0_<tag>.root` | 37 / 8; 1.857 (4 with the right K/pi assignment), 1.743 (4 with K and pi swapped) |
+  | `Dstar` | D*+ -> D0 pi+ (prompt), D0 -> K- pi+ | `Dstar`, `kfp_Dstar_<tag>.root` | 14 / 2; D0 1.833, Delta M 0.1460 |
+  | `Ds` | Ds+ -> phi pi+, phi -> K+ K- | `Ds`, `kfp_Ds_<tag>.root` | 4 / 4; 1.956 (phi 1.019) |
+  | `Dplus_phipi` | D+ -> phi pi+, phi -> K+ K- | `Ds` (its mass window contains the D+), `kfp_Ds_<tag>.root` | 7 / 7; 1.868 (phi 1.015) |
+  | `Lc` | Lambda_c+ -> p K- pi+ (phase space) | `Lc`, `kfp_Lc_<tag>.root` | 1 / 0 with the production cuts; 2948 / 4, 2.293 with loose cuts |
+
+  - **Test** (2026-12-24): one chunk of 25 events per mode (run 81566, segment 700, 50 generated decays, pT 4-10 GeV/c), all rc 0.
+    It shows that each mode runs through generator, reconstruction, candidates and matching; it is not an efficiency. The heavy-flavour
+    chain has no sample of these modes in the ana.591 setup, so there is no candidate-by-candidate comparison as for `Dplus`.
+  - **Cuts.** `Ds`, `Dplus_phipi` and `Lc` use the same cut table as `Dplus` (log line `CHARMCUTS`, override `KFP_CHARM_CUTS`). `D0`
+    and `Dstar` use the functions `makeD0` and `makeDstar` of the heavy-flavour macro with its "prod" cut set (D*: log line
+    `DSTARCUTS`, override `KFP_DSTAR_CUTS`). D* candidates get the right-sign and wrong-sign masses and Delta M as extra branches
+    (`code/kfp/dstar_skim.C`) and are kept if either Delta M is below 0.20 GeV/c^2 (`KFP_DSTAR_MAXDM`).
+  - **K/pi assignment.** The truth matching compares tracks only, not the mass hypothesis. In the `D0` test each matched D0 had one
+    candidate, and for 4 of 8 it is the one with K and pi swapped (mass lower by about 0.1 GeV/c^2; daughter pT reco/true 0.997 on
+    average, so not a momentum-scale effect). Select the assignment with `track_<i>_PDG_ID` against `pid` of the `gen` tree.
+  - **Lambda_c.** With the production cuts (every daughter more than 50 um from the primary vertex, c tau 60 um) the test chunk has
+    no matched candidate. The candidate step rerun with loose cuts (`KFP_CHARM_CUTS="Lc:trkPt=0.2,minMVTX=1,minTPC=10,trkPVDCA=0.0,`
+    `maxPairDCA=0.1,maxVtxChi2=50,minDIRA=0.0,maxVtxVol=10,mLo=2.0,mHi=2.6"`) gives the matched candidates of the table.
+- **Limits.** One chunk of 25 events per mode for the whole chain; no Condor batch yet. For data candidates made with the patched library the
+  release efficiency is higher by the preselection loss above (1 of 177 matched D in the 8 chunks). `EMBSEED=<n>` in the config fixes the pass-1 seed (diagnostic; the default seed depends on run, segment and chunk).
 
 ## Input files that are not in the CDB
 
