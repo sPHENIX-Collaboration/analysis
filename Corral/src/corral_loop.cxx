@@ -1272,11 +1272,11 @@ void corral::Loop(){
 	long nSkippedMultiVtx	= 0;	// nvtxXing > 1
 	long nRowsRead			= 0, nEvtTracks = 0;	// info/count_*: rows read, events reaching the track loop
 	TString segVetoFile		= "";
-	//---- ZB upper limit per data source (pp 390, O+O 375): CORRAL_SOURCE (run_m_array.slurm: the list is a node-local copy then),
+	//---- ZB upper limit per data source (pp 390, O+O 375, both 375 from ana591 on): CORRAL_SOURCE (run_m_array.slurm: the list is a node-local copy then),
 	//---- else the list's folder (lists/<set>/...), else the dataset name
 	{ const TString zsrc = getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
-	  zbHi	= ZBHiFor(zsrc); zbLo = ZBLoFor(zsrc); }	// ZB lower limit per production (2026-12-14: 25 from ana591 on)
-	if (xingSel==3) cout<<"corral::Loop -- ZB crossings "<<zbLo<<".."<<zbHi<<(zbHi==ZB_HI_OO ? " (O+O)" : "")<<endl;
+	  zbHi	= ZBHiFor(zsrc); zbLo = ZBLoFor(zsrc);	// ZB lower limit per production (2026-12-14: 25 from ana591 on)
+	if (xingSel==3) cout<<"corral::Loop -- ZB crossings "<<zbLo<<".."<<zbHi<<" ("<<zsrc<<")"<<endl; }
 	if (doSegVeto){
 		if (getenv("CORRAL_SEGVETO")) segVetoFile = getenv("CORRAL_SEGVETO");
 		else if (ListName!=""){

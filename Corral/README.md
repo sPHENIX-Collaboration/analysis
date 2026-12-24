@@ -292,19 +292,19 @@ case-insensitively; join several with `_`.
 | `NearX0` | keep only −4 ≤ crossing ≤ 2 without 0: the neighbours of the trigger (monitoring) |
 | `AllX` | keep all crossings |
 
-**Default crossing selection = zero bias** (no token needed; the token `ZB` also turns the cleaners off, see above): 14 ≤ crossing ≤ 390
-(since 2026-10-28; before: −20 ≤ crossing ≤ 390 outside the NearX0 window, 6.6% more events). It is protected against four things:
+**Default crossing selection = zero bias** (no token needed; the token `ZB` also turns the cleaners off, see above): 25 ≤ crossing ≤ 375 from ana591 on (pp and O+O);
+earlier productions 14 ≤ crossing ≤ 390 (O+O 375) (since 2026-10-28; before: −20 ≤ crossing ≤ 390 outside the NearX0 window, 6.6% more events). It is protected against four things:
 1. **crossing 0** is the triggered collision, not zero bias (in jet/photon-trigger TFs ⟨N_trk⟩ 6.2 vs 4.3,
    ⟨pT⟩ 0.59 vs 0.48 GeV);
 2. **the crossings next to 0** (NearX0, −4..+2): ⟨N_trk⟩ ~6% low in every trigger class, and their
    correlations differ from ZB; kept out so they can be monitored separately with `NearX0`;
 3. **negative and early crossings** (< 14): ⟨N_trk⟩ and ⟨pT⟩ not yet on the plateau after the trigger (XingView page 3);
-4. **extreme crossings** (> 390), at the readout-window edges, where ⟨N_trk⟩ per event sags from its
+4. **extreme crossings** (> 390; > 375 from ana591 on), at the readout-window edges, where ⟨N_trk⟩ per event sags from its
    plateau value in the bulk of the zero-bias region (3.90 at 401-410).
 
 Xing0, NearX0 and ZB exclude each other (~20% of events, crossings < 14 other than −4..2 and > 390, are in none of them); giving
 more than one of Xing0 / NearX0 / ZB / AllX stops the job. The limits are constants in `src/corral_class.h`
-(`XNEAR_LO/HI`, `ZB_LO/HI`); the QA pages show ⟨N_trk⟩ and ⟨pT⟩ vs crossing per trigger class, before and
+(`XNEAR_LO/HI`, `ZB_LO/HI`, `ZB_LO_591/HI_591`, `ZB_HI_OO`); the QA pages show ⟨N_trk⟩ and ⟨pT⟩ vs crossing per trigger class, before and
 after the selection.
 
 `-s Finalize` is special: see the end of this section.

@@ -253,13 +253,14 @@ public :
 		TObjArray *m = TPRegexp("^ana([0-9]+)").MatchS(src);
 		int n = m->GetEntriesFast()>1 ? ((TObjString*)m->At(1))->GetString().Atoi() : 0; delete m; return n; }
 	static int ZBLoFor(const TString &src){ return ProdNumOf(src)>=591 ? ZB_LO_591 : ZB_LO; }	// NNN >= 591 -> ZB_LO_591
-	static constexpr int ZB_HI    = 390;	// pp
+	static constexpr int ZB_HI    = 390;	// pp, productions before ana591
 	static constexpr int ZB_HI_OO = 375;	// 2026-12-11 (user, XingView_ana585oo_ZB: <N_trk> falls before 390 in O+O)
+	static constexpr int ZB_HI_591 = 375;	// 2026-12-24 (user, XingView_ana591pp_Raw page 3: from ana591 on <N_trk> falls from ~383 in pp too)
 	int		zbHi = ZB_HI;	// the ZB upper limit used: ZBHiFor(data source), set at the start of Loop() (ListName comes after the constructor)
 	static int ZBHiFor(const TString &src){	// data source = anaNNN + system + tracking (ana585, ana585oo, ana585oo_tpconly, ...)
 		TObjArray *m = TPRegexp("^ana[0-9]+(pp|oo|auau)?").MatchS(src);
 		bool oo = m->GetEntriesFast()>1 && ((TObjString*)m->At(1))->GetString()=="oo"; delete m;
-		return oo ? ZB_HI_OO : ZB_HI; }
+		return ProdNumOf(src)>=591 ? ZB_HI_591 : oo ? ZB_HI_OO : ZB_HI; }	// NNN >= 591 -> ZB_HI_591, pp and O+O
 	bool	ONLY_FIRST_TF;	// sec 18.21: opt-in diagnostic, OFF by default ("onlyfirsttf" turns it on).
 							// Keeps only the FIRST row seen for each (run,evt) -- evt IS the trigger
 							// frame's own EvtSequence (SDCC-claude, sec 18.20), constant across every row

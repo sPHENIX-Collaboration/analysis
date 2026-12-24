@@ -581,7 +581,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	}
 	cout<<"reader::reader -- crossing selection: "<<(xingSel==1?TString("Xing0 -- crossing==0 only (triggered collision)"):
 		xingSel==2?TString::Format("NearX0 -- %d<=crossing<=%d, crossing!=0 (trigger neighbours)",XNEAR_LO,XNEAR_HI):
-		xingSel==3?TString::Format("ZB -- %d(%d from ana591)<=crossing<=%d pp, %d O+O (streaming, away from the trigger and the readout edges; set in Loop from the data source)",ZB_LO,ZB_LO_591,ZB_HI,ZB_HI_OO):TString("all crossings"))<<endl;
+		xingSel==3?TString::Format("ZB -- %d(%d from ana591)<=crossing<=%d pp, %d O+O (%d from ana591) (streaming, away from the trigger and the readout edges; set in Loop from the data source)",ZB_LO,ZB_LO_591,ZB_HI,ZB_HI_OO,ZB_HI_591):TString("all crossings"))<<endl;
 	//
 	if (RunString.Contains("548",TString::kIgnoreCase)){ FinePhiBinning = true; }
 	if (FinePhiBinning){ cout<<"reader::reader -- FinePhiBinning enabled..."<<endl; }
