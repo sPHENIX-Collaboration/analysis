@@ -1,11 +1,35 @@
-# Single-particle embedding into run-3 p+p data, run 79516, with dead-channel masking (package of 2026-12-09, updated 2026-12-24)
+# TrkEmbedding: embedding of simulated particles into sPHENIX run-3 p+p data
 
-This directory has everything needed to embed π±, K±, p, p̄, K0S, Λ and Λ̄ into run 79516: the code, plus the input files that are not in the CDB.
+Simulated particles (π±, K±, p, p̄, K0S, Λ, Λ̄, open charm) or PYTHIA8 events are embedded at hit level into real data events and
+reconstructed with the macros of the data production, with the TPC dead-pad mask of the run. The package holds the code and the
+per-run input files that are not in the CDB.
 
-- Every path in the scripts points into this directory.
-- The data DSTs are read in place from `/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana581_2026p005_v001/` (`DST_COMBINED` + `DST_TRKR_TRACKS`).
+- **Location-independent.** The job scripts take the package directory from their own location (Condor jobs: from the directory
+  `condor_submit` is called in), so a clone runs from anywhere.
+- **Site.** Written for SDCC: releases from `/opt/sphenix/core/bin/sphenix_setup.sh`, data DSTs read in place from
+  `/sphenix/lustre01/sphnxpro/production/run3pp/physics/` (`DST_COMBINED` of ana581_2026p005, tracks of the production chosen with `REL_RECO`).
+- **Reconstructions.** ana.591 + 2026p007 (default; per-run inputs for 44 p+p runs), ana.585 + 2026p006 and ana.581 + 2026p005
+  (inputs for run 79516 only). O+O inputs are not included.
 
-## Configuration: `emb/emb.cfg`
+## Directory layout
+
+| Directory | Content |
+|---|---|
+| `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg` (configuration of the per-run preparation), PYTHIA8 cards, V0 cuts and binning |
+| `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `lists/` (chunk lists) |
+| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`), hit-shift classes |
+| `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
+| `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
+| `maps/` | static TPC distortion maps `fwd<run>_static_<tag>.root`, segment maps |
+| `tables/` | silicon and TPC hit-shift tables, TPC merge-shift table, drift-velocity table |
+| `masks/` | TPC dead-pad masks `tpcdead_<run>.txt` |
+| `prep/` | per-run inputs of a new run: `job_prep.sh` + `prep.job` (occupancy, InitRun values, maps), mask and map-list tools |
+| `diag/` | diagnostics run on chunk outputs (merge-shift measurement `dzdata.sh`, bias splits, cluster residuals) |
+| `util/` | `localio.sh` (job I/O on the worker scratch disk), `HistogramTools.h` |
+
+Outputs go to `out/<run>/<chunk tag>/` (or `EMBOUT` of the config), Condor logs to `run/logs/` and `prep/logs/`. None of them is tracked.
+
+## Configuration: `config/emb.cfg`
 
 The file uses bash syntax. The job reads it at start; a different file can be passed as the 5th job argument.
 
@@ -56,44 +80,49 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
     `Tpc_PolyClusterizer` accepts tiers 0 and 1 by default, so a candidate in a crossing without silicon vertex gets no clusters and
     no TPC seed. A silicon vertex needs two silicon tracks: an isolated embedded particle never has one, a PYTHIA collision usually
     does, and in the normal embedding the particle sits at a data vertex. `EMBTIER2=1` (config or environment; `[emb-ref]` in
-    `job_emb.sh` and `code/prod591/poly_emb591.C`, ana.591 macros only) sets the accepted tier to 2. Same 20 events and seeds:
+    `job_emb.sh` and `reco/prod_ana591_2026p007/poly_emb591.C`, ana.591 macros only) sets the accepted tier to 2. Same 20 events and seeds:
     TPC seeds 2 -> 33 (silicon seeds 31 in both), matched pions 1 -> 22 of 25 (7 of 9 at crossing 0, 15 of 16 at crossings 1-359; 19 pass the quality cuts).
     This is NOT the production setting: the production reconstructs no TPC track in a crossing without silicon vertex, so an
     efficiency made with `EMBTIER2=1` is that of a different reconstruction. Without it the job writes a warning into the chunk log.
     The data-only output was not compared with the production tracks of the same events.
-  - Differences from the `[hermes pyx]` version of these switches in the working package: `EMBNODATA` also merges the crossing-0
-    particle, a plain `EMBNODATA=1` in the config is enough (no `export`), and `EMBDATAONLY` skips the efficiency step by itself
-    (there it needed `EMBSKIPANA=1`).
 
 ## Reconstruction release and CDB tag (pass 2)
 
 Pass 2 must use the same release and CDB global tag as the data reconstruction the efficiency is meant for, and the simulation (pass 1) must
 match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
 
-- **Selection.** `REL_RECO` in the config chooses the release; `DBTAG` overrides the default tag of that release. `emb/emb3/job_emb.sh` sets
+- **Selection.** `REL_RECO` in the config chooses the release; `DBTAG` overrides the default tag of that release. `run/job_emb.sh` sets
   `DBT` from them and passes it as `dbtag` to the pass-2 macros, which do `rc->set_StringFlag("CDB_GLOBALTAG", dbtag)`.
 
-  | `REL_RECO` | default tag | pass-2 macros |
-  |---|---|---|
-  | `ana.581` | 2026p005 | `emb3/poly_emb3.C`, `code/prod581/jobc_emb.C` |
-  | `ana.585` | 2026p005 (`DBTAG=2026p006` for the p006 production) | same |
-  | `ana.591` | 2026p007 | `code/prod591/poly_emb591.C`, `code/prod591/jobc_emb591.C` |
+  | `REL_RECO` | default tag | pass-2 macro set in `reco/` | production tracks (vertex dump) |
+  |---|---|---|---|
+  | `ana.591` | 2026p007 | `prod_ana591_2026p007/` (`poly_emb591.C`, `jobc_emb591.C`) | ana591_2026p007_v001 |
+  | `ana.585` | 2026p006 | `prod_ana585_2026p006/` (`poly_emb585.C`, `jobc_emb585.C`) | ana585_2026p006_v001 |
+  | `ana.581` | 2026p005 | `prod_ana581_2026p005/` (`poly_emb3.C`, `jobc_emb.C`) | ana581_2026p005_v001 |
+
+  Each set holds the embedding versions of the seeding and track-fit macros of that data production (changes marked `[emb]`). The
+  seeding macro of ana585_2026p006 is identical to the ana591_2026p007 one; the track-fit macros differ. `RECO_MACROS=<set>` in the
+  config runs another set in the release: `REL_RECO=ana.585` with `RECO_MACROS=ana581_2026p005` (plus `DBTAG`) is how the ana.585
+  results quoted below were made, before the ana585_2026p006 set was added (2026-12-24).
+  Check of the new set: one chunk (run 79516, segment 100, 5 events, π⁺) reconstructed under ana.585 with tag 2026p006 through
+  `prod_ana585_2026p006` and through `prod_ana581_2026p005` gives identical tracks (370 of 370). Per-run inputs for 2026p006 (map, hit-shift
+  tables) exist for run 79516 only; there is no merge-shift table for this tag (script default 7).
 
 - **Inputs chosen from the tag** (by `job_emb.sh`; the job stops if a non-p005 tag has no tables, rather than running with a wrong geometry):
-  - silicon hit shift `emb/shift/shift_table_<run>_<tag>.txt` (`code/SiG4Shift.h`); 2026p005 uses `shift_table_<run>.txt`;
-  - TPC hit shift `emb/shift/tpc_shift_table_<run>_<tag>.txt` (`code/TpcG4Shift.h`, one transform per Acts TPC surface, 48 layers × 144 × 2 sides).
+  - silicon hit shift `tables/shift_table_<run>_<tag>.txt` (`sim/SiG4Shift.h`); 2026p005 uses `shift_table_<run>.txt`;
+  - TPC hit shift `tables/tpc_shift_table_<run>_<tag>.txt` (`sim/TpcG4Shift.h`, one transform per Acts TPC surface, 48 layers × 144 × 2 sides).
     2026p005 has no TPC alignment and no table. 2026p006 and 2026p007 move the TPC surfaces by ~3 mm RMS (up to 5.5 mm);
-  - static distortion map `emb/lut/fwd<run>_static_<tag>.root`, else `fwd<run>_static.root`;
+  - static distortion map `maps/fwd<run>_static_<tag>.root`, else `fwd<run>_static.root`;
   - tables of another run with `SHIFT_RUN` (default 79516); `SIMSHIFTOVR` / `SIMTPCSHIFTOVR` (`none` = no TPC shift) / `SIMDISTOVR` for tests.
   - The chosen tables and map are printed in the `EMBJOB config` line of the chunk log; pass 1 prints `SIG4SHIFT` and `TPCG4SHIFT` summaries.
 - **How the inputs were made.**
   - Tables: Acts surface transforms dumped for the ideal geometry (zero local alignment file) and for each tag; silicon table fitted per
     sensor as before (the 2026p005 rebuild reproduces `shift_table_79516.txt` exactly); TPC: D = I·A⁻¹ per surface, applied to the G4 TPC hits
     before digitisation so the aligned reconstruction puts them back at their true position.
-  - Maps: `emb/prep/fwdmapr.C` (forward drift with `PHGarfieldForwardTransport`, run via `emb/prep/job_prep.sh` mode `fwd`) with the
+  - Maps: `prep/fwdmapr.C` (forward drift with `PHGarfieldForwardTransport`, run via `prep/job_prep.sh` mode `fwd`) with the
     CM field, kEff and IFC offset averaged over 5 InitRun segments. `fwd79516_static_2026p006.root` = the ana.585 map (the PolySeeding inputs
     of 2026p006 equal those of 2026p005); `fwd79516_static_2026p007.root` uses the ana.591 second-order inputs (EField3D_v2 + static field, p007 frames).
-  - ana.591 maps need `emb/prep/FwdStatic591.h`: `PHGarfieldForwardTransport` switches second-order mode off in `InitRun` and its `ForwardDrift`
+  - ana.591 maps need `prep/FwdStatic591.h`: `PHGarfieldForwardTransport` switches second-order mode off in `InitRun` and its `ForwardDrift`
     has no static-field term, while the ana.591 reconstruction corrects for `Tpc_PolySeeding_StaticEField3D` (+ its kEff part). `FwdStatic591.h`
     loads the static maps after `InitRun` (`FWDLOADSTATIC=1`) and drifts with a copy of `ForwardDrift` that adds the static field
     (`FWDREPLICA=2`; `FWDREPLICA=1` reproduces the library map bin by bin). `job_prep.sh` sets both for `REL_RECO=ana.591`. The static field
@@ -119,16 +148,16 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
 The 44 p+p runs prepared so far (79516–81609) each need their own drift velocity, distortion map(s), merge time shift and dead-pad mask.
 The tables, the 55 maps (about 66 MB) and the masks are in the repository; the list below rebuilds the maps.
 
-- **Drift velocity, `emb/lut/vdrift_2026p007.txt`.** CDB value per run (`TpcReadoutInit`, made with `emb/prep/vdtab.C`): 0.0073840 cm/ns for 79516, 0.0073430 cm/ns for 79529, 0.0073526 cm/ns for 79571, 0.0073660 cm/ns for 79572;
+- **Drift velocity, `tables/vdrift_2026p007.txt`.** CDB value per run (`TpcReadoutInit`, made with `prep/vdtab.C`): 0.0073840 cm/ns for 79516, 0.0073430 cm/ns for 79529, 0.0073526 cm/ns for 79571, 0.0073660 cm/ns for 79572;
   0.0076101 cm/ns for the other 40 runs. `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's
   z distortion, and stops for an ana.591 run that is not in the table. The simulation drifts with the run's CDB velocity, so a map built with
   another velocity has a z scale error: TPC-seed η − silicon-seed η = −(Δv/v)·tanh η, an η-dependent charge-odd pT bias of about ±2%, and a
   merge shift that looks run dependent (15 instead of 8).
-- **Maps, `emb/lut/fwd<run>_static_2026p007*.root`** (55 maps, rebuilt 2026-12-22/23 **with the TPC survey position**). Rebuild with
-  `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `emb/prep` (about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with
+- **Maps, `maps/fwd<run>_static_2026p007*.root`** (55 maps, rebuilt 2026-12-22/23 **with the TPC survey position**). Rebuild with
+  `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `prep` (about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with
   the values read from the ana.591 reco `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...` prints
   the lines from the `prep/logs/initrun_*` files). Runs whose kEff samples span more than 6% (80858, 80859, 80878, 80891, 81556, 81600) have several kEff-bin maps
-  `_k<j>`; `emb/lut/fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from `newruns.py segmap`) tells `job_emb.sh` which one a
+  `_k<j>`; `maps/fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from `newruns.py segmap`) tells `job_emb.sh` which one a
   segment uses.
   - **TPC survey position (`[emb-tilt]` in `fwdmapr.C`, default on since 2026-12-24; `FWDTILT=0` switches it off).** The reconstruction's
     drift model (`PHGarfield`, `use_survey_geometry`) samples the magnetic field with the TPC at its survey position (rotation about x
@@ -138,21 +167,21 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
     closure. With the survey position (7 runs, 16 or 8 chunks each): cluster displacement ≤ 0.12 mm, sin φ coefficient within ±0.4% in
     every pT bin, efficiency unchanged. The maps of the other tags (`fwd79516_static.root`, `fwd79516_static_2026p006.root`)
     were NOT rebuilt and still lack it.
-- **TPC merge time shift, `emb/lut/tpcshift_2026p007.txt`** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
+- **TPC merge time shift, `tables/tpcshift_2026p007.txt`** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
   `job_emb.sh` takes, in this order: `TPCSHIFT=` in the config, argument 6, the table of the CDB tag, 7 for tags without a table. A run
   missing from an existing table stops the job. The chunk log prints `EMBJOB TPC time-bin shift N (source)`. **All 44 runs use 8.**
   - Basis: the shift at which embedded pions have the same TPC-cluster z relative to the silicon-seed line as DATA tracks of the same
-    events (`emb/xing/dzdata.sh`, macros `cldat.C` + `dzana.C`, on existing chunk outputs). Measured on 13 runs: 8.2–8.6 in every run,
+    events (`diag/dzdata.sh`, macros `cldat.C` + `dzana.C`, on existing chunk outputs). Measured on 13 runs: 8.2–8.6 in every run,
     mean 8.4, the same for the 795xx runs and the later ones. The earlier target "embedded TPC-seed z0 − silicon-seed z0 = 0"
     (`tsdz2.C`; gave 7.5–7.7) is wrong: data tracks are not at zero (clusters 0.3–0.45 cm off the silicon line at the seeding step).
   - 79516, 79529, 79571, 79572 were at 7 until 2026-12-23; samples of these runs made before used 7, about 1.4 bins off the data.
   - The shift is an integer, so about 0.4 time bins (0.17 cm) remain in every run. Runs without embedded chunks (about 30) are set to 8 by
     analogy. Re-measure with `dzdata.sh` after any map rebuild; a diagnostic macro that builds the tracking geometry must set
     `G4TPC::sampa_tzero_bias` (0 at the seeding step, release default −65 ns at the track fit; `dzdata.sh` env `DZBIAS`).
-- **Dead-pad masks, `emb/mask/tpcdead_<run>.txt`:** every run of the shift table has one (5 occupancy segments spread over the produced
+- **Dead-pad masks, `masks/tpcdead_<run>.txt`:** every run of the shift table has one (5 occupancy segments spread over the produced
   segments, then `prep/mkmask.py`; `prep/masks21.sh [dry]` does this for all runs of the table that lack a mask).
   - `TPCDEAD=cdb` in the config (default `own`) uses instead the CDB `TPC_DEADCHANNELMAP` payload of the run, converted once with
-    `prep/cdbdead.sh [tag] [runs]` into `emb/mask/cdb/tpcdead_<run>_<tag>.txt` (not in the repository); the job stops if the file is
+    `prep/cdbdead.sh [tag] [runs]` into `masks/cdb/tpcdead_<run>_<tag>.txt` (not in the repository); the job stops if the file is
     missing. Use it for data reconstructed with `TpcHitPruner`; the ana591_2026p007 production was reconstructed without it. On 79516 the
     two lists (20,564 / 22,080 pads) give the same efficiency within 0.1%.
 - **Validation** (π⁺/π⁻, 16 chunks per run, survey-position maps, shift 8):
@@ -168,48 +197,48 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
 - **Not understood:** a φ-independent charge-odd bias at |η| > 0.5 (about −0.7% at η > 0.5 and −0.5% at η < −0.5, pT > 2 GeV/c, 14 samples,
   mostly at shift 8; 79516 at shift 8 shows −0.2 ± 0.2%), and a rotation of the embedded TPC clusters about z of 0.2–0.3 mrad.
 - **Not validated:** the runs without embedded chunks; O+O (no inputs in this package).
-- **Diagnostics, `emb/xing/`** (run on the chunk outputs): `trkdiag2.C` (tree of embedded particles with matched track, TPC-seed and
+- **Diagnostics, `diag/`** (run on the chunk outputs): `trkdiag2.C` (tree of embedded particles with matched track, TPC-seed and
   silicon-seed z0/η), `dzdata.sh` (data-matched merge shift, see above), `tsdz2.C` (TPC − silicon seed z0 per side; coarse shift only),
   `tsdeta.C` (η difference vs |η|, the drift-velocity check), `sidec.C` (silicon seed found / used), `bsplit2.C` (charge-odd and
   charge-even pT bias by pT, η, silicon content), `clres.C` + `clresana.C` (cluster position minus the true helix of embedded pions,
   rigid-body fit per detector region; `clres.C` runs at the release-default SAMPA bias), `resplot2.C` (pT closure plot), `trkcmp.C`
   (track-by-track comparison of two outputs).
 
-## What one chunk does (`emb/emb3/job_emb.sh RUN SEG CHUNK NEV [CONFIG] [SHIFT]`)
+## What one chunk does (`run/job_emb.sh RUN SEG CHUNK NEV [CONFIG] [SHIFT]`)
 
 **Events and particles.** One chunk takes NEV data events of one segment, skipping CHUNK×NEV events. Into every event it embeds two particles of the chunk's species:
 - **Crossing 0:** one particle at the crossing-0 vertex with the most tracks, in bit-12 events.
 - **Crossings 1–359:** one particle at a random vertex with at least 2 tracks.
 
 **Steps.**
-1. **Vertex dump** (ana.581). `emb/allv/vtxdump2.C` writes the data vertices of the segment to `vtx0_*` and `vtxx_*`.
-2. **Pass 1** (`REL_SIM`, default ana.585). `emb/v2l/code/sim1_v2l.C` with the generator `V0DecayGen.h` runs once for each crossing set and writes `sim0_*` and `simx_*`. Truth goes to the side files `side0_*` and `sidex_*`.
+1. **Vertex dump** (`REL_ANA`). `ana/vtxdump2.C` writes the data vertices of the segment to `vtx0_*` and `vtxx_*`.
+2. **Pass 1** (`REL_SIM`). `sim/sim1_v2l.C` with the generator `V0DecayGen.h` runs once for each crossing set and writes `sim0_*` and `simx_*`. Truth goes to the side files `side0_*` and `sidex_*`.
    - **π±, K±, p, p̄:** one Geant4 primary at the vertex. Geant4 handles the physics, including π/K decays in flight.
    - **K0S, Λ, Λ̄:** decayed by hand into the charged channel (π⁺π⁻, pπ⁻, p̄π⁺), with true L_xy ≤ LXY.
    - **Geant4 settings:**
-     - the run-79516 CDB and TPC readout;
+     - the CDB conditions and TPC readout of the run;
      - the static TPC distortion map of the pass-2 tag (see above);
      - silicon and TPC hits shifted to the alignment of the pass-2 tag (`SiG4Shift.h`, `TpcG4Shift.h`).
-3. **Pass 2** (`REL_RECO` and its CDB tag, see above; ana.581 is the release of the data production `ana581_2026p005_v001`).
-   - **Merge:** `emb/emb3/poly_emb3.C` merges the simulated hits into the data with `EmbMerge3.h`, including:
-     - TPC pedestal 74.4 ADC, ZS thresholds 10/20/20 ADC, time-bin shift from `emb/lut/tpcshift_<tag>.txt` (8 for the 2026p007 p+p runs; 7 for tags without a table);
+3. **Pass 2** (`REL_RECO`, its CDB tag and the macro set of that data production, see above).
+   - **Merge:** the seeding macro of the set (`poly_emb*.C`) merges the simulated hits into the data with `EmbMerge3.h`, including:
+     - TPC pedestal 74.4 ADC, ZS thresholds 10/20/20 ADC, time-bin shift from `tables/tpcshift_<tag>.txt` (8 for the 2026p007 p+p runs; 7 for tags without a table);
      - **masking:**
-       - embedded TPC hits on the dead pads listed in `emb/mask/tpcdead_79516.txt` are dropped;
+       - embedded TPC hits on the dead pads listed in `masks/tpcdead_<run>.txt` are dropped;
        - embedded INTT hits on half-ladders with no data hits in the current and previous 30 events are dropped.
-   - **Tracking:** `emb/code/prod581/jobc_emb.C` reconstructs the tracks and writes the embedded DST `emb_*`.
+   - **Tracking:** the track-fit macro of the set (`jobc_emb*.C`) reconstructs the tracks and writes the embedded DST `emb_*`.
 4. **Analysis** (outputs `eff0_*` for crossing 0 and `effx_*` for crossings 1–359).
-   - **π±, K±, p, p̄: single-track efficiency** (`emb/v2l/code/trkeff.C`, ana.581).
+   - **π±, K±, p, p̄: single-track efficiency** (`ana/trkeff.C`, `REL_ANA`).
      - **Match:** a generated particle is matched to the closest fitted track (`SvtxTrackMap`) with the same charge, |Δφ| < 0.03, |Δη| < 0.03 and |pT/pT_true − 1| < 0.15.
      - **Quality:** MVTX ≥ 1, INTT ≥ 1 and TPC ≥ 20 clusters, counted on the track's silicon and TPC seeds.
      - **Histograms** (true variables): `den_`, `num_` (matched) and `numq_` (matched + quality) vs pT, η, y and φ. The `_vtx` versions contain only particles placed at a found data vertex.
      - **Tree:** `gen`, one entry per generated particle, with the match, reco kinematics, cluster counts and track crossing.
      - **Denominator:** |z_vtx| < 10 cm.
    - **K0S, Λ, Λ̄: V0 efficiency.**
-     - **KFParticle** (ana.585): `emb/code/kfp/Fun4All_HF_Polyseed.C` + `HF_selections_Oct26.C` (data macros, no momentum-scale correction), writing `kfp_pipi_*` and `kfp_ppi_*`.
-     - **Efficiency:** `emb/v2l/code/effemb3t.C`. Truth comes from the side files and the cuts/binning from `config/cuts.h` and `config/binning.h`.
+     - **KFParticle** (`REL_ANA`): `ana/kfp/Fun4All_HF_Polyseed.C` + `HF_selections_Oct26.C` (data macros, no momentum-scale correction), writing `kfp_pipi_*` and `kfp_ppi_*`.
+     - **Efficiency:** `ana/effemb3t.C`. Truth comes from the side files and the cuts/binning from `config/cuts.h` and `config/binning.h`.
        - Fiducial region: 0.3 < pT < 6 GeV/c, |y| < 0.5, |η| < 1. The generated range must cover it.
        - Histogrammed vs pT, η, y, φ, decay time and decay length.
-   - **PYTHIA mode (`XING_X = pythia_*`):** truth is taken from the Geant4 truth of the simulated PYTHIA event by `emb/v2l/code/g4side.C`, written as side files `sidev0x_*` and `sidetrkx_*`.
+   - **PYTHIA mode (`XING_X = pythia_*`):** truth is taken from the Geant4 truth of the simulated PYTHIA event by `ana/g4side.C`, written as side files `sidev0x_*` and `sidetrkx_*`.
      - `sidev0x_*`: primary K0S/Λ/Λ̄ that Geant4 decayed into the charged channel.
      - `sidetrkx_*`: primary π±, K±, p, p̄.
      - Outputs:
@@ -218,7 +247,7 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
        - Single-track efficiency of the charged primaries (`trkeff.C`): `efftrkx_*`.
      - The efficiency macros accept several particles per event.
 
-**Output.** Everything goes to `emb/out/<RUN>/<tag>`, with tag `w<key><RUN>_s<seg>_c<chunk>`. All outputs, including the sim and embedded DSTs, are written on the worker's scratch disk and copied there at the end of the job by `condor/localio.sh`.
+**Output.** Everything goes to `out/<RUN>/<tag>`, with tag `w<key><RUN>_s<seg>_c<chunk>`. All outputs, including the sim and embedded DSTs, are written on the worker's scratch disk and copied there at the end of the job by `util/localio.sh`.
 
 ## Open charm (species `Dplus`, `D0`, `Dstar`, `Ds`, `Dplus_phipi`, `Lc`)
 
@@ -226,15 +255,15 @@ The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated ag
 
 `SPECIES="Dplus"` embeds one D+ or D- (50/50) per target vertex, as for the other species one at crossing 0 and one at crossings 1-359.
 
-- **Generator** (`emb/v2l/code/DDecayGen3.h`, from the heavy-flavour embedding chain): flat in pT (`PTMIN`..`PTMAX`) and rapidity
+- **Generator** (`sim/DDecayGen3.h`, from the heavy-flavour embedding chain): flat in pT (`PTMIN`..`PTMAX`) and rapidity
   (|y| < `YMAX`; the job stops unless `YMIN = -YMAX`), exponential decay time (c tau 311.8 um), K pi pi three-body phase space. The three
   daughters are Geant4 primaries at the decay point. Typical setting: `PTMIN_Dplus=0.0`, `PTMAX_Dplus=10`.
-- **Candidates** (`emb/code/kfp/Fun4All_charm_KFP.C`): KFParticle_sPHENIX of the release (`REL_ANA`), no private library. Settings and
+- **Candidates** (`ana/kfp/Fun4All_charm_KFP.C`): KFParticle_sPHENIX of the release (`REL_ANA`), no private library. Settings and
   cuts are those of the heavy-flavour data production ("prod" cut set of X. Dong's `Fun4All_run3pp_KFP.C`): daughters and primary vertex
   from one crossing, no PID, track pT > 0.5 GeV/c, MVTX >= 2, TPC >= 20, track-to-vertex DCA > 0.005 cm, pair DCA < 0.03 cm, vertex
   chi2/ndf < 10, DIRA > 0.95, mass 1.70-2.05 GeV/c^2, vertex volume < 0.1 cm^3. Change cuts with
   `export KFP_CHARM_CUTS="Dplus:trkPt=0.5,trkPVDCA=0.01"` in the config.
-- **Truth matching** (`emb/v2l/code/effD2.C`): a candidate is matched when its three tracks match the generated daughters
+- **Truth matching** (`ana/effD2.C`): a candidate is matched when its three tracks match the generated daughters
   (|dphi| < 0.03, |deta| < 0.03, |dpT/pT| < 0.15).
 - **Outputs per chunk**, besides the usual ones: `kfp_Dplus_<tag>.root` (tree `DecayTree`), `dmatch_<tag>.root` (trees `gen`: one entry
   per generated D with its kinematics, crossing mode and the data-vertex flag `vok`; `cand`: one entry per candidate, friend of
@@ -243,7 +272,7 @@ The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated ag
   raw: it includes D without a found data vertex. For an efficiency per host vertex use the `gen` tree (`vok == 1`).
 - **Cost:** pass 1 (Geant4 of the three daughters) took 17 s per event and pass in the interactive test; the candidate step takes
   238 s (run 81566) to 833 s (run 81556, high rate) for 250 events, against 68 and 165 s with the patched library.
-- **Validation against the heavy-flavour chain** (2026-12-24; logs and drivers in `hermes_tmp/charm` of the working package):
+- **Validation against the heavy-flavour chain** (2026-12-24):
   - *Candidate step alone*, rerun on 8 existing embedded chunks of that chain (5 of run 81566, 3 of run 81556; 4,000 generated D): every one
     of its 255 candidates is reproduced with identical mass and pT. The release finds 4 more (259 in total), of which 1 more is matched
     to a generated D (177 against 176). The patched library applies a single-track preselection before the combinatorics, which removes
@@ -267,7 +296,7 @@ The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated ag
   - **Cuts.** `Ds`, `Dplus_phipi` and `Lc` use the same cut table as `Dplus` (log line `CHARMCUTS`, override `KFP_CHARM_CUTS`). `D0`
     and `Dstar` use the functions `makeD0` and `makeDstar` of the heavy-flavour macro with its "prod" cut set (D*: log line
     `DSTARCUTS`, override `KFP_DSTAR_CUTS`). D* candidates get the right-sign and wrong-sign masses and Delta M as extra branches
-    (`code/kfp/dstar_skim.C`) and are kept if either Delta M is below 0.20 GeV/c^2 (`KFP_DSTAR_MAXDM`).
+    (`ana/kfp/dstar_skim.C`) and are kept if either Delta M is below 0.20 GeV/c^2 (`KFP_DSTAR_MAXDM`).
   - **K/pi assignment.** The truth matching compares tracks only, not the mass hypothesis. In the `D0` test each matched D0 had one
     candidate, and for 4 of 8 it is the one with K and pi swapped (mass lower by about 0.1 GeV/c^2; daughter pT reco/true 0.997 on
     average, so not a momentum-scale effect). Select the assignment with `track_<i>_PDG_ID` against `pid` of the `gen` tree.
@@ -279,29 +308,31 @@ The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated ag
 
 ## Input files that are not in the CDB
 
-- **`emb/lut/fwd79516_static.root`:** static TPC distortion map for run 79516 (ana.585 / 2026p005), used in pass 1; `fwd79516_static_2026p006.root`, `fwd79516_static_2026p007.root` for those tags.
-- **`emb/shift/shift_table_79516.txt`:** per-sensor MVTX/INTT hit shift (data alignment vs simulation geometry), from run 79516, CDB 2026p005; `shift_table_79516_2026p006.txt`, `shift_table_79516_2026p007.txt` for those tags.
-- **`emb/shift/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`:** per-surface TPC hit shift for the TPC alignment of those tags.
-- **`emb/mask/tpcdead_79516.txt`:** TPC dead-pad map: 20,500 pads (12.9%), built from 5 segments spread over the run.
+- **`maps/fwd79516_static.root`:** static TPC distortion map for run 79516 (ana.585 / 2026p005), used in pass 1; `fwd79516_static_2026p006.root`, `fwd79516_static_2026p007.root` for those tags.
+- **`tables/shift_table_79516.txt`:** per-sensor MVTX/INTT hit shift (data alignment vs simulation geometry), from run 79516, CDB 2026p005; `shift_table_79516_2026p006.txt`, `shift_table_79516_2026p007.txt` for those tags.
+- **`tables/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`:** per-surface TPC hit shift for the TPC alignment of those tags.
+- **`masks/tpcdead_79516.txt`:** TPC dead-pad map: 20,564 pads, built from 5 segments spread over the run.
 - **`config/cuts.h`, `config/binning.h`:** cuts and binning of the V0 efficiency. `binning.h` includes `util/HistogramTools.h`.
 
 ## How to run
 
 ```bash
-P=/sphenix/tg/tg01/hf/yezhenyu/embedding/20261209/analysis/TrkEmbedding   # this checkout; EMBTOP overrides it in job_emb.sh
-vi $P/emb/emb.cfg                            # species, pT and rapidity ranges
-mkdir -p /tmp/log_$USER                      # Condor user log directory on the submit host
-cd $P/emb/emb3
+P=<your clone>/TrkEmbedding
+vi $P/config/emb.cfg                         # species, pT and rapidity ranges, release
+cd $P/run; mkdir -p logs /tmp/log_$USER      # Condor output and user-log directories
 condor_submit emb.job LST=lists/all_79516.txt
 ```
 
+Submit from `run/`: the job takes the package directory from the directory `condor_submit` is called in (`EMBTOP` in the job
+environment). Options on the command line: `CFG=<config>` (absolute, or relative to the package), `NEV=<events per chunk>`, `MEM=`, `DISK=`.
+
 **Chunk list.** `lists/all_79516.txt` has lines of `run segment chunk`. It covers every 10th segment present in both DST types, with chunks 0–4 of 200 events, for 3,783 segments and 18,915 chunks in total.
 
-**Smoke test first.** Use a copy of `emb.job` with fewer events (change `200` in `Arguments`) and a one- or two-line list. Each log `emb/out/79516/<tag>/log_<tag>.txt` should end with `EMBJOB END ... rc 0` and show:
-- `EMBMERGE3 mask: INTT event memory 30, TPC dead pads 20500`;
+**Smoke test first.** Submit a one- or two-line list with `NEV=20`, or run one chunk on the current node: `bash run/job_emb.sh 79516 100 0 5` (run, segment, chunk, events; about 15 minutes). Each log `out/79516/<tag>/log_<tag>.txt` should end with `EMBJOB END ... rc 0` and show:
+- `EMBMERGE3 mask: INTT event memory 30, TPC dead pads 20564`;
 - the `V0DECAYGEN` line with the species and ranges;
 - the `TRKEFF` (charged species) or `EFFEMB` (V0 species) summary lines.
 
 **Cost.** About 3 CPU-h per 200-event chunk (estimated from the earlier V0 production), with a 4 GB memory request.
 
-**Releases.** `REL_SIM` (default ana.585) for the simulation, `REL_ANA` for KFParticle and the efficiency, `REL_RECO` (+ `DBTAG`) for the reconstruction of the embedded events; see "Reconstruction release and CDB tag".
+**Releases.** `REL_RECO` (+ `DBTAG`) for the reconstruction of the embedded events, `REL_SIM` for the simulation and `REL_ANA` for KFParticle and the efficiency (both default to `REL_RECO`); see "Reconstruction release and CDB tag".
