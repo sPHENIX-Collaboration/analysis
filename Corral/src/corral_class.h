@@ -1,6 +1,7 @@
 #ifndef corral_h
 #define corral_h
 
+#include "fluct_common.h"	// SpeciesOfParticle()
 #include <TPRegexp.h>
 #include <TObjString.h>
 #include <iostream>
@@ -64,16 +65,7 @@ public :
 	virtual void	BuildXTFLosers(Long64_t nentries);	// sec 18.22, see doXTFClean
 	virtual void	BuildTFDupRows(Long64_t nentries);	// see doTFDup
 	//
-	virtual int		GetSpecies(int ipid){
-		int ival	= -1;
-		if (ipid<  5){ ival = ipid; } else
-		if (ipid< 10){ ival = ipid-5; } else
-		if (ipid==10){ ival = 5; } else
-		if (ipid==11){ ival = 6; } else
-		if (ipid==12){ ival = 7; } else
-		if (ipid==13 || ipid==14){ ival = 0; }	// h+, h-: pion y and pT limits (2026-10-11)
-		return ival;
-	}
+	virtual int		GetSpecies(int ipid){ return SpeciesOfParticle(ipid); }	// fluct_common.h: ParticleSpecies[]
 	//
 	int 	ntodo;
 	TString	RunString;

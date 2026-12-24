@@ -132,16 +132,16 @@ void corral::Loop(){
 	}	
 	//
 	//---- README_PID.md: dE/dx PID on the stabilized dE/dx (dedxStab, dedxStabilizer, 2026-12-22) with the stabilizer's gates,
-	//---- dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_{pp,oo}.root, read in place (DedxGateGraphs, finalize_hists.h). Unidentified outside 0.1<|p|<5 GeV/c. Order pi, then p, then K. No deuteron gate (slot 3 empty).
-	const int NGATE				= 4;					// 0 pi, 1 K, 2 p, 3 d (none in the stabilized gates)
-	const char* gateSp[NGATE]	= {"pi","K","p","d"};
+	//---- dedxStabilizer/tables/v002/dedxGates_stabilized_ana591_{pp,oo}.root, read in place (DedxGateGraphs, finalize_hists.h). Unidentified outside 0.1<|p|<5 GeV/c. Order pi, then p, then K, then d and t (nucleusOf below).
+	const int NGATE				= NDEDXGATE;			// 0 pi, 1 K, 2 p, 3 d, 4 t (finalize_hists.h)
+	double gatePmin[NGATE]		= {0};
 	TGraph *gGateLo[NGATE]		= {0}, *gGateHi[NGATE] = {0};
 	const double GATE_PMIN		= 0.1, GATE_PMAX = 5.0;
 	if (!doOldPID){
 		TString gsrc	= getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
-		TString gname	= DedxGateGraphs(gsrc,gGateLo,gGateHi,GATE_PMIN,GATE_PMAX);
+		TString gname	= DedxGateGraphs(gsrc,gGateLo,gGateHi,GATE_PMIN,GATE_PMAX,gatePmin);
 		if (gname==""){ cout<<"corral::Loop -- cannot read the dE/dx gates "<<DedxGatesFile(gsrc)<<" (\"oldpid\" runs without them), exit"<<endl; exit(1); }
-		cout<<"corral::Loop -- PID: stabilized dE/dx gates from "<<gname<<" (pi, then p outside K, then K outside p, on dedxStab, "<<GATE_PMIN<<"<p<"<<GATE_PMAX<<")"<<endl;
+		cout<<"corral::Loop -- PID: stabilized dE/dx gates from "<<gname<<" (pi, then p outside K, then K outside p, on dedxStab, "<<GATE_PMIN<<"<p<"<<GATE_PMAX<<"; then d, t on the TPC seed p, outside every other gate, seed pT/A > "<<NUCLEUS_PTA_MIN<<")"<<endl;
 	} else {
 		cout<<"corral::Loop -- PID: legacy (oldpid) -- pi = dedx70s<400 at any momentum, no p or K"<<endl;
 	}
@@ -170,6 +170,30 @@ void corral::Loop(){
 			         && !inGate(2,pp,dedxStab[it])) k = 1;							// then kaons outside the p band (they overlap from 0.45 GeV/c)
 		}
 		return k;
+	};
+	//
+	//---- d and t (2026-12-23, README_PID.md sec 13), asked only of tracks that are not pi, K or p (pidOf = 3, so the split-track code and
+	//---- the light-hadron PID do not change). The gates are drawn on the TPC SEED momentum (the full-track p is often wrong for nuclei knocked
+	//---- out of the material and matched to unrelated silicon hits). Exclusive: in the gate of one nucleus only and in no pi, K, p gate.
+	//---- nucleusBand = the gate alone; nucleusOf = the PID: also seed p below the cap (Species_pmax_pid) and seed pT/A > NUCLEUS_PTA_MIN.
+	auto nucleusBand	= [&](int it){		// 0 d, 1 t, -1 neither
+		if (doOldPID || chg[it]==0 || !(dedxStab[it]>0.)) return -1;
+		const double ps	= seedpt[it]*cosh(seedeta[it]);
+		if (!(ps>GATE_PMIN && ps<GATE_PMAX)) return -1;
+		int k	= -1;
+		for (int ig=0;ig<NGATE;ig++){
+			if (ig>=3 && ps<gatePmin[ig]) continue;
+			if (!inGate(ig,ps,dedxStab[it])) continue;
+			if (ig<3 || k>=0) return -1;					// in a pi, K or p gate, or in both d and t
+			k = ig-3;
+		}
+		return k;
+	};
+	auto nucleusOf	= [&](int it, int band){
+		if (band<0) return -1;
+		const int isp	= DedxGateSpecies[3+band];
+		if (seedpt[it]*cosh(seedeta[it])>=Species_pmax_pid[isp] || seedpt[it]<NUCLEUS_PTA_MIN*Species_A[isp]) return -1;
+		return band;
 	};
 	//
 	//---- class definitions...
@@ -234,7 +258,7 @@ void corral::Loop(){
 			<<": abs(eta) < "<<pairEtaEdge[ip]<<", abs("<<(IsHadronParticleID(PairTypes_Info[ip][0])?"eta1":"y1")<<") < "<<pairYU1[ip]<<" ("<<pairYNB1[ip]<<" bins), abs("
 			<<(IsHadronParticleID(PairTypes_Info[ip][1])?"eta2":"y2")<<") < "<<pairYU2[ip]<<" ("<<pairYNB2[ip]<<" bins), "<<(IsHPairType(ip)?"eta and deta":"y and dy")<<" bin width "<<pairDYBW[ip]<<endl;
 	}
-	if (!doOldPID) cout<<"corral::Loop -- PID ptot caps: pi "<<Species_pmax_pid[0]<<", p "<<Species_pmax_pid[2]<<", K "<<Species_pmax_pid[1]<<" GeV/c"<<endl;
+	if (!doOldPID) cout<<"corral::Loop -- PID ptot caps: pi "<<Species_pmax_pid[0]<<", p "<<Species_pmax_pid[2]<<", K "<<Species_pmax_pid[1]<<", d "<<Species_pmax_pid[kSpeciesDeuteron]<<", t "<<Species_pmax_pid[kSpeciesTriton]<<" (seed p) GeV/c"<<endl;
 	double  thisPTL		=  0.1;
 	double  thisPTU		= 20.1;
 	double	thisPTBWMEV	= 2000;		// MeV!		(20 GeV/2 GeV -> 10 PT bins),  
@@ -894,6 +918,22 @@ void corral::Loop(){
 	TH2D *hdedxKFPp_id[4];									// 0 pi, 1 K, 2 p, 3 unidentified
 	const char* idName[4]	= {"#pi","K","p","unidentified"};
 	for (int k=0;k<4;k++) hdedxKFPp_id[k] = new TH2D(Form("hdedxKFPp_id%d",k),Form("dedxStab vs p, PID = %s;p (GeV/c);dedxStab",idName[k]),200,0,2.,200,0.,4000.);
+	//---- d, t (2026-12-23, README_PID.md sec 13). [q]: 0 positive, 1 negative; [n]: 0 d, 1 t. "band" = in the gate, no pT/A or p cut
+	const char* nucName[2][2]	= {{"d","#bar{d}"},{"t","#bar{t}"}};
+	TH2D *hdedxNuc[2], *hnuc_dcaxy[2][2], *hnuc_dcaz[2][2], *hnuc_pratio[2][2], *hnuc_ypt[2][2];
+	TH1D *hnuc_ptA[2][2], *hnuc_ptAid[2][2];
+	for (int q=0;q<2;q++){
+		hdedxNuc[q]	= new TH2D(Form("hdedxNuc_%d",q),Form("dedxStab vs seed p, %s tracks;p of the TPC seed (GeV/c);dedxStab",q?"negative":"positive"),240,0.,2.4,250,0.,5000.);
+		for (int n=0;n<2;n++){
+			const char* nm	= nucName[n][q];
+			hnuc_ptA[n][q]		= new TH1D(Form("hnuc_ptA_%d_%d",n,q),Form("%s gate: seed p_{T}/A;p_{T}/A (GeV/c);tracks",nm),100,0.,2.);
+			hnuc_ptAid[n][q]	= new TH1D(Form("hnuc_ptAid_%d_%d",n,q),Form("PID %s: seed p_{T}/A;p_{T}/A (GeV/c);tracks",nm),100,0.,2.);
+			hnuc_dcaxy[n][q]	= new TH2D(Form("hnuc_dcaxy_%d_%d",n,q),Form("%s gate;seed p_{T}/A (GeV/c);dcaxy (cm)",nm),40,0.,1.,150,-1.5,1.5);
+			hnuc_dcaz[n][q]		= new TH2D(Form("hnuc_dcaz_%d_%d",n,q),Form("%s gate;seed p_{T}/A (GeV/c);dcaz (cm)",nm),40,0.,1.,150,-1.5,1.5);
+			hnuc_pratio[n][q]	= new TH2D(Form("hnuc_pratio_%d_%d",n,q),Form("%s gate;seed p_{T}/A (GeV/c);full-track p / seed p",nm),40,0.,1.,100,0.,2.);
+			hnuc_ypt[n][q]		= new TH2D(Form("hnuc_ypt_%d_%d",n,q),Form("PID %s, |#eta| < 1.1;y;p_{T} (GeV/c)",nm),44,-1.1,1.1,60,0.,3.);
+		}
+	}
 	TProfile *hdedxratio_p	= new TProfile("hdedxratio_p","dedxStab/dedxKFP vs p;p (GeV/c);<dedxStab/dedxKFP>",100,0.,2.,0.,5.);
 	TH2D *hdedxratio2_p		= new TH2D("hdedxratio2_p","dedxStab/dedxKFP vs p;p (GeV/c);dedxStab/dedxKFP",100,0.,2.,200,0.5,1.5);
 	TH2D *hdedxKFPp_tagged[2][3];							// V0 daughters, as hdedxp_tagged but on dedxKFP
@@ -1925,7 +1965,7 @@ void corral::Loop(){
 							if (dphi> M_PI) dphi -= 2*M_PI;
 							if (dphi<-M_PI) dphi += 2*M_PI;
 							hDauP_ulsP_QtV->Fill(q2k(pt[t]*cos(phi[t]),pt[t]*sin(phi[t]),pt[t]*sinh(eta[t]),Species_mass[2],
-								v0px[ivd],v0py[ivd],v0pz[ivd],Species_mass[5+kvd]), 4*side+cls);
+								v0px[ivd],v0py[ivd],v0pz[ivd],Species_mass[kSpeciesKshort+kvd]), 4*side+cls);
 							hDauP_ulsP_dpt->Fill(fabs(pt[t]-pt[d])/pt[d], 4*side+cls);
 							hDauP_ulsP_dR->Fill(sqrt(deta*deta+dphi*dphi), 4*side+cls);
 						}
@@ -1978,7 +2018,7 @@ void corral::Loop(){
 							hDauP_dptrel[path]->Fill(fabs(pt[t]-pt[d])/pt[d],dcat);
 							hDauP_dR[path]	->Fill(sqrt(deta*deta+dphi*dphi),dcat);
 							hDauP_Qtd[path]	->Fill(q2k(pxt,pyt,pzt,mt,pxd,pyd,pzd,md),dcat);
-							hDauP_QtV[path]	->Fill(q2k(pxt,pyt,pzt,mt,v0px[ivd],v0py[ivd],v0pz[ivd],Species_mass[5+kvd]),dcat);
+							hDauP_QtV[path]	->Fill(q2k(pxt,pyt,pzt,mt,v0px[ivd],v0py[ivd],v0pz[ivd],Species_mass[kSpeciesKshort+kvd]),dcat);
 							hDauP_skf[path]	->Fill(SiSplitScore(&siclukey[d*7],&siclukey[t*7],layermask[d],layermask[t]),dcat);
 							hDauP_tpid[path]->Fill(pt_ + (chg[t]<0 ? 4 : 0),dcat);
 						}
@@ -2285,6 +2325,13 @@ void corral::Loop(){
 				thisParticleID	= (chg[it]>0) ? pidPos[thisPIDk] : pidNeg[thisPIDk];
 				thisSpecies		= GetSpecies(thisParticleID);
 			}
+			const int thisBand	= (thisPIDk==3) ? nucleusBand(it) : -1;	// d, t: README_PID.md sec 13
+			const int thisNuc	= nucleusOf(it,thisBand);
+			if (thisNuc>=0){
+				const int pidNuc[2][2]	= {{kParticleIDDeuteron,kParticleIDAntiDeuteron},{kParticleIDTriton,kParticleIDAntiTriton}};
+				thisParticleID	= pidNuc[thisNuc][chg[it]>0 ? 0 : 1];
+				thisSpecies		= GetSpecies(thisParticleID);
+			}
 			thisindV0			= peakV0Of[it];		// README_PID.md sec 11/12: peak V0s only (tagged QA)
 			//
 			//------------------------------
@@ -2391,6 +2438,18 @@ void corral::Loop(){
 			hdedxKFPp_id[thisPIDk]	->Fill(ptot[it],dedxStab[it]);
 			if (dedxKFP[it]>0.){ hdedxratio_p->Fill(ptot[it],dedxStab[it]/dedxKFP[it]); hdedxratio2_p->Fill(ptot[it],dedxStab[it]/dedxKFP[it]); }
 			hPIDcount	->Fill(2*thisPIDk + kch);
+			{	//---- d, t QA
+				const double ps	= seedpt[it]*cosh(seedeta[it]);
+				hdedxNuc[kch]	->Fill(ps,dedxStab[it]);
+				if (thisBand>=0){
+					const double ptA	= seedpt[it]/Species_A[DedxGateSpecies[3+thisBand]];
+					hnuc_ptA[thisBand][kch]		->Fill(ptA);
+					hnuc_dcaxy[thisBand][kch]	->Fill(ptA,dcaxy[it]);
+					hnuc_dcaz[thisBand][kch]	->Fill(ptA,dcaz[it]);
+					hnuc_pratio[thisBand][kch]	->Fill(ptA,ptot[it]/ps);
+					if (thisNuc>=0) hnuc_ptAid[thisBand][kch]->Fill(ptA);
+				}
+			}
 			if (thisPIDk<3){ hpt_id[thisPIDk][kch]->Fill(pt[it]); hdcaxy_id[thisPIDk][kch]->Fill(pt[it],dcaxy[it]); hdcaz_id[thisPIDk][kch]->Fill(pt[it],dcaz[it]);
 				const double dv[4]	= {dcaxy[it],fabs(dcaxy[it]),dcaz[it],fabs(dcaz[it])};
 				for (int iv=0;iv<4;iv++) pdca_etaphi_id[thisPIDk][kch][iv]->Fill(eta[it],phi[it],dv[iv]);
@@ -2433,7 +2492,8 @@ void corral::Loop(){
 			const double thisyH	= (thisSpeciesH>=0) ? thiseta : -999.;	// h+, h-: pseudorapidity (CalcRm fUseEta)
 			if (thisParticleID>=0){
 				if (thisPIDk<3 && thiseta>=thisYL && thiseta<thisYU) hypt_id[thisPIDk]->Fill(thisy,thispt);
-				if (!isPeakDaughter(it) && thiseta>=-1.1 && thiseta<1.1){ ridgePID[it] = thisPIDk; ridgeY[it] = thisy; }
+				if (thisNuc>=0 && thiseta>=thisYL && thiseta<thisYU) hnuc_ypt[thisNuc][chg[it]>0?0:1]->Fill(thisy,thispt);
+				if (thisPIDk<3 && !isPeakDaughter(it) && thiseta>=-1.1 && thiseta<1.1){ ridgePID[it] = thisPIDk; ridgeY[it] = thisy; }
 			}
 			//---- is this track in the list of particle ipid for pair type ipaty (as its PID species, or as h+/h-)? yv = its y there
 			auto inList	= [&](int ipid, double yl, double yu, int ipaty, double& yv){
@@ -2559,7 +2619,7 @@ void corral::Loop(){
 			double worseDCA	= WorseDaughterPVDCA(dcaxy,dcaz,v0indtr1[iv0],v0indtr2[iv0]);
 			if (v0pid[iv0] == 310){
 				thisParticleID	= kParticleIDKshort;
-				thisSpecies		= 5;
+				thisSpecies		= kSpeciesKshort;
 				++counters[3];
 				hKSmass_xing	->Fill((*crossing),thismass);
 				hKSmass			->Fill(thismass);
@@ -2571,7 +2631,7 @@ void corral::Loop(){
 				hKSworsedca		->Fill(worseDCA);
 			} else if (v0pid[iv0] == 3122){
 				thisParticleID	= kParticleIDLambda;
-				thisSpecies		= 6;
+				thisSpecies		= kSpeciesLambda;
 				++counters[4];
 				hLAmass_xing	->Fill((*crossing),thismass);
 				hLAmass			->Fill(thismass);
@@ -2584,7 +2644,7 @@ void corral::Loop(){
 				if (worseDCA>=LA_WORSEDCA_CUT) hLAmass_clean->Fill(thismass);
 			} else if (v0pid[iv0] == -3122){
 				thisParticleID	= kParticleIDAntiLambda;
-				thisSpecies		= 7;
+				thisSpecies		= kSpeciesAntiLambda;
 				++counters[5];
 				hALmass_xing	->Fill((*crossing),thismass);
 				hALmass			->Fill(thismass);
@@ -2672,7 +2732,7 @@ void corral::Loop(){
 			auto inList	= [&](int it, int k){	// track it enters the pair types as PID k (0 pi, 1 K, 2 p)
 				return it>=0 && it<(*ntr) && ridgePID[it]==k && pt[it]>=Species_ptmin[k] && fabs(ridgeY[it])<Species_yu[k];
 			};
-			auto v0InList	= [&](int iv0){ int kv = v0kind(iv0); return kv>=0 && v0InPeak(iv0) && v0ptOf(iv0)>=Species_ptmin[5+kv] && fabs(v0yOf(iv0))<Species_yu[5+kv]; };
+			auto v0InList	= [&](int iv0){ int kv = v0kind(iv0); return kv>=0 && v0InPeak(iv0) && v0ptOf(iv0)>=Species_ptmin[kSpeciesKshort+kv] && fabs(v0yOf(iv0))<Species_yu[kSpeciesKshort+kv]; };
 			auto dRof	= [&](int a, int b){
 				double dp	= phi[a]-phi[b];
 				while (dp> M_PI) dp -= 2*M_PI;
@@ -2746,7 +2806,7 @@ void corral::Loop(){
 						if (sp<best){ best=sp; bde=de; bdp=ds; bk=k; }
 					}
 					const int kt	= (c<2) ? 2 : 0;
-					double Q	= dqOf(pt[t],ridgeY[t],phi[t],Species_mass[kt],v.pt,v.y,v.phi,Species_mass[5+v.kv]);
+					double Q	= dqOf(pt[t],ridgeY[t],phi[t],Species_mass[kt],v.pt,v.y,v.phi,Species_mass[kSpeciesKshort+v.kv]);
 					hSep[c][sm]	->Fill(bde,bdp);
 					hSepQ[c][sm]->Fill(best,Q);
 					if (v.d[bk].q*chg[t]>0) hSepLS[c][sm]->Fill(best,Q);
@@ -2823,7 +2883,7 @@ void corral::Loop(){
 				double vpt=v0ptOf(iv0), vy=v0yOf(iv0), vph=atan2(v0py[iv0],v0px[iv0]);
 				for (int ip=0;ip<(*ntr);ip++){
 					if (!inList(ip,2) || (a==0 && chg[ip]<=0) || (a==1 && chg[ip]>=0)) continue;
-					double Q	= dqOf(pt[ip],ridgeY[ip],phi[ip],Species_mass[2],vpt,vy,vph,Species_mass[6+a]);
+					double Q	= dqOf(pt[ip],ridgeY[ip],phi[ip],Species_mass[2],vpt,vy,vph,Species_mass[kSpeciesLambda+a]);
 					double r	= (own>=0) ? dRof(ip,own) : 9.;
 					int c		= (r<CQC_DRDUP) ? 0 : (offDau[ip] ? 1 : 2);
 					hpLa_Q[a][c]	->Fill(Q);
@@ -2831,7 +2891,7 @@ void corral::Loop(){
 				}
 				for (int jv0=iv0+1;jv0<(*nv0);jv0++){
 					if (v0kind(jv0)!=kv || !v0InList(jv0)) continue;
-					double Q	= dqOf(vpt,vy,vph,Species_mass[6+a],v0ptOf(jv0),v0yOf(jv0),atan2(v0py[jv0],v0px[jv0]),Species_mass[6+a]);
+					double Q	= dqOf(vpt,vy,vph,Species_mass[kSpeciesLambda+a],v0ptOf(jv0),v0yOf(jv0),atan2(v0py[jv0],v0px[jv0]),Species_mass[kSpeciesLambda+a]);
 					bool nearD	= false;
 					for (int q=0;q<2;q++){
 						int d1=dauOf(iv0,q), d2=dauOf(jv0,q);
@@ -3969,10 +4029,10 @@ void corral::Loop(){
 	++ican; ccan[ican]	= new TCanvas(Form("ccan%d",ican),Form("ccan%d",ican),ican*30,30+ican*30,1200,800);
 	ccan[ican]->cd(); ccan[ican]->Divide(4,2,0.0001,0.0001);
 	{
-		const int gcol[NGATE]	= {kBlue,kGreen+2,kRed,kGray+2};
+		const int gcol[3]	= {kBlue,kGreen+2,kRed};		// d, t: next page (their gates are vs the seed p)
 		auto drawGates	= [&](){
 			if (doOldPID) return;
-			for (int ig=0;ig<NGATE;ig++) for (TGraph *g : {gGateLo[ig],gGateHi[ig]}){
+			for (int ig=0;ig<3;ig++) for (TGraph *g : {gGateLo[ig],gGateHi[ig]}){
 				if (!g) continue;
 				g->SetLineColor(gcol[ig]); g->SetLineStyle(2); g->SetLineWidth(1); g->Draw("L same");
 			}
@@ -3997,6 +4057,17 @@ void corral::Loop(){
 	}
 	ccan[ican]->cd(); ccan[ican]->Update();
 	ccan[ican]->Print(OutputFileName.Data());
+
+	//---- d, t PID page (NucleiPage, finalize_hists.h; the same page is in the Finalize PDF)
+	if (!doOldPID){
+		++ican; ccan[ican]	= new TCanvas(Form("ccan%d",ican),Form("ccan%d",ican),ican*30,30+ican*30,1200,800);
+		NucleiPage(ccan[ican],[&](const char* n)->TH1*{ TH1 *r = 0;
+			for (int q=0;q<2;q++){ if (TString(n)==hdedxNuc[q]->GetName()) r = hdedxNuc[q];
+				for (int k=0;k<2;k++) for (TH1 *h : {(TH1*)hnuc_ptA[k][q],(TH1*)hnuc_ptAid[k][q],(TH1*)hnuc_dcaxy[k][q],(TH1*)hnuc_pratio[k][q],(TH1*)hnuc_ypt[k][q]}) if (TString(n)==h->GetName()) r = h; }
+			return r; },gGateLo,gGateHi);
+		ccan[ican]->cd(); ccan[ican]->Update();
+		ccan[ican]->Print(OutputFileName.Data());
+	}
 
 	//---- README_PID.md sec 10.3: the vertex-phi mask, and every track cut in force (so none is forgotten). Before the mask =
 	//---- AcceptTrackBase (black), after = the accepted tracks (red); gray boxes = the mask windows.
@@ -4049,7 +4120,8 @@ void corral::Loop(){
 		if (doCMMask) pt->AddText(Form("  CM mask ON: w = (#eta+%.3f z_{c}) sign(-z_{c}) in [%.2f,%.2f), z_{c} = zvtx-slice centre",CMMASK_K,valCMMaskLo,valCMMaskHi));
 		else pt->AddText("  CM mask OFF (nocmmask)");
 		if (doOldPID) pt->AddText("  PID: legacy (oldpid), #pi = dedx70s < 400");
-		else pt->AddText(Form("  PID: KFP gates (dedxKFP), #pi>p>K, p not in K, K not in p; p_{max} %.1f/%.1f/%.1f", Species_pmax_pid[0], Species_pmax_pid[2], Species_pmax_pid[1]));
+		else pt->AddText(Form("  PID: dedxStab gates, #pi>p>K, p not in K, K not in p; p_{max} %.1f/%.1f/%.1f", Species_pmax_pid[0], Species_pmax_pid[2], Species_pmax_pid[1]));
+		if (!doOldPID) pt->AddText(Form("  d, t: seed p, in no other gate, seed p_{T}/A > %.2f; seed p_{max} %.2f/%.2f; pair p_{T} min %.2f/%.2f GeV/c",NUCLEUS_PTA_MIN,Species_pmax_pid[kSpeciesDeuteron],Species_pmax_pid[kSpeciesTriton],Species_ptmin[kSpeciesDeuteron],Species_ptmin[kSpeciesTriton]));
 		pt->AddText(Form("  pairs: p_{T} min #pi %.2f, K %.2f, p/#bar{p} %.2f GeV/c", Species_ptmin[0], Species_ptmin[1], Species_ptmin[2]));
 		pt->AddText(doIsoVtx ? Form("  isolated vertices only: no other vertex within #pm%d crossings, |#Deltaz| < %.0f cm (%ld rows skipped)",valIsoNX,valIsoDZ,nSkippedIso) : "  isolated-vertex selection OFF");
 		pt->AddText(doSegVeto ? Form("  segment veto ON: %ld rows of %zu listed segments skipped",nSkippedSegVeto,segVeto.size()) : "  segment veto OFF");

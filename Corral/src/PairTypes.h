@@ -28,6 +28,10 @@
 // ---- (was p first): dphi = phi(pi)-phi(p), the opposite sign of pre-2026-10-05 outputs.
 // ---- 2026-10-11 (user): 49 pair types: + h+h-, h+h+, h-h- (h = every accepted charged track, dE/dx PID ignored;
 // ---- pion pT cut and bin width, in eta: abs(eta) < 1.1, Hadron_etau in fluct_common.h).
+// ---- 2026-12-23 (user): 60 pair types: + deuterons (pi-d, K-d, p-d, d-d; the lighter species first). d, dbar: seed pT/A > 0.5 GeV/c,
+// ---- pT > 1.0 GeV/c, abs(y) < 0.6 (README_PID.md sec 13). Bin widths and N_min are first values, sparse: retune on the first full sample.
+// ---- 2026-12-24 (user): the 11 deuteron pairs are commented out, 49 pair types again (60 need 7.2 GB per chunk, 49 need 6.3 GB; the jobs
+// ---- request 8G). First study how clean d, dbar are with DCA and seed / full-track momentum cuts (README_SpallationCuts.md). The d, t PID and its QA stay on.
 static const int NPairTypes		= 49;
 static const int PairTypes_Info[NPairTypes][4]= {
 	{ kParticleIDPionPlus,     kParticleIDPionMinus   ,10,   4 },	// 0  pi+ pi-                  bw: 1 2 4 5 8 10 20 25 40 50 100
@@ -78,7 +82,19 @@ static const int PairTypes_Info[NPairTypes][4]= {
 	{ kParticleIDLambda,       kParticleIDAntiLambda  , 1, 35 },	// 45 Lambda Lbar              bw: 1 2 4 5 7 10 14 20 28 35 70
 	{ kParticleIDhPlus,        kParticleIDhMinus      ,10,   4 },	// 46 h+ h-   (abs(eta) < 1.1)  bw: 1 2 4 5 10 11 20 22 44 55 110
 	{ kParticleIDhPlus,        kParticleIDhPlus       ,10,   4 },	// 47 h+ h+   (abs(eta) < 1.1)  bw: 1 2 4 5 10 11 20 22 44 55 110
-	{ kParticleIDhMinus,       kParticleIDhMinus      ,10,   4 }		// 48 h- h-   (abs(eta) < 1.1)  bw: 1 2 4 5 10 11 20 22 44 55 110
+	{ kParticleIDhMinus,       kParticleIDhMinus      ,10,   4 },	// 48 h- h-   (abs(eta) < 1.1)  bw: 1 2 4 5 10 11 20 22 44 55 110
+//---- light-nucleus pairs, OFF (see the 2026-12-24 note above). To use them: uncomment and set NPairTypes = 60.
+//	{ kParticleIDPionPlus,     kParticleIDDeuteron     , 1, 10 },	// 49 pi+ d                    bw: 1 2 4 5 8 10 20 40
+//	{ kParticleIDPionMinus,    kParticleIDDeuteron     , 1, 10 },	// 50 pi- d                    bw: 1 2 4 5 8 10 20 40
+//	{ kParticleIDPionPlus,     kParticleIDAntiDeuteron , 1, 20 },	// 51 pi+ dbar                 bw: 1 2 4 5 8 10 20 40
+//	{ kParticleIDPionMinus,    kParticleIDAntiDeuteron , 1, 20 },	// 52 pi- dbar                 bw: 1 2 4 5 8 10 20 40
+//	{ kParticleIDKaonPlus,     kParticleIDDeuteron     , 1, 20 },	// 53 K+ d                     bw: 1 2 4 5 10 20
+//	{ kParticleIDKaonMinus,    kParticleIDDeuteron     , 1, 20 },	// 54 K- d                     bw: 1 2 4 5 10 20
+//	{ kParticleIDProton,       kParticleIDDeuteron     , 1, 20 },	// 55 p d                      bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
+//	{ kParticleIDAntiProton,   kParticleIDDeuteron     , 1, 20 },	// 56 pbar d                   bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
+//	{ kParticleIDDeuteron,     kParticleIDDeuteron     , 1, 40 },	// 57 d d                      bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
+//	{ kParticleIDDeuteron,     kParticleIDAntiDeuteron , 1, 40 },	// 58 d dbar                   bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
+//	{ kParticleIDAntiDeuteron, kParticleIDAntiDeuteron , 1, 40 }		// 59 dbar dbar                bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
 };
 
 //---- end of PairTypes.h

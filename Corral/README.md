@@ -44,6 +44,15 @@ The default `src/PairTypes.h` has 49 pair types (the lighter species first, a ch
 | V0 V0 | 40 K0S K0S, 41 Lambda Lambda, 42 Lbar Lbar, 43 K0S Lambda, 44 K0S Lbar, 45 Lambda Lbar |
 | h h | 46 h+h-, 47 h+h+, 48 h-h- (PID info ignored, pion binning) |
 
+Eleven deuteron pairs (pi d, K d, p d, d d) are in the same table, commented out: they need more memory per job, and
+how clean the deuterons are has to be studied first. To use them, uncomment them and set `NPairTypes = 60`.
+
+Deuterons and tritons are identified and have a QA page in the PDFs. They use the light-nucleus gates of the
+dedxStabilizer (its README, section 2.8). They are asked only of tracks that are not pi, K or p, with the momentum of the
+**TPC seed**, outside every other gate, up to the seed momentum where the lower gate edge was measured (d 1.6, t 1.95
+GeV/c), and only for pT/A > 0.5 GeV/c (seed and full track): below that most nuclei are knocked out of the detector
+material. Pairs would use the full-track momentum, as for every other species.
+
 h+ and h- are every accepted charged track, with the dE/dx PID ignored (the charged-hadron CFs of many
 papers). They are filled in pseudorapidity, not y, over the whole track acceptance abs(eta) < 1.1, with the
 pion pT cut and bin width (0.04), and their pages and maps are labelled in eta. CalcRm knows from the particle ID that such a leg
@@ -51,7 +60,7 @@ carries eta and builds its 4-momentum from eta with the pion mass (Q_inv, M_inv,
 track, they stay out when they are a daughter of a V0 in its mass peak.
 
 The pair densities are filled in rapidity y (from the identified mass), inside abs(eta) < 1.1 and each species'
-y window abs(y) < `Species_yu` (fluct_common.h): pi 1.0, K 0.7, p 0.6, K0s / Lambda / Lbar 0.7. Each pair type has
+y window abs(y) < `Species_yu` (fluct_common.h): pi 1.0, K 0.7, p 0.6, d 0.6, t 0.4, K0s / Lambda / Lbar 0.7. Each pair type has
 one y bin width (4th field of `PairTypes_Info`, PairTypes.h, units of 0.01) used for y1, y2 and dy; it must divide
 both species' windows (each row lists its allowed values), and dy always has an odd number of bins with dy = 0 at a
 bin centre. Each pair type gets as many bins as its data support (canary: empty mixed-event bins). Protons and antiprotons enter pairs only above pT = 0.4 GeV/c (beam-pipe
@@ -526,7 +535,7 @@ the repository.
 | `src/SegLive.h` | TPC live fraction per segment from segCells (used by Finalize and `lists/make_bad_segments.C`) |
 | `src/CrossingCorrect.h`, `ZvtxAverage.h` | crossing correction and zvtx averaging, shared by CalcRm and Finalize |
 | `src/PairTypes.h` | the pair-type table and the per-type minimum expected pairs |
-| `src/fluct_common.h`, `corral_class.h` | shared definitions (species, PID caps and pT minima, the SiPhiMask windows, the V0 mass peaks); `NOCORRELATIONS` in `corral_class.h` skips all pair work (fast QA runs) |
+| `src/fluct_common.h`, `corral_class.h` | shared definitions (species and particle tables, PID caps and pT minima, the SiPhiMask windows, the V0 mass peaks); `NOCORRELATIONS` in `corral_class.h` skips all pair work (fast QA runs) |
 | `ana573/SplitTrackTypes_ana573.pdf` | pictures of each split / duplicate case the ana573 default removes, the notch, and the central-membrane hole with its mask (3 pages) |
 | `ana573/SplitTrackLogic_ana573.pdf` | flowchart of every removal decision in processing order, with the fractions removed (3 pages) |
 

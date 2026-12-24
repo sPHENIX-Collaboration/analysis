@@ -2,9 +2,12 @@
 //---- fluct_common.h		(PairTypes Definition REMOVED!)
 //---- main definitions used by many codes and macros...
 //
+#ifndef FLUCT_COMMON_H
+#define FLUCT_COMMON_H
 #include <vector>
 #include <utility>
 #include <cmath>
+#include "RtypesCore.h"
 	//---- TPC-only bits of `layermask` (README_SplitTracks.md sec 9.1/9.2): bits 0-2 are MVTX,
 	//---- 3-6 are INTT, 7-54 are TPC. The STAR SL formula (sec 9.2/6) must run on the TPC portion
 	//---- only -- masking out the silicon bits, which every genuine split pair shares by
@@ -155,12 +158,16 @@
 		return 0.5*(mvtxFrac+inttFrac);				// genuinely partial MVTX -- let INTT corroborate
 	}
 	//
-	static const int 		NSpecies	= 8;
-	static const double 	Species_mass[NSpecies] = {0.13956995,0.493677,0.93827231,0.9395654133,1.87561339,
-														0.497763,1.115,1.115		}; //,2.80925,2.80923,3.727417};
-	//
-	static const char *SpeciesNames[NSpecies]   	   = {"#pi", "K", "p", "n", "d",	//,  "t","^{3}He","#alpha"};
-															"K^{0}_{S}","#Lambda_{0}","#bar{#Lambda}_{0}" }; 						
+	//================ SPECIES (particle and antiparticle together) and PARTICLE IDs (with the charge) ================
+	//---- 2026-12-23 (user): d and t added (dedxStabilizer gates, README_PID.md sec 13), IDs are enums. To add a species: one
+	//---- entry in ESpecies and in every Species_ table; its IDs in EParticleID and in every Particle table.
+	//---- Never write a species or particle number in the code, always the k name.
+	enum ESpecies { kSpeciesPion=0, kSpeciesKaon, kSpeciesProton, kSpeciesNeutron, kSpeciesDeuteron, kSpeciesTriton,
+					kSpeciesKshort, kSpeciesLambda, kSpeciesAntiLambda, NSpecies };		// the three V0s stay together, in this order
+	//                                                          pi          K         p           n             d           t         K0s     Lambda  Lbar
+	static const double Species_mass[NSpecies]			= { 0.13956995, 0.493677, 0.93827231, 0.9395654133, 1.87561339, 2.80892113, 0.497763, 1.115, 1.115 };	// GeV/c^2
+	static const int    Species_A[NSpecies]				= { 0,          0,        1,          1,            2,          3,          0,        1,     1     };	// number of nucleons (baryons)
+	static const char  *SpeciesNames[NSpecies]			= { "#pi",      "K",      "p",        "n",          "d",        "t",        "K^{0}_{S}","#Lambda_{0}","#bar{#Lambda}_{0}" };
 	//
 	//---- README_PID.md sec 11: V0 mass peaks (ana573, fit gaus+pol2 to hKSmass/hLAmass/hALmass, PID573_v4_mask2). A track is
 	//---- treated as a V0 daughter (kept out of the pair types) only if its V0 is within +-V0PEAK_NSIG sigma of the peak.
@@ -177,16 +184,22 @@
 	static const int		NSIPHIMASK				= 8;
 	static const double		SIPHIMASK_LO[NSIPHIMASK]	= { 70., 94., -23., -6., 26., 43., 55., 157.};
 	static const double		SIPHIMASK_HI[NSIPHIMASK]	= { 83.,115., -18., -2., 31., 47., 57., 161.};
-	static const double Species_ptmin[NSpecies]           = {  0.1, 0.1, 0.4,  0.1,  0.1,   0.1, 0.1, 0.1 };	// p, pbar: 0.4 (README_PID sec 10.1, spallation; STAR PTLL)	//,  1.2,     1.2,      1.6};
-	static const double Species_ptmax[NSpecies]           = { 20.1, 20.1,20.1,20.1, 20.1,  20.1,20.1,20.1 };	//,  4.0,     4.0,      4.0};	
-// 	static const double Species_pmax_dedx[NSpecies]       = {  0.7, 0.7, 1.0,  1.5,  8.0,     8.0,      8.0};	
-	//---- README_PID.md (2026-09-28): ptot cap (GeV/c) for the dE/dx PID (pi 5 = the gates' own limit). It also sets
-	//---- each species' y window in CalcRm: y at this p at the eta edge = the whole y reach (V0 entries unused).
-	static const double Species_pmax_pid[NSpecies]        = {  5.0, 0.6, 1.0,  5.0,  5.0,   5.0, 5.0, 5.0 };
-	//---- 2026-09-30 (user): the rapidity window of each species, abs(y) < Species_yu (YL = -YU). A pair type uses the window of each
-	//---- of its two species; the y bin width (y1, y2 and dy) is per pair type in PairTypes.h (PairTypes_Info[][3]).
+	//---- pair-type cuts per species (full-track pT). p, pbar 0.4 (README_PID sec 10.1, spallation; STAR PTLL); d, t: pT/A > NUCLEUS_PTA_MIN,
+	//---- below it most nuclei are knocked out of the beam pipe and detectors (dedxStabilizer README 2.8)
+	static const double NUCLEUS_PTA_MIN					= 0.5;				// GeV/c per nucleon; the PID asks the same of the TPC seed pT
+	//                                                          pi    K     p     n     d                  t                  K0s   La    Lbar
+	static const double Species_ptmin[NSpecies]			= {  0.1,  0.1,  0.4,  0.1,  2*NUCLEUS_PTA_MIN, 3*NUCLEUS_PTA_MIN,  0.1,  0.1,  0.1 };
+	static const double Species_ptmax[NSpecies]			= { 20.1, 20.1, 20.1, 20.1, 20.1,              20.1,              20.1, 20.1, 20.1 };
+	//---- README_PID.md (2026-09-28): ptot cap (GeV/c) for the dE/dx PID (pi 5 = the gates' own limit); V0 entries unused.
+	//---- d, t: the last momentum where the lower gate edge was measured (1.6, 1.95); above it the edge is an extrapolation.
+	//---- pi, K, p caps apply to the full-track p, d and t caps to the TPC seed p (their gates are drawn on it).
+	static const double Species_pmax_pid[NSpecies]		= {  5.0,  0.6,  1.0,  5.0,  1.6,               1.95,               5.0,  5.0,  5.0 };
+	//---- 2026-09-30 (user): the rapidity window of each species, abs(y) < Species_yu (YL = -YU) = its whole y reach (p at the
+	//---- cap, pT at the minimum). A pair type uses the window of each of its two species; the y bin width (y1, y2 and dy) is
+	//---- per pair type in PairTypes.h (PairTypes_Info[][3]).
 	//---- 2026-10-05 (user): K 0.65 -> 0.7 (= the V0s), so K-V0 pairs can share a coarse bin width (1.3 only shares 0.05, 0.1).
-	static const double Species_yu[NSpecies]              = {  1.0, 0.7, 0.6, 0.6,  0.6,   0.7, 0.7, 0.7 };
+	//---- d: reach 0.56 (pT 1.0, p 1.6) -> 0.6 as the protons; t: reach 0.38 -> 0.4
+	static const double Species_yu[NSpecies]			= {  1.0,  0.7,  0.6,  0.6,  0.6,               0.4,                0.7,  0.7,  0.7 };
 	//---- 2026-10-11 (user): h+, h- use pseudorapidity over the whole track acceptance, abs(eta) < 1.1 (= the eta fiducial)
 	static const double Hadron_etau						= 1.1;
 	//---- R2yy(dy) from the (y1,y2) map (a cross-check only; physics is (dy,dphi)): the fraction of a (y1,y2) cell of widths w1, w2
@@ -203,63 +216,33 @@
 		}
 		for (int b=1;b<=nb;b++) if (f[b]>0.) out.push_back({b,f[b]});
 	}
-// 	static const double Species_pmax_tof[NSpecies]        = {  1.7, 1.7, 2.9,  4.0,  8.0,     8.0,      8.0};	
-// 	static const double Species_pmax_dedx_FXT[NSpecies]   = {  1.3, 0.6, 2.9,  2.5,  3.4,     8.0,      8.0};	
-// 	static const double Species_pmax_tof_FXT[NSpecies]    = {  1.8, 1.8, 4.0,  5.0,  6.0,     8.0,      8.0};	
 	//
-	static const double Species_Charge[NSpecies]          = {    1,   1,   1,  0,  1,    0,0,0};	//,    1,       2,        2};	
-	static const double Species_Z[NSpecies]               = {    0,   0,   1,  0,  1,    0,0,0};	//,    1,       2,        2};	
-	static const double Species_A[NSpecies]               = {    0,   0,   1,  1,  2,    0,0,0};	//,    3,       3,        4};	
-	//
-// 	static const double Species_Ddedxcut[NSpecies]        = {    0,   0,   0,    1,    1,       3,        2};	
-// 	static const double Species_bichdiffcutu[NSpecies]    = {    0, 0.0, 0.0,  1.0,  1.1,     1.0,      1.0};	
-// 	static const double Species_bichdiffcutd[NSpecies]    = {    0, 0.0, 0.0,  1.0,  1.1,     1.0,      1.0};	
-// 	static const double Species_ynbfxt[NSpecies]	= {  28,  24,  22,  16,  18,  18,  16};	
-// 	static const double Species_ylfxt[NSpecies]		= {-1.0,-1.0,-1.0,-1.0,-1.0,-1.0,-1.0};	
-// 	static const double Species_yufxt[NSpecies]		= { 0.4, 0.2, 0.1,-0.2,-0.1,-0.1,-0.2};	
-	//
-	//	ParticleID = SpeciesID for chg>0, and =SpeciesID+NSpecies for chg<0
-	//
-	//---- 2026-10-11 (user): h+, h- = every accepted charged track, the dE/dx PID ignored (charged-hadron CFs, as in the
-	//---- many h+/h- papers). Pion pT cut and mass (GetSpecies -> pion), but in PSEUDORAPIDITY, abs(eta) < Hadron_etau: the loop
+	//---- PARTICLE IDs. 2026-10-11 (user): h+, h- = every accepted charged track, the dE/dx PID ignored (charged-hadron CFs, as in
+	//---- the many h+/h- papers). Pion pT cut and mass (species pion), but in PSEUDORAPIDITY, abs(eta) < Hadron_etau: the loop
 	//---- passes eta, and CalcRm (fUseEta, from the pid) builds the 4-momenta from eta with the pion mass.
-	static const int NPARTICLENAMES					= 15;
-	static const int kParticleIDPionPlus			=  0;
-	static const int kParticleIDKaonPlus			=  1;
-	static const int kParticleIDProton				=  2;
-	static const int kParticleIDNeutron				=  3;
-	static const int kParticleIDDeuteron			=  4;
-	static const int kParticleIDPionMinus			=  5;
-	static const int kParticleIDKaonMinus			=  6;
-	static const int kParticleIDAntiProton			=  7;
-	static const int kParticleIDAntiNeutron			=  8;
-	static const int kParticleIDAntiDeuteron		=  9;	
-	static const int kParticleIDKshort				= 10;
-	static const int kParticleIDLambda				= 11;
-	static const int kParticleIDAntiLambda			= 12;
-	static const int kParticleIDhPlus				= 13;
-	static const int kParticleIDhMinus				= 14;
+	//---- 2026-12-23: t, tbar inserted after d, dbar: IDs from pi- on differ from outputs made before (names are in chunkStats' UserInfo).
+	enum EParticleID { kParticleIDPionPlus=0, kParticleIDKaonPlus,  kParticleIDProton,     kParticleIDNeutron,     kParticleIDDeuteron,     kParticleIDTriton,
+					   kParticleIDPionMinus,  kParticleIDKaonMinus, kParticleIDAntiProton, kParticleIDAntiNeutron, kParticleIDAntiDeuteron, kParticleIDAntiTriton,
+					   kParticleIDKshort, kParticleIDLambda, kParticleIDAntiLambda,
+					   kParticleIDhPlus, kParticleIDhMinus, NPARTICLENAMES };
+	static const char *ParticleIDNames[NPARTICLENAMES]	= { "#pi+", "K+", "p",       "n",       "d",       "t",
+															"#pi-", "K-", "#bar{p}", "#bar{n}", "#bar{d}", "#bar{t}",
+															"K^{0}_{S}", "#Lambda_{0}", "#bar{#Lambda}_{0}", "h+", "h-" };
+	static const int ParticleSpecies[NPARTICLENAMES]	= { kSpeciesPion, kSpeciesKaon, kSpeciesProton, kSpeciesNeutron, kSpeciesDeuteron, kSpeciesTriton,
+															kSpeciesPion, kSpeciesKaon, kSpeciesProton, kSpeciesNeutron, kSpeciesDeuteron, kSpeciesTriton,
+															kSpeciesKshort, kSpeciesLambda, kSpeciesAntiLambda, kSpeciesPion, kSpeciesPion };	// h+, h-: pion
+	static const int ParticleCharge[NPARTICLENAMES]		= {  1,  1,  1,  1,  1,  1,			// n, nbar: +-1 = particle / antiparticle (not used)
+															-1, -1, -1, -1, -1, -1,
+															 0,  0,  0,  1, -1 };
+	static const int ParticlePDGids[NPARTICLENAMES]		= {  211,  321,  2212,  2112,  1000010020,  1000010030,
+															-211, -321, -2212, -2112, -1000010020, -1000010030,
+															 310, 3122, -3122, 0, 0 };		// h+, h-: no PDG id
+	static const int ParticleBaryNum[NPARTICLENAMES]	= {  0,  0,  1,  1,  2,  3,
+															 0,  0, -1, -1, -2, -3,
+															 0,  1, -1,  0,  0 };
+	inline int  SpeciesOfParticle(int ipid){ return (ipid>=0 && ipid<NPARTICLENAMES) ? ParticleSpecies[ipid] : -1; }
 	inline bool IsHadronParticleID(int ipid){ return ipid==kParticleIDhPlus || ipid==kParticleIDhMinus; }	// h+, h-: eta, not y
 	inline bool IsV0ParticleID(int ipid){ return ipid==kParticleIDKshort || ipid==kParticleIDLambda || ipid==kParticleIDAntiLambda; }
-//	static const int kParticleIDTritonPlus			=  5;
-//	static const int kParticleID3HePlus				=  6;
-//	static const int kParticleID4HePlus				=  7;
-//	static const int kParticleIDTritonMinus			= 13;
-//	static const int kParticleID3HeMinus			= 14;
-//	static const int kParticleID4HeMinus			= 15;
-	static const char *ParticleIDNames[NPARTICLENAMES] = {"#pi+", "K+", "p"      , "n"      , "d"      ,	// "t+","^{3}He+","#alpha+",
-											   		 	  "#pi-", "K-", "#bar{p}", "#bar{n}", "#bar{d}",	// "t-","^{3}He-","#alpha-" 
-											   		 	  "K^{0}_{S}","#Lambda_{0}","#bar{#Lambda}_{0}", "h+", "h-"  };
-	static const int ParticlePDGids[NPARTICLENAMES]	= { 211, 321, 2212, 2112, 1000010020,	//  1000010030, 1000020030, 1000020040,
-	                                                   -211,-321,-2212,-2112,-1000010020,	// -1000010030,-1000020030,-1000020040 
-	                                                    310, 3122, -3122, 0, 0};	// h+, h-: no PDG id
-	static const int ParticleBaryNum[NPARTICLENAMES]= { 0, 0,  1,  1,  2,					//  1000010030, 1000020030, 1000020040,
-	                                                    0, 0, -1, -1, -2,					// -1000010030,-1000020030,-1000020040 
-	                                                    0, 1, -1, 0, 0 };
-	static const int ParticleCharge[NPARTICLENAMES]= { 1,1,1,1,1,							//  1000010030, 1000020030, 1000020040,
-	                                                  -1,-1,-1,-1,-1,						// -1000010030,-1000020030,-1000020040 
-	                                                   0, 0, 0, 1, -1 };
-	//
 	//
 	static const int NR2TYPES	= 3;	// used in reader to get hists. Also defined in class CalcRm - ensure consistency!!!
 	//
@@ -329,51 +312,5 @@
 											"",		//62
 											"" };	//63
 
-//----- END, rest older....	
-	
-// 	static const int NE					=  11;
-// 	static const float roots[NE] 		= { 7.7 ,  11.5,   14.5 ,   19.6,    27,    39,   62.4,   200,   3.0,    200,   200  };
-// 	static const char* energies[NE]		= {"7.7", "11.5", "14.5", "19.6",  "27",  "39", "62.4", "200", "3.0",  "200",  "200" };
-// 	static const char* estrings[NE]		= {"007", "011",   "015",  "019", "027", "039",  "062", "200", "003","20011","20014_83M" };
-// 	static const int   edsid[NE]		= {  19 ,   20 ,     31 ,    23 ,   25 ,   18 ,    17 ,    16,    48,     24,    32  };
-	//
-	//static const char* npartfiles[NE]	= {"007","011","019","019","027","039","062","200run11","3.0fxt","009"};
-	//
-// 	static const int NMODEL = 2;
-// 	static const char* modnames[NMODEL] = {"urqmd","pythia"};	
-	//
-// 	static const int NCent			=  17;
-// 	static const int NCentUse		=  10;
-// 	static const int NPart			=   8;
-// 	static const int NBIN			=   2;
-// 	static const int NCUM			=   9;
-	//
-// 	static const char *particleids[NPart]	= {"#pi^{+}", "#pi^{-}", 
-// 	                            	 			"K^{+}"  , "K^{-}"  , 
-// 	                            	 			"p"      , "#bar{p}",
-// 	                            	 			"e^{+}"  , "e^{-}"};
-// 	static const char* centnames17[NCent]	= {"MB","75-80%","70-75%","65-70%","60-65%",
-// 								  				"55-60%","50-55%","45-50%","40-45%","35-40%",
-// 								  				"30-35%","25-30%","20-25%","15-20%","10-15%",
-// 												"5-10%","0-5%"};
-// 	static const char* centnames[NCentUse]	= {"MB","70-80%","60-70%","50-60%","40-50%",
-// 								  				"30-40%","20-30%","10-20%","5-10%","0-5%"};
-// 	static const char* centstrings[NCentUse]= {"MB","7080","6070","5060","4050",
-// 								  				"3040","2030","1020","0510","0005"};
-// 	static const char* centnamessim[12]		= {"MB","100-90%","90-80%","70-80%","60-70%","50-60%","40-50%",
-// 								  				"30-40%","20-30%","10-20%","5-10%","0-5%"};
-// 	//
-// 	static const char* centnamesSD0[NCentUse]	= {"MB","70-80%","60-70%","50-60%","40-50%",
-// 								  					"30-40%","20-30%","10-20%","5-10%","0-5%"};
-// 	static const char* centnamesSD1[NCentUse]	= {"MB","30-35%","25-30%","20-25%","15-20%",
-// 								  					"10-15%","7.5-10%","5-7.5%","2.5-5%","0-2.5%"};
-// 	static const char* centnamesSD2[NCentUse]	= {"MB","10-12.5%","8.75-10%","7.5-8.75%","6.25-7.5%",
-// 								  					"5-6.25%","3.75-5%","2.5-3.75%","1.25-2.5%","0-1.25%"};
-// 	static const char *particlenames[NPart]	= {"#pi^{+}+#pi^{-}", "#pi^{+}-#pi^{-}",
-// 	                            	   			"K^{+}+K^{-}"    , "K^{+}-K^{-}"    ,
-// 	                            	   			"p+#bar{p}"      , "p-#bar{p}"      };	                               
-// 	static const char* cumnames[NCUM]		= {"C_{1}","C_{2}","C_{3}","C_{4}",
-// 												"R_{12}","R_{31}",
-// 												"R_{32}","R_{42}","R_{43}"};
-
-
+#endif
+//---- end of fluct_common.h

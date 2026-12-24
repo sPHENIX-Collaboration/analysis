@@ -12,7 +12,7 @@
 #include <TPaveText.h>
 #include <TLegend.h>
 #include <TLegendEntry.h>
-// needs fluct_common.h and PairTypes.h included before it (they have no include guards)
+// needs fluct_common.h and PairTypes.h included before it (PairTypes.h has no include guard)
 
 inline bool IsHPairType(int ipaty){ return IsHadronParticleID(PairTypes_Info[ipaty][0]) || IsHadronParticleID(PairTypes_Info[ipaty][1]); }
 

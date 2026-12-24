@@ -118,6 +118,8 @@ int main(int argc, char **argv) {
 		if (nf==0){ cout<<"main -- empty list, exit"<<endl; exit(1); }
 		tree	= chain;
 	}
+	//---- Finalize reads the chunk outputs only: give it an empty chain, so it never depends on the default input trees (2026-12-24)
+	if (tree==0 && runstr.BeginsWith("Finalize")) tree = new TChain("outTree","no input trees (Finalize)");
 	cout<<"Instantiating corral..."<<endl;
 	corral *read	= new corral(tree, ntd, runstr, outname);
 	read->Dataset	= dataset;
@@ -139,8 +141,8 @@ void DisplayHelp(){
 	cout<<"   -n [ntodo]    do [ntodo] events (= tree entries: one crossing with a vertex), 0 for all"<<endl;
 	cout<<"   -l [listfile] read the Collect files listed in [listfile] (one path per line) instead of the whole"<<endl;
 	cout<<"                 directory, e.g. lists/ana532/list_07.txt (see lists/make_lists.bash)"<<endl;
-	cout<<"                 Without -l, all files matching $CORRAL_TREES are read (default: all runs of the WSU copy of ana578,"<<endl;
-	cout<<"                 /rs/rs_grp_rhi/sPHENIX/ana578/*/outputCollect_*.root)"<<endl;
+	cout<<"                 Without -l, all files matching $CORRAL_TREES are read (default: all runs of the WSU copy of ana591pp,"<<endl;
+	cout<<"                 /rs/rs_grp_rhi/sPHENIX/ana591pp/*/Collect_*.root); Finalize opens no trees"<<endl;
 	cout<<"   -d [dataset]  dataset for Finalize: reads lists/[dataset]/, root/[dataset]/chunks/corral_NN.root and"<<endl;
 	cout<<"                 the reference root/[dataset]/corral.root (default: FINALIZE_SET in src/finalize_hists.h)"<<endl;
 	cout<<"   -o [name]     output base name: root/[name].root, pdf/[name].pdf (NOT scanned for fragments)"<<endl;
@@ -151,7 +153,7 @@ void DisplayHelp(){
 	cout<<"  ULS opposite-charge veto ON (SiSplitScore>=0.05, any angle), cross-crossing duplicate cleaner ON (strict),"<<endl;
 	cout<<"  adjacent-trigger-frame mixing exclusion ON, crossing correction ON (pt-ordering), ntpc>=18, no Q cut, 32x36 (dy,dphi) binning;"<<endl;
 	cout<<"  overlapping-TF copies skipped (TFdup), looper veto ON (0.08), two-track cuts tsep and isep ON, ana573 vertex-phi mask ON,"<<endl;
-	cout<<"  stabilized dE/dx PID (dedxStab, dedxStabilizer gates; pi, then p, then K), p/pbar pairs above pT 0.4 GeV/c, V0 daughters out only for V0s in their mass peak."<<endl;
+	cout<<"  stabilized dE/dx PID (dedxStab, dedxStabilizer gates; pi, then p, then K, then d, t on the TPC seed p with pT/A > 0.5 GeV/c), p/pbar pairs above pT 0.4 GeV/c, V0 daughters out only for V0s in their mass peak."<<endl;
 	cout<<endl;
 	cout<<"RUNSTRING FRAGMENTS (substring match, case-insensitive unless marked [case]; NN = two digits):"<<endl;
 	cout<<"  MAIN TOKENS (most runs need only these)"<<endl;
@@ -195,7 +197,7 @@ void DisplayHelp(){
 	cout<<"    nocmmask      turn OFF the central-membrane mask (default: w in [-0.09,0.16), README_SplitTracks573 sec 38)"<<endl;
 	cout<<"    cmmaskAABB    central-membrane mask: drop tracks with w = (eta+0.018 vtxz) sign(-vtxz) in [-0.AA,0.BB) (README_SplitTracks573 sec 38)"<<endl;
 	cout<<"    siphimaskall  vertex-phi mask with all eight windows (the two above + six small ones; a study option)"<<endl;
-	cout<<"    oldpid        legacy PID (pi = dedx70s<400, no p or K); default: dedxStab with the dedxStabilizer gates"<<endl;
+	cout<<"    oldpid        legacy PID (pi = dedx70s<400, no K, p, d or t); default: dedxStab with the dedxStabilizer gates"<<endl;
 	cout<<"  LS split-track pregate and two-track cut (README_SplitTracks573 sec 14; defaults = the ana573 working point)"<<endl;
 	cout<<"    noMVTX        turn off LS path 3 (flag in-gate pairs with >= 2 matched MVTX layers, whatever the SL)"<<endl;
 	cout<<"    dpsNN         pregate centred on the split peak, abs(dphi) within NN/10 deg of dphi0 (default dps20; 1.0-4.0 deg)"<<endl;

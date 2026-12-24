@@ -154,7 +154,7 @@ inline void TitlePage(TCanvas *c, const TString &set, const Info &I, const TStri
 		"Title page (this page)",
 		"Events and vertices (summed over the chunks, cuts drawn)",
 		"Tracks: kinematics, ntpc, DCA, acceptance",
-		"dE/dx PID: KFP gates and the identified species",
+		"dE/dx PID: gates and the identified species; d and t",
 		"V0 candidates: mass peaks (pair window shaded), p_{T}",
 		"Versus DST segment (time order): events, vertices,",
 		"     tracks, DCA, TPC live fraction (segveto shaded)",
@@ -260,9 +260,9 @@ inline void QAPages(TCanvas *c, const char* pdf, const std::vector<TFile*> &fch,
 	//---------------- dE/dx PID: the stabilized dE/dx with the dedxStabilizer gates (DedxGateGraphs, as the chunks)
 	c->Clear(); c->Divide(2,2,0.0001,0.0001);
 	{
-		const char* sp[4]	= {"pi","K","p","d"}; const int gcol[4] = {kBlue,kGreen+2,kRed,kGray+2};
+		const char* sp[3]	= {"pi","K","p"}; const int gcol[3] = {kBlue,kGreen+2,kRed};
 		std::vector<TGraph*> g;
-		TGraph *glo[3] = {0}, *ghi[3] = {0};
+		TGraph *glo[NDEDXGATE] = {0}, *ghi[NDEDXGATE] = {0};
 		if (!fch.empty()) DedxGateGraphs(gSystem->BaseName(gSystem->DirName(gSystem->DirName(fch[0]->GetName()))),glo,ghi);	// root/<set>/chunks/x.root -> <set>
 		for (int i=0;i<3;i++) for (TGraph *x : {glo[i],ghi[i]}){ if (!x) continue; x->SetLineColor(gcol[i]); x->SetLineStyle(2); x->SetLineWidth(2); g.push_back(x); }
 		const char* nm[4]	= {"hdedxKFPp","hdedxKFPp_id0","hdedxKFPp_id1","hdedxKFPp_id2"};
@@ -274,6 +274,10 @@ inline void QAPages(TCanvas *c, const char* pdf, const std::vector<TFile*> &fch,
 			for (TGraph *x : g) x->Draw("L same");
 			if (k==0){ TLegend *lg = Leg(0.55,0.65,0.86,0.89); for (int i=0;i<3;i++){ TLine *l = new TLine(); l->SetLineColor(gcol[i]); l->SetLineStyle(2); l->SetLineWidth(2); lg->AddEntry(l,Form("%s gate",sp[i]),"l"); } lg->Draw(); }
 		}
+		c->cd(); c->Print(pdf);
+		//---------------- d, t: the same page as in the chunk PDFs
+		S("hnuc_dcaxy_0_1"); S("hnuc_dcaz_0_0"); S("hnuc_dcaz_0_1");	// summed into work/qa only
+		NucleiPage(c,S,glo,ghi);
 	}
 	c->cd(); c->Print(pdf);
 	//---------------- V0s: mass with the pair window (+-V0PEAK_NSIG sigma), p_T

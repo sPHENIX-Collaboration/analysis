@@ -22,11 +22,11 @@ TChain* corral::BuildInputChain(TTree *tree){
 	}
 	//
 	//---- no job list (-l): the whole production in one job (useful for testing). The file glob is
-	//---- $CORRAL_TREES if set, else all runs of the WSU copy of ana578 below (ana532 until 2026-09-27, ana573 795xx
-	//---- until 2026-10-26).
+	//---- $CORRAL_TREES if set, else all runs of the WSU copy of ana591pp below (since 2026-12-24;
+	//---- the older productions have no dedxStab and cannot be read). Finalize opens no trees (corral_main.cxx).
 	//----   e.g. export CORRAL_TREES='/path/to/production/Collect_*.root'  (quote the glob)
 	const char* env	= getenv("CORRAL_TREES");
-	TString GLOB	= (env && *env) ? TString(env) : TString("/rs/rs_grp_rhi/sPHENIX/ana578/*/outputCollect_*.root");
+	TString GLOB	= (env && *env) ? TString(env) : TString("/rs/rs_grp_rhi/sPHENIX/ana591pp/*/Collect_*.root");
 	TChain *chain	= new TChain("outTree","Collect tree chain");
 	int nf			= chain->Add(GLOB.Data());
 	cout<<"corral -- input trees "<<GLOB<<((env && *env)?"  ($CORRAL_TREES)":"  (default; set CORRAL_TREES to change)")<<": "<<nf<<" files"<<endl;
@@ -590,17 +590,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	//nentriesfile	= 376229665;		// 2nd pass, all 8522 jobs successful
 	//nentriesfile	= 512609163;		// 3rd pass, 8898 jobs successful -- old dataset, not this one
 	//nentriesfile	= 30171889;			// run_ecuts_cf pre-recut (4k TF/segment), superseded 2026-09-21
-	//---- total entries of the default glob, hardcoded to skip the slow GetEntries() rescan. Used ONLY
-	//---- for the default glob; -l lists and $CORRAL_TREES are counted below. If files are added to the
-	//---- default dataset, update the value (lists/count_entries.C) or set it to 0 to force the rescan.
-	const Long64_t nentriesfile_ana532	= 50498542;		// ana532 (was run_ecuts_cf) re-cut (5k TF/segment, sec 12/13),
-														// all 1554 files, live GetEntries() 2026-09-21
-	const Long64_t nentriesfile_ana578	= 3716118368;	// ana578 14 runs (79510-79572): all 35051 files, count_entries.C
-														// 2026-10-26 (lists/ana578/segment_entries.txt, 0 unreadable)
-	(void)nentriesfile_ana532;
-	const char* envTrees	= getenv("CORRAL_TREES");
-	if (tree==0 && !(envTrees && *envTrees))	// default glob (ana578) only
-	nentriesfile	= nentriesfile_ana578;
+	//---- entries are always counted (the default ana591pp keeps growing: no hardcoded total since 2026-12-24)
 	//
 	if (nentriesfile==0){
 		cout<<"Getting tree Nevt..."<<endl;
@@ -650,8 +640,10 @@ TString corral::SettingsText(){
 		doCMMask ? Form("ON, w in [%.2f,%.2f)",valCMMaskLo,valCMMaskHi) : "OFF")); }
 	L(doOldPID ? TString("PID: legacy (oldpid), pi = dedx70s < 400") :
 		TString::Format("PID: stabilized dE/dx (dedxStab), dedxStabilizer gates, pi then p (outside K) then K (outside p); p_{max} pi %.1f, K %.1f, p %.1f GeV/c",Species_pmax_pid[0],Species_pmax_pid[1],Species_pmax_pid[2]));
+	if (!doOldPID) L(Form("d, t: gates on the TPC seed p, in no other gate, seed p_{T}/A > %.2f GeV/c, seed p_{max} d %.2f, t %.2f;  if in a pair type: p_{T} > %.2f, %.2f GeV/c, |y| < %.2f, %.2f",NUCLEUS_PTA_MIN,
+		Species_pmax_pid[kSpeciesDeuteron],Species_pmax_pid[kSpeciesTriton],Species_ptmin[kSpeciesDeuteron],Species_ptmin[kSpeciesTriton],Species_yu[kSpeciesDeuteron],Species_yu[kSpeciesTriton]));
 	L(Form("pair p_{T} min: pi %.2f, K %.2f, p %.2f GeV/c;  |y| max: pi %.2f, K %.2f, p %.2f, V0 %.2f;  h+- |eta| < %.2f",
-		Species_ptmin[0],Species_ptmin[1],Species_ptmin[2],Species_yu[0],Species_yu[1],Species_yu[2],Species_yu[5],Hadron_etau));
+		Species_ptmin[0],Species_ptmin[1],Species_ptmin[2],Species_yu[0],Species_yu[1],Species_yu[2],Species_yu[kSpeciesKshort],Hadron_etau));
 	L(Form("V0s in pairs: within %.0f sigma of the mass peak (K0S %.4f+-%.4f, La %.4f+-%.4f, Lbar %.4f+-%.4f GeV); daughters in no pair type",
 		V0PEAK_NSIG,v0PeakMu[0],v0PeakSig[0],v0PeakMu[1],v0PeakSig[1],v0PeakMu[2],v0PeakSig[2]));
 	L(Form("LS split-track removal %s (SL < %.2f & SiSplitScore >= %.2f; RadialGap >= %.2f %s; MVTX path %s);  pregate dps %.1f deg",
