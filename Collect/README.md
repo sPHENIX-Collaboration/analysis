@@ -234,6 +234,40 @@ KFP does not read the track vertex id. Re-propagating moves the changed
 tracks by less than 1 cm in z and leaves the listed ones unchanged. This is
 a workaround until the vertex finder is replaced.
 
+## Skipping frames with corrupted INTT data
+
+In a few trigger frames one INTT ladder has ~700 to 3000 clusters (normally
+less than ~250, pp and O+O; clusters on seeds, as kept in the DSTs). Such a
+frame can have up to 40k tracks (normally a few hundred), often in a crossing
+without a vertex. KFParticle needs days for it, so the job hangs. The bad
+frames come in short bursts; some have a normal number of tracks.
+
+`CrossingTrackLimit` (in `libcollect`), run before KFP and Collect, skips the
+whole frame if
+
+- an INTT ladder has more than 500 clusters (`maxInttLadderClusters`, pp and
+  O+O). This is not a multiplicity cut: busy O+O frames spread over all ladders;
+- or, pp only, any crossing has more than 2000 tracks (`maxTracksPerCrossing`).
+
+0 = no limit. Temporary, until the cause is fixed upstream.
+
+Written to the Collect file:
+
+- `hnclusInttLadder` (2D): clusters per INTT ladder and frame, for all 56
+  ladders (x: layer 3 = 0-11, layer 4 = 12-23, layer 5 = 24-39, layer 6 =
+  40-55). `hnclusInttMax`: the hottest ladder of each frame.
+- `hntrkXingVtx`, `hntrkXingAll`: tracks per crossing with a vertex, and per
+  crossing with at least one track.
+- `skippedFrames` (tree, one row per skipped frame): `segment`, `evt`, `bco`,
+  `reason` (bit 0 INTT ladder, bit 1 tracks in a crossing), `ntrk`, `nvtx`,
+  `xing`/`ntrkXing` (crossing with the most tracks), `ntrkXingVtx`, `nmvtx`,
+  `nintt`, `ntpc`, `inttLayer`/`inttPhi`/`ninttLadder` (hottest ladder).
+- `frameCounts` (tree, one row per input segment): frames `seen`, `skipped`.
+- `CrossingTrackLimit` (TNamed): the limits, total frames seen and skipped.
+
+The histograms are filled before the cut, with logarithmic count bins from
+0.5 to 1e6.
+
 ## TPC-only tracking
 
 ### Why

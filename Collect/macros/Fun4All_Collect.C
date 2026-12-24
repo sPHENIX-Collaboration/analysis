@@ -140,6 +140,7 @@
 
 #include <collect/Collect.h>
 #include <collect/TpcOnlySeedDedup.h>
+#include <collect/CrossingTrackLimit.h>
 #include <collect/TrackVertexAssocFix.h>
 
 #include <trackreco/PHActsTrkFitter.h>
@@ -718,6 +719,23 @@ void Fun4All_Collect(
     se->registerSubsystem(prop);
   }
 
+  // Skip frames with corrupted INTT data (one ladder with ~700 or more clusters,
+  // normally < 250 in pp and O+O): they have thousands of tracks and KFParticle
+  // would need days for them. pp also has a limit on the tracks in one crossing
+  // (normally < 300), tested for all crossings since the excess tracks are often in
+  // one without a vertex. No track limit for O+O. 0 = no limit.
+  // Temporary, until the cause is fixed upstream.
+  const unsigned int maxInttLadderClusters = 500;
+  const unsigned int maxTracksPerCrossing = isPP ? 2000 : 0;
+  auto *trackLimit = new CrossingTrackLimit();
+  trackLimit->setTrackMapName(trackMapName);
+  trackLimit->setVertexMapName(vertexMapName);
+  trackLimit->setSegmentInputManager(TpcOnlyTracks ? "SeedInputManager" : "TracksInputManager");
+  trackLimit->setMaxInttLadder(maxInttLadderClusters);
+  trackLimit->setMaxTracks(maxTracksPerCrossing);
+  trackLimit->setRequireVertex(false);
+  se->registerSubsystem(trackLimit);
+
   // Vertex ids of tracks not used in a vertex fit. PHSimpleVertexFinder gives
   // every such track in a crossing the id of a vertex of that crossing, at any
   // distance in z and not always the nearest one (it stores the signed dz).
@@ -1058,6 +1076,8 @@ void Fun4All_Collect(
       writeProvenanceEntry("KFPcuts_LA", "set=" + cutSet + "; " + la_cuts.str());
       writeProvenanceEntry("KFPcuts_AL", "set=" + cutSet + "; " + al_cuts.str());
       writeProvenanceEntry("DedxCalibration", dedxCalibration);
+      writeProvenanceEntry("CrossingTrackLimit", trackLimit->provenance());
+      trackLimit->write();
       TTree *prov = MetaDataTree::Make(fcoll);
       if (prov)
       {

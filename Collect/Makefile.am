@@ -14,11 +14,13 @@ AM_CPPFLAGS = \
 
 pkginclude_HEADERS = \
   Collect.h \
+  CrossingTrackLimit.h \
   TpcOnlySeedDedup.h \
   TrackVertexAssocFix.h
 
 libcollect_la_SOURCES = \
   Collect.cc \
+  CrossingTrackLimit.cc \
   TpcOnlySeedDedup.cc \
   TrackVertexAssocFix.cc
 
@@ -26,9 +28,11 @@ libcollect_la_LDFLAGS = \
   -L$(libdir) \
   -L$(OFFLINE_MAIN)/lib \
   -lcalo_io \
+  -lffaobjects \
   -lfun4all \
   -lglobalvertex_io \
   -ltrackbase_historic_io \
+  -ltrack_io \
   -lg4detectors_io \
   -lphg4hit \
   -lg4dst \
