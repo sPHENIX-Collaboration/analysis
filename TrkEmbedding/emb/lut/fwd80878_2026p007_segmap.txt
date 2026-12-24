@@ -1,0 +1,4 @@
+# seg_first seg_last map (ana.591 / 2026p007 kEff bin, from 21 InitRun samples, newruns.py)
+0 1372 fwd80878_static_2026p007_k2
+1373 2799 fwd80878_static_2026p007_k1
+2800 99999 fwd80878_static_2026p007_k0

@@ -28,6 +28,12 @@ void fwdmapr(int run, double cm, double k0, double k1, double ifcS, const char* 
   g->SetElectricFieldMap3D(e0, e1); g->SetFrameElectricFieldMap(""); g->SetFrameElectricFieldMap3D(f0, f1); g->SetFrameChargeScale(-180);
   g->SetUseSurveyGeometry(getenv("FWDSURVEY") && atoi(getenv("FWDSURVEY")) == 1); g->SetUseBCOkEffs(false); g->SetUsePTCorrection(false); g->SetUseCDBDriftCorrections(false);
   g->SetCMFieldRunFactor(1.0, 1.0); g->SetDeltaT0Tbins(0.0, 0.0);
+  // [emb-tilt] TPC survey position (default; env FWDTILT=0 switches it off, e.g. to reproduce the *_nosurvey maps). The reconstruction PHGarfield (use_survey_geometry, default true) samples the magnetic field with the
+  // TPC at its survey position, read from TPCGEOMCONTAINER in LoadCDBInputs; this standalone forward transport has no node tree, so SetUseSurveyGeometry
+  // alone changes nothing. Values = G4_TrkrSimulation.C (tpc_survey_position): place (cm), rot_x, rot_y (rad). Without it the map lacks the drift along the
+  // tilted B: a transverse shift proportional to the drift length (~1.2 mm at the CM) -> charge-odd sin(phi) pT bias of embedded tracks.
+  if (!getenv("FWDTILT") || atoi(getenv("FWDTILT")) != 0) { g->MoveTpc(-0.16775, -0.0336, -0.71365); g->RotateTpc(-0.00029817, 0.0014833, 0.0); printf("FWDMAPR survey: TPC survey position and tilt set by hand (G4_TrkrSimulation.C values)\n"); }
+  else printf("FWDMAPR survey: OFF (FWDTILT=0), map without the TPC survey position\n");
   if (getenv("FWDCMF0") && getenv("FWDCMF1")) g->SetCMFieldRunFactor(atof(getenv("FWDCMF0")), atof(getenv("FWDCMF1")));  // [emb-591] CM field factor of the reco
   if (getenv("FWDSKREF")) g->SetStaticKeffReference(atof(getenv("FWDSKREF")));  // [emb-591] base kEff of the static kEff-proportional field
   g->SetUseIFCVoltageDistortion(true); g->SetUseOFCVoltageDistortion(false); g->SetFieldCageVoltageOffsets(ifcS, 0.0, 0.0, 0.0);

@@ -76,6 +76,7 @@ if [ "$DBT" = 2026p005 ]; then [ -n "$SIMSHIFT" ] || { SIMSHIFT=$D/shift/shift_t
 export SIMSHIFT SIMTPCSHIFT
 # static TPC distortion map for pass 1: fwd<run>_static_<tag>.root if present (map from the PolySeeding inputs of that tag), else fwd<run>_static.root
 DIST=$D/lut/fwd${RUN}_static_$DBT.root; [ -s $DIST ] || DIST=$D/lut/fwd${RUN}_static.root; MASK=$D/mask/tpcdead_$RUN.txt
+case "${TPCDEAD:-own}" in own) ;; cdb) MASK=$D/mask/cdb/tpcdead_${RUN}_${TPCDEADTAG:-tpc_dead_channel_test}.txt ;; *) MASK=$D/mask/TPCDEAD_must_be_own_or_cdb ;; esac   # [emb-deadcdb] dead-pad mask of the embedded hits: own = occupancy mask of the run (default), cdb = CDB TPC_DEADCHANNELMAP payload converted by prep/cdbdead.sh
 SMAP=$D/lut/fwd${RUN}_${DBT}_segmap.txt; if [ -s $SMAP ]; then n=$(awk -v s=$SEG '$1 !~ /^#/ && $1 <= s && s <= $2 {print $3}' $SMAP); [ -n "$n" ] && [ -s $D/lut/$n.root ] && DIST=$D/lut/$n.root; fi   # [emb-591] kEff-bin map of this segment (runs with a large GEM-current spread)
 STAB=$D/lut/tpcshift_$DBT.txt; SHSRC="script default"; [ -n "$6" ] && SHSRC="argument"   # [emb-shift] per-run TPC merge shift: cfg TPCSHIFT > argument 6 > table lut/tpcshift_<tag>.txt > 7 (tags without a table)
 if [ -n "$TPCSHIFT" ]; then SHSRC="config TPCSHIFT"; elif [ -z "$6" ] && [ -s $STAB ]; then s=$(awk -v r=$RUN '$1 == r {print $2}' $STAB); [ -n "$s" ] || { echo "EMBJOB STOP: run $RUN not in $STAB (measure its shift or set TPCSHIFT= in the config)"; exit 2; }; SH=$s; SHSRC="table $(basename $STAB)"; fi
@@ -89,8 +90,9 @@ echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SP
 echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $( [ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >> $LOG
 echo "EMBJOB TPC time-bin shift $SH ($SHSRC)" >> $LOG
 t0=$(date +%s); st=0
+[ -n "$SIMDISTOVR" ] && DIST=$SIMDISTOVR   # [emb-ovr] the override map is the one that must exist
 [ -s $DIST ] || { echo "EMBJOB STOP: no distortion map $DIST" >> $LOG; st=2; }
-[ -s $MASK ] || { echo "EMBJOB STOP: no TPC dead map $MASK" >> $LOG; st=2; }
+[ -s $MASK ] || { echo "EMBJOB STOP: no TPC dead map $MASK (TPCDEAD=${TPCDEAD:-own}; for cdb make it with prep/cdbdead.sh)" >> $LOG; st=2; }
 [ -n "$SIMSHIFT" ] && [ -s $SIMSHIFT ] || { echo "EMBJOB STOP: no silicon shift table for CDB $DBT (shift/shift_table_<run>_$DBT.txt)" >> $LOG; st=2; }
 [ "$DBT" = 2026p005 ] || [ -n "$SIMTPCSHIFT" ] || [ "$SIMTPCSHIFTOVR" = none ] || { echo "EMBJOB STOP: no TPC shift table for CDB $DBT (shift/tpc_shift_table_<run>_$DBT.txt; SIMTPCSHIFTOVR=none to run without)" >> $LOG; st=2; }
 [ -s $IN ] || { echo "EMBJOB STOP: no data DST $IN" >> $LOG; st=2; }
