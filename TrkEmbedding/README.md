@@ -340,7 +340,9 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
 
 ### Preparing a run that is not in the list
 
-The sequence used for the 44 runs (ana.591 + 2026p007, p+p). It takes about 2 h of Condor time per run, mostly the map.
+The sequence used for the 44 runs (ana.591 + 2026p007, p+p). Steps 1–5 take about 1 h per run (occupancy jobs 10–15 min, one map
+about 45 min); the check of step 6 takes about 3 h more. All commands are given from the package directory unless stated.
+The sequence was run as written here, in a fresh export of the package, for run 79566 on 2026-12-25.
 
 1. **Drift velocity.** In ana.591: `root -l -b -q 'prep/vdtab.C("runs.txt","vd_new.txt")'` with the run numbers in `runs.txt`; append the
    lines of `vd_new.txt` to `tables/vdrift_2026p007.txt`.
@@ -354,8 +356,44 @@ The sequence used for the 44 runs (ana.591 + 2026p007, p+p). It takes about 2 h 
    the space-charge scale varies by more than 6% in the run), also write the segment map:
    `python3 prep/newruns.py segmap "" <run> > maps/fwd<run>_2026p007_segmap.txt`.
 5. **Merge shift.** Add a line `<run> 8 <comment>` to `tables/tpcshift_2026p007.txt` (8 for every run measured so far).
-6. **Check.** Run 16 chunks of 200 events with `SPECIES="pi+ pi-"` on 8 segments and look at the matched efficiency (0.72–0.84 in the
-   runs done), at `diag/tsdeta.C` (flat), and at the shift with `diag/dzdata.sh`.
+6. **Check.** Run about 16 chunks of 200 pions on segments spread over the run (2–3 h per chunk, about 100 MB each):
+
+   ```
+   sed 's/^SPECIES=.*/SPECIES="pi+ pi-"/' config/emb.cfg > config/chk.cfg
+   bash run/mklist.sh <run> <N/8> 2 > run/lists/chk_<run>.txt      # N = segments of the run (mklist.sh prints it)
+   cd run; mkdir -p logs /tmp/log_$USER; condor_submit emb.job LST=lists/chk_<run>.txt CFG=config/chk.cfg; cd ..
+   ```
+
+   When the jobs have ended (every `out/<run>/*/log_*.txt` has `EMBJOB END ... rc 0`):
+
+   - *Matched efficiency*, summed over the chunks (`[0]` = crossing 0, `[x]` = crossings 1–359):
+
+     ```
+     grep -h "TRKEFF" out/<run>/*/log_*.txt | awk '{for(i=1;i<=NF;i++){if($i=="(|z|<10)")g[$1]+=$(i+1); if($i=="track")m[$1]+=$(i+1)}}
+       END {for (x in g) printf "%s generated %d matched %d (%.3f)\n", x, g[x], m[x], m[x]/g[x]}'
+     ```
+
+     0.72–0.84 in the runs done; run 79566 gave 0.85 at crossing 0 and 0.78 at crossings 1–359 (0.79 together).
+   - *Drift velocity* (η of the TPC seed minus η of the silicon seed must not depend on |η|):
+
+     ```
+     ls -d $PWD/out/<run>/wpip* > pip.list; ls -d $PWD/out/<run>/wpim* > pim.list
+     source /opt/sphenix/core/bin/sphenix_setup.sh -n ana.591; export EMBSYS=pp
+     root -l -b -q 'diag/trkdiag2.C("pip.list","diag_pip.root",0)'      # and the same for pim
+     root -l -b -q 'diag/tsdeta.C("diag_pip.root","pip")'
+     ```
+
+     The `TSDZETA` line gives the mean difference in four |η| bins; all were within ±0.0015 in run 79566.
+   - *Merge shift* (about 25 s per chunk on the login node; needs the chunk directories in `diag/clres/l<name>.list`):
+
+     ```
+     mkdir -p diag/clres; cat pip.list pim.list > diag/clres/l<run>.list
+     DZOUT=r<run> bash diag/dzdata.sh "<run>:<run>"                     # log diag/dzdata/r<run>.txt, ends with FINDZ
+     ```
+
+     Take the `clusters-Si line` values of the four `DZD <run>_b0` lines: D = data, E = embedded, per side. The matching shift is
+     `shift used + (D − E)_south / bin` and `shift used − (D − E)_north / bin`, with bin = 56.8813 ns × drift velocity (0.433 cm at
+     0.0076101 cm/ns). Run 79566 gave 8.57 (south) and 8.45 (north) with the table value 8, inside the 8.2–8.6 of the measured runs.
 
 The silicon and TPC hit-shift tables of run 79516 are used for all runs (`SHIFT_RUN`); the 2026p007 alignment payloads were the same
 for every p+p run checked. `prep/masks21.sh` does steps 2 and 3 for all runs of the shift table that have no mask.
