@@ -11,12 +11,12 @@ badly for others.
 dedxStabilizer removes the cluster-z and the time (luminosity) dependence of the apparent dE/dx. Every track's dE/dx is
 corrected cluster by cluster for its position and angle, then segment by segment (one DST file, a few minutes of data)
 for the drift in time, so that the same particle at the same momentum reads the same dE/dx in every run and every part
-of the TPC. In ana591 this works for p+p runs below 650 kHz MBD rate (52 of 58 runs) and O+O runs below 255 kHz (35 of
+of the TPC. In ana591 this works for p+p runs below 650 kHz MBD rate (107 of 114 runs) and O+O runs below 255 kHz (35 of
 the 53 O+O runs); the calibration files for both are in [`tables/v002`](tables/v002). A patch lets KFParticle
 apply its dE/dx cuts to the stabilized value, and dE/dx gates for pions, kaons and protons, derived on the time- and Z-stabilized
 dE/dx of each collision system, come with the tables.
 
-The figure shows the result for every sampled segment of the ana591 p+p and O+O runs: the dE/dx peak of pions (black)
+The figure shows the result for every sampled segment of the first 58 ana591 p+p runs and of the O+O runs: the dE/dx peak of pions (black)
 and protons (red) relative to the reference runs (p+p: 79509-79516, O+O: 82630), before the time correction (top),
 with one gain factor per segment (middle) and with a gain and an offset per segment, as the stabilizer applies them
 (bottom). Each step is one sampled segment, drawn as the mean of it and its 3 neighbours on either side in the same
@@ -182,9 +182,9 @@ corrected with a fallback.
 | status | meaning | ana591 |
 |---|---|---|
 | 1 | MBD10 rate at or above the limit: 650 kHz p+p, 255 kHz O+O | p+p 6 runs; O+O 17 runs |
-| 2 | gain + offset fit poor: rolling median (5 sampled segments) of χ²/ndf above 3; a run with more than 30% of its sampled segments failing is left out as a whole | short stretches in 22 p+p and 7 O+O runs; no whole run |
-| 3 | no fit possible | |
-| 4 | excluded by hand | O+O 82526: at 16.7 kHz it has too few tracks per segment for a stable gain and offset |
+| 2 | gain + offset fit poor: rolling median (5 sampled segments) of χ²/ndf above 3; a run with more than 30% of its sampled segments failing is left out as a whole | short stretches in 70 p+p and 7 O+O runs; no whole run |
+| 3 | no fit possible | p+p 79343, from segment 1667 to its end |
+| 4 | excluded by hand | p+p 79271: low statistics, unstable gain and offset; O+O 82526: at 16.7 kHz it has too few tracks per segment for a stable gain and offset |
 | (not listed) | run not in the table, no calibration | O+O 82624, 82625 (above the rate limit), 82701 (too few segments) |
 
 Single-segment peak estimates that fail (in ana591 about 0.5% of all points, mostly protons) are removed before the
@@ -203,9 +203,9 @@ Per run, three disjoint sets of segments, 1000 events each, were used:
 
 | pass | segments per run | measures | precision |
 |---|---|---|---|
-| map | 20 (45 for the 20 lowest-rate p+p runs; more for two O+O runs) | cluster map | 0.32-0.49% per cell |
-| residual | 25 (more for one O+O run) | track factor R(\|η\|) | ≤ 0.09% per \|η\| bin |
-| calibration | up to 500 (p+p: 28,935 segments, O+O: 25,548) | g, δ per segment | single segment about 1%, used as a ±3-segment mean |
+| map | 20 (45 or more for 76 p+p runs; more for two O+O runs) | cluster map | 0.28-0.49% per cell |
+| residual | 25 (more for one O+O run) | track factor R(\|η\|) | ≤ 0.14% per \|η\| bin |
+| calibration | up to 500 (p+p: 56,935 segments, O+O: 25,548) | g, δ per segment | single segment about 1%, used as a ±3-segment mean |
 
 The gain and offset are measured only on tracks that carry the z/angle correction: in the calibration pass, which
 runs on TPC seeds, not all of which have a measured bunch crossing, that is about 44% of the pions and 23% of the
@@ -496,7 +496,9 @@ segment (`segHi` −1 = open end; status as in section 2.4). It is what the job 
 settings` with all fit results. Light nuclei (section 2.8): the same three functions for `d` and `t`, the lowest
 valid momentum `d_pmin` and `t_pmin`, the measured points and `settings_nuclei`.
 
-**Versions:** `tables/v002` (current): z/angle and time correction, gates from the common curve. `tables/v001`:
+**Versions:** `tables/v002` (current): z/angle and time correction, gates from the common curve. On 2026-12-25 the p+p
+table and status file grew from 58 to 114 runs (79271-80015 added); the constants, maps and status of the first 58
+runs did not change, and the gates are still those derived from these 58 runs. `tables/v001`:
 time correction only, per-species gates; kept for reference and for results already made with it. A v001 table
 used with a map, or a v002 table with a separate map file, is refused.
 
@@ -504,7 +506,7 @@ used with a map, or a v002 table with a separate map file, is refused.
 
 What is known, for anyone who picks one of these up.
 
-**The highest-rate runs.** Runs at or above 650 kHz (p+p, 6 of 58) and 255 kHz (O+O, 17 of 53) are left out
+**The highest-rate runs.** Runs at or above 650 kHz (p+p, 6 of 114) and 255 kHz (O+O, 17 of 53) are left out
 (status 1). What changes at high rate is not only the overall dE/dx scale but the spacing of the bands: protons and
 pions drift apart by different amounts, which is why the calibration needs an offset δ besides the gain g. At the
 highest rates even g and δ no longer describe the pion and proton peaks well within a segment. The z/angle correction
