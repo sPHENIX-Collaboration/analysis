@@ -75,7 +75,8 @@ esac
 TTAG=${TRKTAG:-${RSET}_v001}; RM=$T/reco/prod_$RSET; PMF=$RM/$PM.C
 CTAG=${COMBTAG:-ana581_2026p005_v001}; SYS=${SYSTEM:-auto}   # DST_COMBINED (raw hits): ana581_2026p005 for run3pp and run3oo
 pdir() { echo /sphenix/lustre01/sphnxpro/production/run3$1/physics/$2; }
-dstc() { echo $(pdir $1 $CTAG)/DST_COMBINED/$RD/DST_COMBINED_run3$1_$CTAG-$R8-$S5.root; }
+# [emb-flat] the segment file is in the run-range directory or, for some runs, in a per-run directory DST_COMBINED/<run>/
+dstc() { local d=$(pdir $1 $CTAG)/DST_COMBINED n=DST_COMBINED_run3$1_$CTAG-$R8-$S5.root; [ ! -s $d/$RD/$n ] && [ -s $d/$RUN/$n ] && { echo $d/$RUN/$n; return; }; echo $d/$RD/$n; }
 if [ "$SYS" = auto ]; then SYS=pp; [ -s $(dstc pp) ] || { [ -s $(dstc oo) ] && SYS=oo; }; fi
 case "$SYS" in pp|oo) ;; *) echo "EMBJOB STOP: unknown SYSTEM '$SYS' in $CFG"; exit 2;; esac
 SP=run3$SYS; IN=$(dstc $SYS); export EMBSYS=$SYS

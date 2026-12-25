@@ -21,8 +21,9 @@ case "$REL_RECO" in ana.591) DBT=${DBTAG:-2026p007}; RSET=${RECO_MACROS:-ana591_
   ana.581) DBT=${DBTAG:-2026p005}; RSET=${RECO_MACROS:-ana581_2026p005};; *) echo "PREP STOP: REL_RECO '$REL_RECO' (ana.591, ana.585 or ana.581)"; exit 2;; esac
 case "$RSET" in ana591_2026p007) PM=poly_emb591;; ana585_2026p006) PM=poly_emb585;; ana581_2026p005) PM=poly_emb3;; *) echo "PREP STOP: RECO_MACROS '$RSET'"; exit 2;; esac; PMF=$T/reco/prod_$RSET/$PM.C
 R8=$(printf %08d $RUN); LO=$(( RUN / 100 * 100 )); RD=run_$(printf %08d $LO)_$(printf %08d $(( LO + 100 ))); CTAG=${COMBTAG:-ana581_2026p005_v001}
-dstc() { echo /sphenix/lustre01/sphnxpro/production/run3$1/physics/$CTAG/DST_COMBINED/$RD/DST_COMBINED_run3$1_$CTAG-$R8-$2.root; }
-SYS=${SYSTEM:-auto}; [ "$SYS" = auto ] && { SYS=pp; ls $(dirname $(dstc oo x)) 2>/dev/null | grep -q -- "-$R8-" && SYS=oo; }; export EMBSYS=$SYS
+# [emb-flat] the segment file is in the run-range directory or, for some runs, in a per-run directory DST_COMBINED/<run>/
+dstc() { local d=/sphenix/lustre01/sphnxpro/production/run3$1/physics/$CTAG/DST_COMBINED n=DST_COMBINED_run3$1_$CTAG-$R8-$2.root; [ ! -s $d/$RD/$n ] && [ -s $d/$RUN/$n ] && { echo $d/$RUN/$n; return; }; echo $d/$RD/$n; }
+SYS=${SYSTEM:-auto}; [ "$SYS" = auto ] && { SYS=pp; ls $(dirname $(dstc oo x)) $(dirname $(dirname $(dstc oo x)))/$RUN 2>/dev/null | grep -q -- "-$R8-" && SYS=oo; }; export EMBSYS=$SYS
 WK=${_CONDOR_SCRATCH_DIR:-/tmp/yz_prep_$$}/w; mkdir -p $WK; cd $WK; t0=$(date +%s)
 if [ $MODE = occ ] || [ $MODE = init ]; then
   S5=$(printf %05d $3); NEV=${4:-300}; [ $MODE = init ] && NEV=0; IN=$(dstc $SYS $S5); OCC=x; [ $MODE = occ ] && OCC=$(lio_out $T/masks/occ_${RUN}_$S5.txt); LOG=$(lio_out $L/initrun_${RUN}_$S5.txt)
