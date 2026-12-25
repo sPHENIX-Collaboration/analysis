@@ -3,6 +3,8 @@
 //---- 2026-10-11: h+, h- pair types are filled in pseudorapidity (CalcRm fUseEta). Their pages and maps keep the
 //---- code's y labels, so these rename them: dy -> d#eta, y1/y_{1} -> #eta_{1}, y2/y_{2} -> #eta_{2}, #Deltay -> #Delta#eta,
 //---- R_{2yy} -> R_{2#eta#eta}. Whole tokens only (not inside a word or a name).
+#include <string>
+#include <vector>
 #include <TString.h>
 #include <TVirtualPad.h>
 #include <TList.h>
@@ -15,6 +17,14 @@
 // needs fluct_common.h and PairTypes.h included before it (PairTypes.h has no include guard)
 
 inline bool IsHPairType(int ipaty){ return IsHadronParticleID(PairTypes_Info[ipaty][0]) || IsHadronParticleID(PairTypes_Info[ipaty][1]); }
+
+//---- name of the second leg for labels, with " [band]" for a whole-band row (PairTypes_Info[][4] = 1)
+inline bool IsBandPairType(int ipaty){ return PairTypes_Info[ipaty][4]==1; }
+inline const char* PairLeg2Name(int ipaty){
+	static std::vector<std::string> nm;
+	if (nm.empty()) for (int k=0;k<NPairTypes;k++) nm.push_back(std::string(ParticleIDNames[PairTypes_Info[k][1]]) + (IsBandPairType(k) ? " [band]" : ""));
+	return nm[ipaty].c_str();
+}
 
 inline TString YToEta(const TString& in){
 	static const char* MAP[][2]	= { {"R_{2yy}","R_{2#eta#eta}"}, {"#Deltay","#Delta#eta"}, {"y_{1}","#eta_{1}"}, {"y_{2}","#eta_{2}"},

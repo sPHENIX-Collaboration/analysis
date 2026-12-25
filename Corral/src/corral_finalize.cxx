@@ -366,7 +366,7 @@ void corral::Finalize(){
 				if (hS){ extraW.push_back(hS); extraW.push_back(hD); }
 				return out;
 			};
-			TString pnm	= Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],ParticleIDNames[PairTypes_Info[ipaty][1]]);
+			TString pnm	= Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],PairLeg2Name(ipaty));
 			P.CQ	= (TH1D*)buildCQ("hQsib","hQmix",1,Form("hFin_CQ_%d",ipaty),    Form("%s, C(Q) = #Sigma_{z}sib / #Sigma_{z}mix (1 MeV bins);Q_{inv} (GeV);C(Q)",pnm.Data()),true);
 			P.CQ5	= (TH1D*)buildCQ("hQsib","hQmix",5,Form("hFin_CQ5_%d",ipaty),   Form("%s, C(Q) (5 MeV bins, #pm subgroup err);Q_{inv} (GeV);C(Q)",pnm.Data()));
 			P.CQ20	= (TH1D*)buildCQ("hQsib","hQmix",20,Form("hFin_CQ20_%d",ipaty), Form("%s, C(Q) (20 MeV bins, #pm subgroup err);Q_{inv} (GeV);C(Q)",pnm.Data()));
@@ -781,7 +781,7 @@ void corral::Finalize(){
 					if (!tyy){ cout<<"corral::Finalize -- hR2yydy_"<<ipaty<<" missing in chunk 0, exit"<<endl; exit(1); }
 					P.R2yy	= (TH1D*)tyy->Clone(Form("hFin_R2yydy_%d",ipaty)); P.R2yy->SetDirectory(0); P.R2yy->Reset(); delete tyy;
 					P.R2yy->SetTitle(Form("%s%s, R_{2}(dy) from (y_{1},y_{2}), #SigmaS/#SigmaM (#pm subgroup err);dy;R_{2}",
-						ParticleIDNames[PairTypes_Info[ipaty][0]],ParticleIDNames[PairTypes_Info[ipaty][1]]));
+						ParticleIDNames[PairTypes_Info[ipaty][0]],PairLeg2Name(ipaty)));
 					TAxis *ayy	= P.R2yy->GetXaxis();
 					double w1 = ax->GetBinWidth(1), w2 = ay->GetBinWidth(1), wd = ayy->GetBinWidth(1);
 					bool sameW	= (fabs(w1-w2)<1.e-6 && fabs(w1-wd)<1.e-6);
@@ -792,7 +792,7 @@ void corral::Finalize(){
 					extraW.push_back(P.R2yy);
 				}
 				if (ir2==1){
-					TString pn	= Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],ParticleIDNames[PairTypes_Info[ipaty][1]]);
+					TString pn	= Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],PairLeg2Name(ipaty));
 					std::vector<double> cwp(ny+1,0.);
 					for (int iy=1;iy<=ny;iy++){ double c = ay->GetBinCenter(iy); while (c>=180.) c -= 360.; while (c<-180.) c += 360.; cwp[iy] = c; }
 					double dycut	= std::max(DYCUTPAGE,   0.51*ax->GetBinWidth(1));
@@ -1034,7 +1034,7 @@ void corral::Finalize(){
 	TTree *segQA	= 0;
 	{
 		std::vector<TString> pairNames;
-		for (int k=0;k<NPairTypes;k++) pairNames.push_back(Form("%s%s",ParticleIDNames[PairTypes_Info[k][0]],ParticleIDNames[PairTypes_Info[k][1]]));
+		for (int k=0;k<NPairTypes;k++) pairNames.push_back(Form("%s%s",ParticleIDNames[PairTypes_Info[k][0]],PairLeg2Name(k)));
 		//---- runs: from the chunks' segCells (all runs, in order), else from lists_summary.txt
 		std::vector<int> runsT;
 		for (TFile *f : fch){ TTree *t = (TTree*)f->Get("segCells"); if (!t) continue; Int_t r; t->SetBranchStatus("*",0); t->SetBranchStatus("run",1); t->SetBranchAddress("run",&r);
@@ -1067,7 +1067,7 @@ void corral::Finalize(){
 				delete h;
 			}
 		}
-		auto pn	= [&](int ipaty){ return TString(Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],ParticleIDNames[PairTypes_Info[ipaty][1]])); };
+		auto pn	= [&](int ipaty){ return TString(Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],PairLeg2Name(ipaty))); };
 		auto clone2	= [&](const char* nm, const char* tit){
 			TH2D *h	= (TH2D*)result[nm];
 			if (!h) return (TH2D*)0;
@@ -1147,7 +1147,7 @@ void corral::Finalize(){
 				cph->cd(12); if (e){ gPad->SetRightMargin(0.14); e->Draw("colz"); }
 			}
 			cph->cd(); cph->Update(); EtaLabelsIf(cph,ipaty); cph->Print(PdfFileName.Data());
-			//---------------- page 2: C(Q) (2x2, as corral_m): C(Q) 0-2.0 GeV (5 MeV) with signposts | C(Q) in the
+			//---------------- page 2: C(Q) (2x2, as corral_m): C(Q) 0-3.0 GeV (5 MeV) with signposts | C(Q) in the
 			//---------------- 4 kT bins (10 MeV) | C(Q) 0-0.3 GeV (1 MeV) | Minv near threshold, sibling vs mixed
 			if (P.CQ && P.CQ5 && P.CQKT10){
 				cph->Clear(); cph->Divide(2,2,0.0001,0.0001);
@@ -1161,7 +1161,7 @@ void corral::Finalize(){
 				};
 				cph->cd(1);
 				{ TH1D *h = (TH1D*)P.CQ5->Clone(Form("CQ5page_%d",ipaty)); h->SetDirectory(0);
-				  yrange(h,0.0201,2.0,0.25); h->Draw(); gPad->Update();
+				  yrange(h,0.0201,QPT_QMAX-1e-6,0.25); h->Draw(); gPad->Update();
 				  DrawCQSignposts(pid1,pid2,gPad->GetUymin(),gPad->GetUymax(),h->GetXaxis()->GetXmax()); }
 				cph->cd(2);
 				{
@@ -1485,7 +1485,7 @@ void corral::Finalize(){
 	//---- value +- subgroup error as a band) | f per chunk vs <n1><n2>/mean, colored by run, linear fit.
 	//---- Per-chunk error bars: propagated per-run C2 errors (approximate); pol0 chi2 says whether the
 	//---- chunk-to-chunk variation exceeds them.
-	auto pname	= [&](int ipaty){ return TString(Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],ParticleIDNames[PairTypes_Info[ipaty][1]])); };
+	auto pname	= [&](int ipaty){ return TString(Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],PairLeg2Name(ipaty))); };
 	std::vector<int> runs;
 	for (int ic=0;ic<nlists;ic++) if (std::find(runs.begin(),runs.end(),chunkRun[ic])==runs.end()) runs.push_back(chunkRun[ic]);
 	const int runcol[6]	= {kBlack,kRed+1,kBlue+1,kGreen+2,kMagenta+1,kOrange+1};
@@ -1801,7 +1801,7 @@ void corral::Finalize(){
 			tcs->Branch("C2int",b_C2int.data(),Form("C2int[%d]/D",NP));
 			tcs->Branch("C2Cint",b_C2Cint.data(),Form("C2Cint[%d]/D",NP));
 			tcs->Branch("dC2Cint",b_dC2Cint.data(),Form("dC2Cint[%d]/D",NP));
-			for (int k=0;k<NP;k++) tcs->GetUserInfo()->Add(new TObjString(Form("%d %s%s",k,ParticleIDNames[PairTypes_Info[k][0]],ParticleIDNames[PairTypes_Info[k][1]])));
+			for (int k=0;k<NP;k++) tcs->GetUserInfo()->Add(new TObjString(Form("%d %s%s",k,ParticleIDNames[PairTypes_Info[k][0]],PairLeg2Name(k))));
 			for (int ip=0;ip<NPARTICLENAMES;ip++) tcs->GetUserInfo()->Add(new TObjString(Form("particle %d %s",ip,ParticleIDNames[ip])));
 		}
 		std::vector<double> sumR2tot[3][2];		// per chunk, for the subgroup errors
@@ -1878,7 +1878,7 @@ void corral::Finalize(){
 			for (int k=0;k<NP;k++){
 				const Mom &t = msum[k]; if (t.N<=0. || t.B<=0. || t.C<=0.) continue;
 				cout<<Form("corral::Finalize -- chunkStats: pairtype %2d %s%s |zvtx|<8: 1+r2 (hmult) = %.4f, f2 = %.4f pairs/event, <n1> %.3f <n2> %.3f",
-					k,ParticleIDNames[PairTypes_Info[k][0]],ParticleIDNames[PairTypes_Info[k][1]],(t.A/t.N)/((t.B/t.N)*(t.C/t.N)),t.A/t.N-(t.B/t.N)*(t.C/t.N),t.B/t.N,t.C/t.N)<<endl;
+					k,ParticleIDNames[PairTypes_Info[k][0]],PairLeg2Name(k),(t.A/t.N)/((t.B/t.N)*(t.C/t.N)),t.A/t.N-(t.B/t.N)*(t.C/t.N),t.B/t.N,t.C/t.N)<<endl;
 			}
 		}
 		if (NZc>0) tcs->Write(); else delete tcs;

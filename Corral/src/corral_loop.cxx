@@ -247,14 +247,24 @@ void corral::Loop(){
 		const int ibw	= PairTypes_Info[ip][3];
 		const int iw1	= (int)lround(200.*pairYU1[ip]), iw2 = (int)lround(200.*pairYU2[ip]);	// window widths, units of 0.01
 		if (ibw<=0 || iw1%ibw!=0 || iw2%ibw!=0 || iw1/ibw<2 || iw2/ibw<2){
-			cout<<"corral::Loop -- pair type "<<ip<<" "<<ParticleIDNames[PairTypes_Info[ip][0]]<<" "<<ParticleIDNames[PairTypes_Info[ip][1]]
+			cout<<"corral::Loop -- pair type "<<ip<<" "<<ParticleIDNames[PairTypes_Info[ip][0]]<<" "<<PairLeg2Name(ip)
 				<<": y bin width "<<ibw<<" (x0.01) does not divide the y windows "<<iw1<<" and "<<iw2<<" -- see PairTypes.h, exit"<<endl;
 			exit(1);
+		}
+		if (PairTypes_Info[ip][4]!=0){		// whole-band row: only opposite-charge pi, K, p legs (PairTypes.h)
+			const int bs1	= GetSpecies(PairTypes_Info[ip][0]), bs2 = GetSpecies(PairTypes_Info[ip][1]);
+			auto pikp	= [](int is){ return is==kSpeciesPion || is==kSpeciesKaon || is==kSpeciesProton; };
+			if (PairTypes_Info[ip][4]!=1 || doOldPID || IsHPairType(ip) || !pikp(bs1) || !pikp(bs2)
+			 || ParticleCharge[PairTypes_Info[ip][0]]*ParticleCharge[PairTypes_Info[ip][1]]>=0){
+				cout<<"corral::Loop -- pair type "<<ip<<" "<<ParticleIDNames[PairTypes_Info[ip][0]]<<" "<<PairLeg2Name(ip)
+					<<": whole-band gates need opposite-charge pi, K, p legs (and not oldpid) -- see PairTypes.h, exit"<<endl;
+				exit(1);
+			}
 		}
 		pairYNB1[ip]	= iw1/ibw;
 		pairYNB2[ip]	= iw2/ibw;
 		pairDYBW[ip]	= 0.01*ibw;
-		cout<<"corral::Loop -- pair type "<<ip<<" "<<ParticleIDNames[PairTypes_Info[ip][0]]<<" "<<ParticleIDNames[PairTypes_Info[ip][1]]
+		cout<<"corral::Loop -- pair type "<<ip<<" "<<ParticleIDNames[PairTypes_Info[ip][0]]<<" "<<PairLeg2Name(ip)
 			<<": abs(eta) < "<<pairEtaEdge[ip]<<", abs("<<(IsHadronParticleID(PairTypes_Info[ip][0])?"eta1":"y1")<<") < "<<pairYU1[ip]<<" ("<<pairYNB1[ip]<<" bins), abs("
 			<<(IsHadronParticleID(PairTypes_Info[ip][1])?"eta2":"y2")<<") < "<<pairYU2[ip]<<" ("<<pairYNB2[ip]<<" bins), "<<(IsHPairType(ip)?"eta and deta":"y and dy")<<" bin width "<<pairDYBW[ip]<<endl;
 	}
@@ -291,7 +301,7 @@ void corral::Loop(){
 			int iChg1			= ParticleCharge[ipid1];
 			int iChg2			= ParticleCharge[ipid2];
 			cout<<"Instantiating CalcR2m/c class for ipaty = "<<ipaty
-				<<"\t pid: "<<ParticleIDNames[ipid1]<<" "<<ParticleIDNames[ipid2]<<endl;
+				<<"\t pid: "<<ParticleIDNames[ipid1]<<" "<<PairLeg2Name(ipaty)<<endl;
 			thisYNB		= thisYNB0;		// default 
 			thisPHINB	= thisPHINB0;	// default 
 			if (IsV0ParticleID(ipid1) || IsV0ParticleID(ipid2)){	// This pairtype includes a V0
@@ -2498,7 +2508,13 @@ void corral::Loop(){
 			//---- is this track in the list of particle ipid for pair type ipaty (as its PID species, or as h+/h-)? yv = its y there
 			auto inList	= [&](int ipid, double yl, double yu, int ipaty, double& yv){
 				int isp;
-				if      (ipid==thisParticleID){ isp = thisSpecies;  yv = thisy;  }
+				if (IsBandPairType(ipaty)){		// whole band of the leg's own species, no caps, no veto of the other gates
+					if (chg[it]*ParticleCharge[ipid]<=0) return false;
+					isp	= GetSpecies(ipid);
+					const int ig	= (isp==kSpeciesPion) ? 0 : (isp==kSpeciesKaon) ? 1 : 2;
+					if (!(ptot[it]>GATE_PMIN && ptot[it]<GATE_PMAX && dedxStab[it]>0.) || !inGate(ig,ptot[it],dedxStab[it])) return false;
+					yv	= yOf(isp);
+				} else if (ipid==thisParticleID){ isp = thisSpecies;  yv = thisy;  }
 				else if (ipid==thisHadronID)  { isp = thisSpeciesH; yv = thisyH; }
 				else return false;
 				if (thispt < Species_ptmin[isp] || thispt >= Species_ptmax[isp]) return false;
@@ -3180,7 +3196,7 @@ void corral::Loop(){
 			int iChg1			= ParticleCharge[ipid1];
 			int iChg2			= ParticleCharge[ipid2];
 			TString part1name	= TString(ParticleIDNames[ipid1]);
-			TString part2name	= TString(ParticleIDNames[ipid2]);
+			TString part2name	= TString(PairLeg2Name(ipaty));
 			//
 			R[ipaty]->Calculate();
 			//
@@ -4487,7 +4503,7 @@ void corral::Loop(){
 
 
 	//---- README_CQ: pion C(Q) summary page, 1x2: pi+pi- (black), pi+pi+ (red), pi-pi- (blue) C(Q),
-	//---- 5 MeV bins, raw levels (per-event norm, i.e. the 1+R2 baseline). Left 0-2.0 GeV with the
+	//---- 5 MeV bins, raw levels (per-event norm, i.e. the 1+R2 baseline). Left 0-3.0 GeV with the
 	//---- pi+pi- decay signposts (the K0s line validates dq itself), right 0-0.3 GeV.
 	if (!NOCORRELATIONS){
 		int ipcq[3]		= {-1,-1,-1};		// pi+pi-, pi+pi+, pi-pi-
@@ -4547,7 +4563,7 @@ void corral::Loop(){
 			int ipid1			= PairTypes_Info[ipaty][0];
 			int ipid2			= PairTypes_Info[ipaty][1];
 			TString part1name	= TString(ParticleIDNames[ipid1]);
-			TString part2name	= TString(ParticleIDNames[ipid2]);
+			TString part2name	= TString(PairLeg2Name(ipaty));
 			//
 			//---- individual v0-species mass panels (the v0's OWN reconstructed mass, e.g.
 			//---- hKSmass from v0mass -- NOT CalcRm's Minv, which is the combined PAIR's
@@ -4609,7 +4625,7 @@ void corral::Loop(){
 			EtaLabelsIf(ccan[ican],ipaty); ccan[ican]->Print(OutputFileName.Data());
 			//
 			//---- femtoscopic C(Q) page, 2x2
-			//---- (README_CQ): C(Q) 0-2.0 GeV with decay signposts | C(Q) in STAR's 4 kT bins |
+			//---- (README_CQ): C(Q) 0-3.0 GeV with decay signposts | C(Q) in STAR's 4 kT bins |
 			//---- C(Q) 0-0.3 GeV zoom | Minv near threshold. Drawn from clones, the written hists keep full range.
 			++ican; ccan[ican]	= new TCanvas(Form("ccan%d",ican),Form("ccan%d",ican),ican*30,30+ican*30,1200,800);
 			ccan[ican]->cd(); ccan[ican]->Divide(2,2,0.0001,0.0001);
@@ -4985,7 +5001,7 @@ void corral::Loop(){
 			{
 				int nzv	= R[ipaty]->GetZVTXNB();
 				TString part1name	= TString(ParticleIDNames[PairTypes_Info[ipaty][0]]);
-				TString part2name	= TString(ParticleIDNames[PairTypes_Info[ipaty][1]]);
+				TString part2name	= TString(PairLeg2Name(ipaty));
 				TH1D *hnz	= new TH1D(Form("hnevtz_%d",ipaty) ,Form("%s%s, nevt (hmult entries) per zvtx bin;zvtx bin;events"   ,part1name.Data(),part2name.Data()),nzv,-0.5,nzv-0.5);
 				TH1D *hdz	= new TH1D(Form("hdenomz_%d",ipaty),Form("%s%s, #rho_{2}(M) normalization per zvtx bin;zvtx bin;denomfactor",part1name.Data(),part2name.Data()),nzv,-0.5,nzv-0.5);
 				for (int izv=0;izv<nzv;izv++){

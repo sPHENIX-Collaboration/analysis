@@ -79,6 +79,11 @@ const CQResonance CQ_RESONANCES[]	= {
 	{ CQRes::AL,  CQRes::KS,  1.823,    0.024,    CQRes::mL,  CQRes::mK0, "#bar{#Xi}(1820)^{0}"},
 	{ CQRes::KS,  CQRes::KS,  1.5174,   0.086,    CQRes::mK0, CQRes::mK0, "f'_{2}(1525)"     },
 	{ CQRes::KS,  CQRes::KS,  1.733,    0.123,    CQRes::mK0, CQRes::mK0, "f_{0}(1710)"      },
+	//---- 2026-12-24 (user): charmonium -> p pbar, with C(Q) out to 3 GeV. Above the exclusive proton cap (p < 1 GeV/c: Q < 2), so only
+	//---- a whole-band p pbar row (PairTypes_Info[][4] = 1) could fill the peaks
+	{ CQRes::PP,  CQRes::PM,  2.9841,   0.0305,   CQRes::mp,  CQRes::mp,  "#eta_{c}"         },
+	{ CQRes::PP,  CQRes::PM,  3.0969,   0.0000926,CQRes::mp,  CQRes::mp,  "J/#psi"           },
+	{ CQRes::PP,  CQRes::PM,  3.41471,  0.0107,   CQRes::mp,  CQRes::mp,  "#chi_{c0}"        },
 };
 const int NCQ_RESONANCES	= sizeof(CQ_RESONANCES)/sizeof(CQ_RESONANCES[0]);
 //---- h+, h- (2026-10-11) carry the pion mass, so they take the pion entries: h+h- shows the pi+pi- signposts and bins
@@ -89,7 +94,7 @@ inline bool CQResonanceMatches(const CQResonance &r, int pid1, int pid2){
 }
 
 //---- ir2=2 axes (README_meanpT_from_CQ.md sec 11, user 2026-10-10)
-//---- Q_inv: 0-2 GeV (as hQsib), VARIABLE WIDTH, per species pair. Built on a 20 MeV grid: every 20 MeV cell is
+//---- Q_inv: 0-QPT_QMAX (as hQsib), VARIABLE WIDTH, per species pair. Built on a 20 MeV grid: every 20 MeV cell is
 //----   split into the finest bin width any of these rules asks for, so every bin nests inside the uniform
 //----   20 MeV bins and every 1 MeV bin of hQsib nests inside it:
 //----   - Q < 0.10 GeV: 2 MeV; 0.10-0.20 GeV: 5 MeV (Coulomb and short-range correlations)
@@ -99,7 +104,7 @@ inline bool CQResonanceMatches(const CQResonance &r, int pid1, int pid2){
 //----     1, 2, 4, 5, 10, 20 MeV that is <= width_Q/4 (never underbin a sharp peak)
 //----   - elsewhere 20 MeV
 //---- pT_pair = |pT1+pT2| (= 2 kT): 0-5 GeV/c, 50 uniform bins.
-const double QPT_QMAX		= 2.0;
+const double QPT_QMAX		= 3.0;		// upper limit of every C(Q) axis, uniform and variable width (2.0 until 2026-12-24)
 const int    QPT_NPT		= 50;
 const double QPT_PTMAX		= 5.0;
 const char* const QPT_NOTE	= "variable width binning in Q";

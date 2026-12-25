@@ -55,6 +55,6 @@ sbatch --partition=prip --time=2-23:59:59 ${EXCLUDE:+--exclude=$EXCLUDE} ${DEPEN
 	--job-name=crm_$OUT \
 	--output=$PROJDIR/log/$OUT/chunks/corral_%2a.log \
 	--error=$PROJDIR/log/$OUT/chunks/corral_%2a.log \
-	--mem=8G \
+	--mem=12G \
 	--export=ALL \
 	$PROJDIR/run_m_array.slurm $LSET $OUT $CRS

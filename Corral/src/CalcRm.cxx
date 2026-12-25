@@ -395,13 +395,15 @@ void CalcRm::Book(){
 		//
 		//---- README_CQ step 2: 0-1.2 GeV (was 0-0.3; the pp-sized femtoscopic bump reaches ~0.4 GeV), 1 MeV bins
 		//---- 2026-09-28: 0-2.0 GeV, same 1 MeV bins (room for the p-pi, p-Lambda, K+K- pair types)
-		hQsib[izv]		= new TH1D( Form("hQsib%d",izv), Form("hQsib%d",izv), 2000,0.,2.0 );
-		hQmix[izv]		= new TH1D( Form("hQmix%d",izv), Form("hQmix%d",izv), 2000,0.,2.0 );
-		hCQ[izv]		= new TH1D( Form("hCQ%d"  ,izv), Form("hCQ%d"  ,izv), 2000,0.,2.0 );
+		//---- 2026-12-24 (user): 0-3 GeV (QPT_QMAX, CQResonances.h), same bin widths, bins added: J/psi, chi_c0 -> p pbar
+		const int NQ1MEV	= (int)lround(1000.*QPT_QMAX);
+		hQsib[izv]		= new TH1D( Form("hQsib%d",izv), Form("hQsib%d",izv), NQ1MEV,0.,QPT_QMAX );
+		hQmix[izv]		= new TH1D( Form("hQmix%d",izv), Form("hQmix%d",izv), NQ1MEV,0.,QPT_QMAX );
+		hCQ[izv]		= new TH1D( Form("hCQ%d"  ,izv), Form("hCQ%d"  ,izv), NQ1MEV,0.,QPT_QMAX );
 		hQsib[izv]		->Sumw2();
 		hQmix[izv]		->Sumw2();
 		//---- 2026-10-02: long-Q test copies, 0-8 GeV in 10 MeV bins, for the multiplicity / closure tests only
-		//---- (README_CQcomparison sec 2.3); the physics C(Q) above stays 0-2 GeV (user: keep the physics axes)
+		//---- (README_CQcomparison sec 2.3); the physics C(Q) above ends at QPT_QMAX
 		hQsibW[izv]		= new TH1D( Form("hQsibW%d",izv), Form("hQsibW%d",izv), 800,0.,8.0 );
 		hQmixW[izv]		= new TH1D( Form("hQmixW%d",izv), Form("hQmixW%d",izv), 800,0.,8.0 );
 		hQsibW[izv]		->Sumw2();
@@ -411,9 +413,9 @@ void CalcRm::Book(){
 		{
 			const int	nkt			= 4;
 			double		ktbins[nkt+1]	= {0.15,0.25,0.35,0.45,0.60};
-			hQsibKT[izv]	= new TH2D( Form("hQsibKT%d",izv), Form("hQsibKT%d",izv), 1000,0.,2.0, nkt,ktbins );
-			hQmixKT[izv]	= new TH2D( Form("hQmixKT%d",izv), Form("hQmixKT%d",izv), 1000,0.,2.0, nkt,ktbins );
-			hCQKT[izv]		= new TH2D( Form("hCQKT%d"  ,izv), Form("hCQKT%d"  ,izv), 1000,0.,2.0, nkt,ktbins );
+			hQsibKT[izv]	= new TH2D( Form("hQsibKT%d",izv), Form("hQsibKT%d",izv), NQ1MEV/2,0.,QPT_QMAX, nkt,ktbins );
+			hQmixKT[izv]	= new TH2D( Form("hQmixKT%d",izv), Form("hQmixKT%d",izv), NQ1MEV/2,0.,QPT_QMAX, nkt,ktbins );
+			hCQKT[izv]		= new TH2D( Form("hCQKT%d"  ,izv), Form("hCQKT%d"  ,izv), NQ1MEV/2,0.,QPT_QMAX, nkt,ktbins );
 			hQsibKT[izv]	->Sumw2();
 			hQmixKT[izv]	->Sumw2();
 		}

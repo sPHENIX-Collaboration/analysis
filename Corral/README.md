@@ -27,7 +27,7 @@ Correlations are measured by comparing **sibling** pairs (both particles from th
 zvtx bin, 16 bins over -16 < zvtx < 16 cm), which see the same acceptance but carry no physical
 correlation.
 
-The default `src/PairTypes.h` has 49 pair types (the lighter species first, a charged hadron before a V0):
+The default `src/PairTypes.h` has 67 pair types (the lighter species first, a charged hadron before a V0):
 
 | pairs | index: pair type |
 |---|---|
@@ -43,15 +43,23 @@ The default `src/PairTypes.h` has 49 pair types (the lighter species first, a ch
 | K, p with K0S | 36 K+K0S, 37 K-K0S, 38 p K0S, 39 pbar K0S |
 | V0 V0 | 40 K0S K0S, 41 Lambda Lambda, 42 Lbar Lbar, 43 K0S Lambda, 44 K0S Lbar, 45 Lambda Lbar |
 | h h | 46 h+h-, 47 h+h+, 48 h-h- (PID info ignored, pion binning) |
+| pi d | 49 pi+dbar, 50 pi-d, 51 pi+d, 52 pi-dbar (Delta seen through d) |
+| K d | 53 K+dbar, 54 K-d (Lambda(1520) seen through d), 55 K+d, 56 K-dbar |
+| p d | 57 p dbar, 58 pbar d, 59 p d, 60 pbar dbar |
+| d d | 61 d dbar, 62 d d, 63 dbar dbar |
+| whole band | 64 K+K-, 65 K+pbar, 66 K-p, labelled "[band]" |
 
-Eleven deuteron pairs (pi d, K d, p d, d d) are in the same table, commented out: they need more memory per job, and
-how clean the deuterons are has to be studied first. To use them, uncomment them and set `NPairTypes = 60`.
+The 5th field of `PairTypes_Info` is the dE/dx gate of the pi, K, p legs: 0 = exclusive (every row but the last three), 1 = the
+whole band of that species, as KFParticle uses it: 0.1 < p < 5 GeV/c, whatever other gate the track is also in. It changes only
+that row. Rows 64-66 are tests, to compare with the exclusive rows 4, 18, 19.
+
+d and dbar are never merged: deuterons knocked out of the beam pipe contaminate d, not dbar.
 
 Deuterons and tritons are identified and have a QA page in the PDFs. They use the light-nucleus gates of the
 dedxStabilizer (its README, section 2.8). They are asked only of tracks that are not pi, K or p, with the momentum of the
 **TPC seed**, outside every other gate, up to the seed momentum where the lower gate edge was measured (d 1.6, t 1.95
 GeV/c), and only for pT/A > 0.5 GeV/c (seed and full track): below that most nuclei are knocked out of the detector
-material. Pairs would use the full-track momentum, as for every other species.
+material. Pairs use the full-track momentum, as for every other species.
 
 h+ and h- are every accepted charged track, with the dE/dx PID ignored (the charged-hadron CFs of many
 papers). They are filled in pseudorapidity, not y, over the whole track acceptance abs(eta) < 1.1, with the
@@ -88,7 +96,7 @@ For every pair type, Corral makes:
   sibling and mixed pairs. Q has variable-width bins (`src/CQResonances.h`): 2 MeV below 0.1 GeV, 5 MeV
   to 0.2 GeV, fine bins around every listed peak of that pair type, 20 MeV elsewhere; the page says so.
 - **Femtoscopic C(Q).** The ratio of sibling to mixed pairs versus the invariant relative momentum Q, in
-  fine (5 MeV) bins over 0-1.2 GeV and in bins of the pair transverse momentum kT. At small Q it shows
+  fine (5 MeV) bins over 0-3 GeV and in bins of the pair transverse momentum kT. At small Q it shows
   the HBT enhancement (identical pions) and final-state interactions. Resonances that decay into the
   pair show up as peaks at a known Q; the plots carry signposts at those Q values (for example K0S and
   rho0 in pi+pi-, K*(892) in K0S pi, Sigma*(1385) and Xi in Lambda pi).
