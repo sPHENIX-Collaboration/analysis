@@ -2,7 +2,7 @@
 
 Simulated particles (π±, K±, p, p̄, K0S, Λ, Λ̄, open charm) or PYTHIA8 events are embedded at hit level into real data events and
 reconstructed with the macros of the data production, with the TPC dead-pad mask of the run. The package holds the code and the
-per-run input files that are not in the CDB.
+per-run input files that are not in the CDB. **New here: go to "Quick start".**
 
 - **Location-independent.** The job scripts take the package directory from their own location (Condor jobs: from the directory
   `condor_submit` is called in), so a clone runs from anywhere.
@@ -16,7 +16,7 @@ per-run input files that are not in the CDB.
 | Directory | Content |
 |---|---|
 | `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg` (configuration of the per-run preparation), PYTHIA8 cards, V0 cuts and binning |
-| `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `lists/` (chunk lists) |
+| `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists) |
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
@@ -29,16 +29,156 @@ per-run input files that are not in the CDB.
 
 Outputs go to `out/<run>/<chunk tag>/` (or `EMBOUT` of the config), Condor logs to `run/logs/` and `prep/logs/`. None of them is tracked.
 
+## Quick start: generating an embedding sample
+
+Everything runs at SDCC with a normal sPHENIX account: the releases come from cvmfs, the data DSTs are read in place, and there is
+nothing to compile. The commands are for bash. A sample is a set of Condor jobs; each job ("chunk") embeds into NEV events of one data
+segment and writes one output directory.
+
+**1. Get the package.** Put the clone on a shared disk that the Condor workers see (`/sphenix/user/<you>`, `/sphenix/tg/...`), not on
+`/tmp`: the jobs read the macros, maps and tables from the clone.
+
+```bash
+git clone -b 412-tracking-embedding https://github.com/sPHENIX-Collaboration/analysis.git   # drop -b once the branch is merged
+cd analysis/TrkEmbedding
+```
+
+**2. Choose a run that is prepared.** The default reconstruction is ana.591 with CDB tag 2026p007. A run can be embedded when it has a
+distortion map, a dead-pad mask and a merge-shift entry; these exist for 44 p+p runs:
+
+```bash
+grep -v '^#' tables/tpcshift_2026p007.txt | awk '{printf "%s ", $1}'
+```
+
+For another run the job stops with `EMBJOB STOP: run <run> not in .../tpcshift_2026p007.txt`; make its inputs first
+("Preparing a run that is not in the list"). For the other reconstructions (ana.585 + 2026p006, ana.581 + 2026p005) only run 79516 has
+inputs ("Reconstruction release and CDB tag").
+
+**3. Write a configuration.** Copy the default and edit the copy (all variables: "Configuration").
+
+```bash
+cp config/emb.cfg config/my.cfg
+```
+
+| Sample | Lines to set in `config/my.cfg` |
+|---|---|
+| charged pions, 0.2–10 GeV/c | `SPECIES="pi+ pi-"`, `PTMIN=0.2`, `PTMAX=10` |
+| K0S, Λ, Λ̄ (the default) | `SPECIES="Kshort Lambda Lambda_bar"` |
+| D± → Kππ | `SPECIES="Dplus"`, `PTMIN_Dplus=0.0`, `PTMAX_Dplus=10` (see "Open charm" for the other modes) |
+| PYTHIA8 minimum-bias events | `XING_X=pythia_mb` (`SPECIES` and the ranges are then not used) |
+| output somewhere else | `EMBOUT=/shared/disk/my_sample` (default: `out/<run>/` in the clone) |
+
+With several species in `SPECIES`, each chunk embeds one of them, rotating with (segment + chunk) over the list.
+
+**4. Make the chunk list.** One line per job: `run segment chunk`. `run/mklist.sh RUN [STEP] [NCHUNK]` writes the chunks 0..NCHUNK−1 of
+every STEP-th data segment of the run (defaults 10 and 5):
+
+```bash
+bash run/mklist.sh 81566 10 5 > run/lists/my_81566.txt      # 2,940 segments x 5 chunks; the counts are printed
+head -200 run/lists/my_81566.txt > run/lists/my_81566_first200.txt
+```
+
+- A data segment has 1,000 events. Chunk c of a job with NEV events (default 200) takes events c×NEV to (c+1)×NEV−1, so NCHUNK × NEV
+  must not exceed 1,000.
+- Each event gets at most two particles: one at the crossing-0 vertex with the most tracks (minimum-bias triggered events only) and one
+  at a vertex of crossings 1–359. Events without such a vertex are skipped. Particles in the efficiency denominator (vertex |z| < 10 cm)
+  per 200-event π chunk: about 150 at crossings 1–359 in every run, and at crossing 0 about 90 (run 79516), 60 (80913), 45 (81566)
+  and 15 (81556, the highest rate). Size the list from that.
+- `run/lists/all_79516.txt` is such a list for run 79516 (every 10th segment, 18,915 chunks).
+
+**5. Test one chunk before submitting many.** Either on the node you are logged in to (5 events take 10–15 minutes):
+
+```bash
+bash run/job_emb.sh 81566 700 0 5 config/my.cfg       # run, segment, chunk, events, configuration
+```
+
+or as a two-line Condor list with `NEV=20` (next step). The chunk log `out/<run>/<tag>/log_<tag>.txt` (tag = `w<species><run>_s<segment>_c<chunk>`)
+must end with `EMBJOB END <tag> rc 0` and contain:
+- `EMBJOB config ...`: the releases, CDB tag, map, tables and mask that were used;
+- `EMBJOB TPC time-bin shift 8 (table ...)`;
+- `PASS1 ... rc 0` twice (crossing 0 and crossings 1–359) and `PROD ... rc 0` for the two reconstruction steps;
+- the summary of the species: `TRKEFF ... generated N | matched track N` (π, K, p), `EFFEMB ...` (V0) or `EFFD generated N | KFP candidates N | matched candidates N` (charm).
+
+**6. Submit.** From `run/`: the jobs take the package location from the directory `condor_submit` is called in.
+
+```bash
+cd run; mkdir -p logs /tmp/log_$USER                  # Condor output files and the Condor user log
+condor_submit emb.job LST=lists/my_81566_first200.txt CFG=config/my.cfg
+```
+
+- Options on the command line: `CFG=<configuration>` (absolute, or relative to the package; default `config/emb.cfg`),
+  `NEV=<events per chunk>` (default 200), `MEM=` (default 4GB), `DISK=` (default 4GB).
+- **Cost** (π± chunks of 200 events on Condor): 2–3 h and about 90 MB per chunk for run 79516, 3–3.5 h for 80913 and 81566,
+  4.5–7.5 h and about 180 MB for the high-rate run 81556. Charm chunks take longer (candidate step, see "Open charm").
+- Runs without production tracks in the chosen reconstruction (79516 for ana591_2026p007) get their data vertices from a pre-pass
+  inside the job (`PREPASS` line in the log, about 12 minutes); nothing to set.
+- All files of a chunk are written on the worker's scratch disk and copied to the output directory when the job ends, so a running
+  job shows no output; follow it with `condor_q`.
+- **Condor check of this layout** (2026-12-24): two chunks of 20 events with the default configuration, run 79516 segment 100 and run 81566
+  segment 700, submitted as above with `NEV=20`, ended with rc 0 after 42 and 26 minutes with 12 and 16 MB of output.
+
+**7. Check the result and resubmit what failed.** A chunk is good when its log ends with `rc 0`. List the chunks of a list that are not:
+
+```bash
+cd run
+while read r s c; do
+  grep -qs "EMBJOB END.* rc 0" ../out/$r/w*${r}_s$(printf %05d $s)_c$c/log_*.txt || echo $r $s $c
+done < lists/my_81566_first200.txt > lists/redo.txt       # with EMBOUT: replace ../out/$r by that directory
+condor_submit emb.job LST=lists/redo.txt CFG=config/my.cfg
+```
+
+| Job return code | Meaning | Where to look |
+|---|---|---|
+| 2 | configuration or a missing input (map, mask, table, data DST) | the `EMBJOB STOP: ...` line in `run/logs/<run>_<seg>_<chunk>.out` or in the chunk log |
+| 3 | `EMBJOB STOP: no events`: the chunk lies beyond the end of the segment | nothing to redo |
+| 4 | pass 1 (simulation) failed | chunk log, `PASS1` lines |
+| 5 | pass 2 (reconstruction) gave no output | chunk log, `PROD` lines |
+| 6 | an analysis output is missing | chunk log |
+| 1 | copying the outputs back failed (disk full or quota) | `run/logs/*.out` |
+
+If every job ends within seconds with `EMBJOB STOP: no events` and ROOT prints `fatal error: cannot open file '/gpfs/mnt/gpfs02/...'`,
+the GPFS02 file system is unavailable at the site; wait and resubmit.
+
+**8. Use the output.** One directory per chunk:
+
+| File | Content |
+|---|---|
+| `log_<tag>.txt` | configuration, return code and time of every step, summary lines |
+| `eff0_<tag>.root`, `effx_<tag>.root` | efficiency histograms for crossing 0 and crossings 1–359 (π, K, p and V0 species) |
+| `kfp_pipi_<tag>.root`, `kfp_ppi_<tag>.root` | KFParticle candidates of the V0 species (data + embedded) |
+| `kfp_<channel>_<tag>.root`, `dmatch_<tag>.root` | charm candidates and their truth matching ("Open charm") |
+| `emb_<tag>.root` | DST of the reconstructed events with the embedded particles (tracks, vertices, seeds): input for your own analysis |
+| `side0_<tag>.txt`, `sidex_<tag>.txt` | truth of the embedded particles |
+| `sim0_<tag>.root`, `simx_<tag>.root` | simulated hits before merging |
+| `vtx0_<tag>.txt`, `vtxx_<tag>.txt`, `pairs_<tag>.root` | data vertices of the segment and the pairing of data events with simulated events |
+
+Add the chunks and divide numerator by denominator:
+
+```bash
+hadd -f eff0_pip.root out/81566/wpip81566_*/eff0_*.root       # species key in the tag: pip, pim, Kp, Km, proton, antiproton, Kshort, Lambda, Lambda_bar
+```
+```cpp
+// root -l eff0_pip.root        single tracks: den_ = generated, num_ = matched, numq_ = matched + quality cuts; vs pT, eta, y, phi
+TH1* e = (TH1*) numq_vspT->Clone("eff"); e->Divide(numq_vspT, den_vspT, 1, 1, "B"); e->Draw();
+```
+
+- V0 files: `num_<species>_vs<variable>` / `den_<species>_vs<variable>` with species `K_S0`, `Lambda0`, `Lambda0bar`; `numw_` = with the
+  full data cuts including the crossing window.
+- The `_vtx` histograms count only particles placed at a found data vertex. The single-track files also hold the tree `gen` (one entry
+  per generated particle) for other cuts or binning.
+- What the matching and the cuts are: "What one chunk does".
+
 ## Configuration: `config/emb.cfg`
 
 The file uses bash syntax. The job reads it at start; a different file can be passed as the 5th job argument.
 
-- **`SPECIES`:** the particles to embed. Choices: `pi+ pi- K+ K- Kshort proton antiproton Lambda Lambda_bar Dplus` (`Dplus`: see "Open charm").
+- **`SPECIES`:** the particles to embed. Choices: `pi+ pi- K+ K- Kshort proton antiproton Lambda Lambda_bar`, and the charm modes `Dplus D0 Dstar Ds Dplus_phipi Lc` (see "Open charm").
   - With several species listed, each chunk embeds one of them. The species rotates with `(segment + chunk) % N` over the list.
   - Default: `"Kshort Lambda Lambda_bar"`.
 - **`PTMIN`, `PTMAX`:** generated pT range in GeV/c, flat in pT. Default 0.3–6.0.
 - **`YMIN`, `YMAX`:** generated rapidity range, flat in y. Default −1.1 to +1.1.
 - **Per-species overrides:** `PTMIN_<key>`, `PTMAX_<key>`, `YMIN_<key>`, `YMAX_<key>`, with `<key>` = `pip`, `pim`, `Kp`, `Km`, `proton`, `antiproton`, `Kshort`, `Lambda`, `Lambda_bar`.
+- **`EMBOUT`:** output directory of the sample, on a shared disk; the chunk directories are written directly into it. Default: `out/<run>/` in the package.
 - **`LXY`:** V0 species only, the maximum true decay length L_xy in cm. Default 4.5. The V0 efficiency is for L_xy ≤ LXY.
 - **`XING_X`:** what is embedded at crossings 1–359.
   - `particle` (default): one particle of the chunk's species, as at crossing 0.
@@ -197,6 +337,28 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
 - **Not understood:** a φ-independent charge-odd bias at |η| > 0.5 (about −0.7% at η > 0.5 and −0.5% at η < −0.5, pT > 2 GeV/c, 14 samples,
   mostly at shift 8; 79516 at shift 8 shows −0.2 ± 0.2%), and a rotation of the embedded TPC clusters about z of 0.2–0.3 mrad.
 - **Not validated:** the runs without embedded chunks; O+O (no inputs in this package).
+
+### Preparing a run that is not in the list
+
+The sequence used for the 44 runs (ana.591 + 2026p007, p+p). It takes about 2 h of Condor time per run, mostly the map.
+
+1. **Drift velocity.** In ana.591: `root -l -b -q 'prep/vdtab.C("runs.txt","vd_new.txt")'` with the run numbers in `runs.txt`; append the
+   lines of `vd_new.txt` to `tables/vdrift_2026p007.txt`.
+2. **Occupancy and InitRun values.** Write a list with five lines `occ <run> <segment> 300 config/prep_pp_ana591.cfg`, for five segments
+   spread over the whole run (not neighbouring segments: readout channels switch on and off during a run), and submit it from `prep/`:
+   `mkdir -p logs /tmp/log_$USER; condor_submit prep.job LST=<list>` (about 30 min). Each job writes `masks/occ_<run>_<seg>.txt` and
+   `prep/logs/initrun_<run>_<seg>.txt`; a good job has `occ rc 0 | initrun rc 0` in the first line of the latter.
+3. **Dead-pad mask.** `python3 prep/mkmask.py masks/tpcdead_<run>.txt masks/occ_<run>_*.txt`.
+4. **Distortion map.** `python3 prep/newruns.py list config/prep_pp_ana591.cfg "" <run>` prints, among information lines, the `fwd ...` line(s) of the run from
+   the InitRun logs. Put the `fwd` lines in a list and submit it with `prep.job` (35–50 min per map). If it prints several lines (`_k0`, `_k1`, ...:
+   the space-charge scale varies by more than 6% in the run), also write the segment map:
+   `python3 prep/newruns.py segmap "" <run> > maps/fwd<run>_2026p007_segmap.txt`.
+5. **Merge shift.** Add a line `<run> 8 <comment>` to `tables/tpcshift_2026p007.txt` (8 for every run measured so far).
+6. **Check.** Run 16 chunks of 200 events with `SPECIES="pi+ pi-"` on 8 segments and look at the matched efficiency (0.72–0.84 in the
+   runs done), at `diag/tsdeta.C` (flat), and at the shift with `diag/dzdata.sh`.
+
+The silicon and TPC hit-shift tables of run 79516 are used for all runs (`SHIFT_RUN`); the 2026p007 alignment payloads were the same
+for every p+p run checked. `prep/masks21.sh` does steps 2 and 3 for all runs of the shift table that have no mask.
 - **Diagnostics, `diag/`** (run on the chunk outputs): `trkdiag2.C` (tree of embedded particles with matched track, TPC-seed and
   silicon-seed z0/η), `dzdata.sh` (data-matched merge shift, see above), `tsdz2.C` (TPC − silicon seed z0 per side; coarse shift only),
   `tsdeta.C` (η difference vs |η|, the drift-velocity check), `sidec.C` (silicon seed found / used), `bsplit2.C` (charge-odd and
@@ -313,26 +475,3 @@ The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated ag
 - **`tables/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`:** per-surface TPC hit shift for the TPC alignment of those tags.
 - **`masks/tpcdead_79516.txt`:** TPC dead-pad map: 20,564 pads, built from 5 segments spread over the run.
 - **`config/cuts.h`, `config/binning.h`:** cuts and binning of the V0 efficiency. `binning.h` includes `util/HistogramTools.h`.
-
-## How to run
-
-```bash
-P=<your clone>/TrkEmbedding
-vi $P/config/emb.cfg                         # species, pT and rapidity ranges, release
-cd $P/run; mkdir -p logs /tmp/log_$USER      # Condor output and user-log directories
-condor_submit emb.job LST=lists/all_79516.txt
-```
-
-Submit from `run/`: the job takes the package directory from the directory `condor_submit` is called in (`EMBTOP` in the job
-environment). Options on the command line: `CFG=<config>` (absolute, or relative to the package), `NEV=<events per chunk>`, `MEM=`, `DISK=`.
-
-**Chunk list.** `lists/all_79516.txt` has lines of `run segment chunk`. It covers every 10th segment present in both DST types, with chunks 0–4 of 200 events, for 3,783 segments and 18,915 chunks in total.
-
-**Smoke test first.** Submit a one- or two-line list with `NEV=20`, or run one chunk on the current node: `bash run/job_emb.sh 79516 100 0 5` (run, segment, chunk, events; about 15 minutes). Each log `out/79516/<tag>/log_<tag>.txt` should end with `EMBJOB END ... rc 0` and show:
-- `EMBMERGE3 mask: INTT event memory 30, TPC dead pads 20564`;
-- the `V0DECAYGEN` line with the species and ranges;
-- the `TRKEFF` (charged species) or `EFFEMB` (V0 species) summary lines.
-
-**Cost.** About 3 CPU-h per 200-event chunk (estimated from the earlier V0 production), with a 4 GB memory request.
-
-**Releases.** `REL_RECO` (+ `DBTAG`) for the reconstruction of the embedded events, `REL_SIM` for the simulation and `REL_ANA` for KFParticle and the efficiency (both default to `REL_RECO`); see "Reconstruction release and CDB tag".
