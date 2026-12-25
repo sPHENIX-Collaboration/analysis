@@ -20,9 +20,9 @@ per-run input files that are not in the CDB. **New here: go to "Quick start".**
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
-| `maps/` | static TPC distortion maps `fwd<run>_static_<tag>.root`, segment maps |
-| `tables/` | silicon and TPC hit-shift tables, TPC merge-shift table, drift-velocity table |
-| `masks/` | TPC dead-pad masks `tpcdead_<run>.txt` |
+| `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
+| `tables/` | drift-velocity and merge-shift lines of runs prepared in the clone (not tracked). The tables of the prepared runs and the silicon and TPC hit-shift tables are on shared disk (`SHAREDIR`) |
+| `masks/` | occupancy files and TPC dead-pad masks `tpcdead_<run>.txt` made in the clone (not tracked). The masks of the prepared runs are on shared disk (`SHAREDIR`) |
 | `prep/` | per-run inputs of a new run: `job_prep.sh` + `prep.job` (occupancy, InitRun values, maps), mask and map-list tools |
 | `diag/` | diagnostics run on chunk outputs (merge-shift measurement `dzdata.sh`, bias splits, cluster residuals) |
 | `util/` | `localio.sh` (job I/O on the worker scratch disk), `HistogramTools.h` |
@@ -44,13 +44,13 @@ cd analysis/TrkEmbedding
 ```
 
 **2. Choose a run that is prepared.** The default reconstruction is ana.591 with CDB tag 2026p007. A run can be embedded when it has a
-distortion map, a dead-pad mask and a merge-shift entry; these exist for 44 p+p runs:
+distortion map, a dead-pad mask and a merge-shift entry; these exist for 44 p+p runs, the runs of the merge-shift table (shared directory, see "Per-run inputs"):
 
 ```bash
-grep -v '^#' tables/tpcshift_2026p007.txt | awk '{printf "%s ", $1}'
+T=$PWD; . util/shared.sh; shruns tables/tpcshift_2026p007.txt | tr '\n' ' '      # in the TrkEmbedding directory
 ```
 
-For another run the job stops with `EMBJOB STOP: run <run> not in .../tpcshift_2026p007.txt`; make its inputs first
+For another run the job stops with `EMBJOB STOP: run <run> not in tables/tpcshift_2026p007.txt ...`; make its inputs first
 ("Preparing a run that is not in the list"). For the other reconstructions (ana.585 + 2026p006, ana.581 + 2026p005) only run 79516 has
 inputs ("Reconstruction release and CDB tag").
 
@@ -179,6 +179,7 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
 - **`YMIN`, `YMAX`:** generated rapidity range, flat in y. Default −1.1 to +1.1.
 - **Per-species overrides:** `PTMIN_<key>`, `PTMAX_<key>`, `YMIN_<key>`, `YMAX_<key>`, with `<key>` = `pip`, `pim`, `Kp`, `Km`, `proton`, `antiproton`, `Kshort`, `Lambda`, `Lambda_bar`.
 - **`EMBOUT`:** output directory of the sample, on a shared disk; the chunk directories are written directly into it. Default: `out/<run>/` in the package.
+- **`SHAREDIR`:** shared directory with the maps, segment maps (`maps/`), dead-pad masks (`masks/`), hit-shift tables and per-run tables (`tables/`). Default: `/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared` (`util/shared.sh`). A file in `maps/`, `masks/` or `tables/` of the clone is used first.
 - **`LXY`:** V0 species only, the maximum true decay length L_xy in cm. Default 4.5. The V0 efficiency is for L_xy ≤ LXY.
 - **`XING_X`:** what is embedded at crossings 1–359.
   - `particle` (default): one particle of the chunk's species, as at crossing 0.
@@ -249,10 +250,10 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
   tables) exist for run 79516 only; there is no merge-shift table for this tag (script default 7).
 
 - **Inputs chosen from the tag** (by `job_emb.sh`; the job stops if a non-p005 tag has no tables, rather than running with a wrong geometry):
-  - silicon hit shift `tables/shift_table_<run>_<tag>.txt` (`sim/SiG4Shift.h`); 2026p005 uses `shift_table_<run>.txt`;
+  - silicon hit shift `tables/shift_table_<run>_<tag>.txt` (`sim/SiG4Shift.h`); 2026p005 uses `shift_table_<run>.txt`. The hit-shift tables are looked for in `tables/` of the clone and then of the shared directory;
   - TPC hit shift `tables/tpc_shift_table_<run>_<tag>.txt` (`sim/TpcG4Shift.h`, one transform per Acts TPC surface, 48 layers × 144 × 2 sides).
     2026p005 has no TPC alignment and no table. 2026p006 and 2026p007 move the TPC surfaces by ~3 mm RMS (up to 5.5 mm);
-  - static distortion map `maps/fwd<run>_static_<tag>.root`, else `fwd<run>_static.root`;
+  - static distortion map `fwd<run>_static_<tag>.root`, else `fwd<run>_static.root`, looked for in `maps/` of the clone and then in `maps/` of the shared directory `SHAREDIR`;
   - tables of another run with `SHIFT_RUN` (default 79516); `SIMSHIFTOVR` / `SIMTPCSHIFTOVR` (`none` = no TPC shift) / `SIMDISTOVR` for tests.
   - The chosen tables and map are printed in the `EMBJOB config` line of the chunk log; pass 1 prints `SIG4SHIFT` and `TPCG4SHIFT` summaries.
 - **How the inputs were made.**
@@ -286,18 +287,24 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
 ## Per-run inputs for ana.591 + 2026p007: all p+p runs
 
 The 44 p+p runs prepared so far (79516–81609) each need their own drift velocity, distortion map(s), merge time shift and dead-pad mask.
-The tables, the 55 maps (about 66 MB) and the masks are in the repository; the list below rebuilds the maps.
+None of these inputs is in the repository. The maps (about 1.2 MB each), the segment maps, the masks (0.2–0.3 MB each), the hit-shift tables
+and the two per-run tables (drift velocity, merge shift) are on shared disk, in
+`/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared` (`maps/`, `masks/`, `tables/`, read-only; default set in `util/shared.sh`, `SHAREDIR` in the
+configuration selects another directory). `job_emb.sh` takes a file from `maps/`, `masks/` or `tables/` of the clone if it exists there and from
+the shared directory otherwise. A run is looked up in a per-run table of the clone first and in the shared table second.
+`config/shared_inputs.md5` lists the shared files with their checksums, except the two per-run tables, which grow with every new run
+(`cd <shared directory>; md5sum -c <clone>/TrkEmbedding/config/shared_inputs.md5`); the items below say how each kind is rebuilt.
 
-- **Drift velocity, `tables/vdrift_2026p007.txt`.** CDB value per run (`TpcReadoutInit`, made with `prep/vdtab.C`): 0.0073840 cm/ns for 79516, 0.0073430 cm/ns for 79529, 0.0073526 cm/ns for 79571, 0.0073660 cm/ns for 79572;
+- **Drift velocity, `tables/vdrift_<tag>.txt` of the shared directory** (2026p007: all prepared runs; 2026p005 and 2026p006: run 79516 only, 0.0073840 cm/ns)**.** CDB value per run (`TpcReadoutInit`, made with `prep/vdtab.C`): 0.0073840 cm/ns for 79516, 0.0073430 cm/ns for 79529, 0.0073526 cm/ns for 79571, 0.0073660 cm/ns for 79572;
   0.0076101 cm/ns for the other 40 runs. `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's
   z distortion, and stops for an ana.591 run that is not in the table. The simulation drifts with the run's CDB velocity, so a map built with
   another velocity has a z scale error: TPC-seed η − silicon-seed η = −(Δv/v)·tanh η, an η-dependent charge-odd pT bias of about ±2%, and a
   merge shift that looks run dependent (15 instead of 8).
-- **Maps, `maps/fwd<run>_static_2026p007*.root`** (55 maps, rebuilt 2026-12-22/23 **with the TPC survey position**). Rebuild with
+- **Maps, `maps/fwd<run>_static_2026p007*.root` of the shared directory** (55 maps, rebuilt 2026-12-22/23 **with the TPC survey position**). Rebuild with
   `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `prep` (about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with
   the values read from the ana.591 reco `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...` prints
   the lines from the `prep/logs/initrun_*` files). Runs whose kEff samples span more than 6% (80858, 80859, 80878, 80891, 81556, 81600) have several kEff-bin maps
-  `_k<j>`; `maps/fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from `newruns.py segmap`) tells `job_emb.sh` which one a
+  `_k<j>`; the segment map `fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from `newruns.py segmap`; kept next to the maps and looked for in the same way) tells `job_emb.sh` which one a
   segment uses.
   - **TPC survey position (`[emb-tilt]` in `fwdmapr.C`, default on since 2026-12-24; `FWDTILT=0` switches it off).** The reconstruction's
     drift model (`PHGarfield`, `use_survey_geometry`) samples the magnetic field with the TPC at its survey position (rotation about x
@@ -307,9 +314,10 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
     closure. With the survey position (7 runs, 16 or 8 chunks each): cluster displacement ≤ 0.12 mm, sin φ coefficient within ±0.4% in
     every pT bin, efficiency unchanged. The maps of the other tags (`fwd79516_static.root`, `fwd79516_static_2026p006.root`)
     were NOT rebuilt and still lack it.
-- **TPC merge time shift, `tables/tpcshift_2026p007.txt`** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
+- **TPC merge time shift, `tables/tpcshift_2026p007.txt` of the shared directory** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
   `job_emb.sh` takes, in this order: `TPCSHIFT=` in the config, argument 6, the table of the CDB tag, 7 for tags without a table. A run
-  missing from an existing table stops the job. The chunk log prints `EMBJOB TPC time-bin shift N (source)`. **All 44 runs use 8.**
+  missing from an existing table stops the job. Each of the tags 2026p005, 2026p006 and 2026p007 has a table; those of 2026p005 and
+  2026p006 list run 79516 only, with 7 (the value used before these tables existed; not re-measured with the data-matched method). The chunk log prints `EMBJOB TPC time-bin shift N (source)`. **All 44 runs use 8.**
   - Basis: the shift at which embedded pions have the same TPC-cluster z relative to the silicon-seed line as DATA tracks of the same
     events (`diag/dzdata.sh`, macros `cldat.C` + `dzana.C`, on existing chunk outputs). Measured on 13 runs: 8.2–8.6 in every run,
     mean 8.4, the same for the 795xx runs and the later ones. The earlier target "embedded TPC-seed z0 − silicon-seed z0 = 0"
@@ -318,7 +326,7 @@ The tables, the 55 maps (about 66 MB) and the masks are in the repository; the l
   - The shift is an integer, so about 0.4 time bins (0.17 cm) remain in every run. Runs without embedded chunks (about 30) are set to 8 by
     analogy. Re-measure with `dzdata.sh` after any map rebuild; a diagnostic macro that builds the tracking geometry must set
     `G4TPC::sampa_tzero_bias` (0 at the seeding step, release default −65 ns at the track fit; `dzdata.sh` env `DZBIAS`).
-- **Dead-pad masks, `masks/tpcdead_<run>.txt`:** every run of the shift table has one (5 occupancy segments spread over the produced
+- **Dead-pad masks, `masks/tpcdead_<run>.txt` of the shared directory:** every run of the shift table has one (5 occupancy segments spread over the produced
   segments, then `prep/mkmask.py`; `prep/masks21.sh [dry]` does this for all runs of the table that lack a mask).
   - `TPCDEAD=cdb` in the config (default `own`) uses instead the CDB `TPC_DEADCHANNELMAP` payload of the run, converted once with
     `prep/cdbdead.sh [tag] [runs]` into `masks/cdb/tpcdead_<run>_<tag>.txt` (not in the repository); the job stops if the file is
@@ -345,7 +353,8 @@ about 45 min); the check of step 6 takes about 3 h more. All commands are given 
 The sequence was run as written here, in a fresh export of the package, for run 79566 on 2026-12-25.
 
 1. **Drift velocity.** In ana.591: `root -l -b -q 'prep/vdtab.C("runs.txt","vd_new.txt")'` with the run numbers in `runs.txt`; append the
-   lines of `vd_new.txt` to `tables/vdrift_2026p007.txt`.
+   lines of `vd_new.txt` to `tables/vdrift_2026p007.txt` in the clone: `grep -v '^#' vd_new.txt >> tables/vdrift_2026p007.txt`. The file need
+   not exist before and holds only the runs prepared in the clone; the scripts look a run up there first and in the shared table second.
 2. **Occupancy and InitRun values.** Write a list with five lines `occ <run> <segment> 300 config/prep_pp_ana591.cfg`, for five segments
    spread over the whole run (not neighbouring segments: readout channels switch on and off during a run), and submit it from `prep/`:
    `mkdir -p logs /tmp/log_$USER; condor_submit prep.job LST=<list>` (about 30 min). Each job writes `masks/occ_<run>_<seg>.txt` and
@@ -355,7 +364,10 @@ The sequence was run as written here, in a fresh export of the package, for run 
    the InitRun logs. Put the `fwd` lines in a list and submit it with `prep.job` (35–50 min per map). If it prints several lines (`_k0`, `_k1`, ...:
    the space-charge scale varies by more than 6% in the run), also write the segment map:
    `python3 prep/newruns.py segmap "" <run> > maps/fwd<run>_2026p007_segmap.txt`.
-5. **Merge shift.** Add a line `<run> 8 <comment>` to `tables/tpcshift_2026p007.txt` (8 for every run measured so far).
+   The map job writes `maps/<name>.root` in the clone. `job_emb.sh` looks in the clone before the shared directory, for maps,
+   segment maps and masks alike, so the files made in steps 3 and 4 are used as they are; nothing has to be copied.
+5. **Merge shift.** Add a line `<run> 8 <comment>` to `tables/tpcshift_2026p007.txt` in the clone (same rule as for the drift velocity;
+   8 for every run measured so far).
 6. **Check.** Run about 16 chunks of 200 pions on segments spread over the run (2–3 h per chunk, about 100 MB each):
 
    ```
@@ -421,7 +433,7 @@ for every p+p run checked. `prep/masks21.sh` does steps 2 and 3 for all runs of 
      - silicon and TPC hits shifted to the alignment of the pass-2 tag (`SiG4Shift.h`, `TpcG4Shift.h`).
 3. **Pass 2** (`REL_RECO`, its CDB tag and the macro set of that data production, see above).
    - **Merge:** the seeding macro of the set (`poly_emb*.C`) merges the simulated hits into the data with `EmbMerge3.h`, including:
-     - TPC pedestal 74.4 ADC, ZS thresholds 10/20/20 ADC, time-bin shift from `tables/tpcshift_<tag>.txt` (8 for the 2026p007 p+p runs; 7 for tags without a table);
+     - TPC pedestal 74.4 ADC, ZS thresholds 10/20/20 ADC, time-bin shift from `tables/tpcshift_<tag>.txt` (8 for the 2026p007 p+p runs; 7 for run 79516 with 2026p005 and 2026p006);
      - **masking:**
        - embedded TPC hits on the dead pads listed in `masks/tpcdead_<run>.txt` are dropped;
        - embedded INTT hits on half-ladders with no data hits in the current and previous 30 events are dropped.
@@ -508,8 +520,8 @@ The `Dplus` mode (D+- -> K pi pi) is described first; it is the one validated ag
 
 ## Input files that are not in the CDB
 
-- **`maps/fwd79516_static.root`:** static TPC distortion map for run 79516 (ana.585 / 2026p005), used in pass 1; `fwd79516_static_2026p006.root`, `fwd79516_static_2026p007.root` for those tags.
-- **`tables/shift_table_79516.txt`:** per-sensor MVTX/INTT hit shift (data alignment vs simulation geometry), from run 79516, CDB 2026p005; `shift_table_79516_2026p006.txt`, `shift_table_79516_2026p007.txt` for those tags.
-- **`tables/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`:** per-surface TPC hit shift for the TPC alignment of those tags.
-- **`masks/tpcdead_79516.txt`:** TPC dead-pad map: 20,564 pads, built from 5 segments spread over the run.
+- **`maps/fwd79516_static.root`** (shared directory)**:** static TPC distortion map for run 79516 (ana.585 / 2026p005), used in pass 1; `fwd79516_static_2026p006.root`, `fwd79516_static_2026p007.root` for those tags.
+- **`tables/shift_table_79516.txt`** (shared directory)**:** per-sensor MVTX/INTT hit shift (data alignment vs simulation geometry), from run 79516, CDB 2026p005; `shift_table_79516_2026p006.txt`, `shift_table_79516_2026p007.txt` for those tags.
+- **`tables/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`** (shared directory)**:** per-surface TPC hit shift for the TPC alignment of those tags.
+- **`masks/tpcdead_79516.txt`** (shared directory)**:** TPC dead-pad map: 20,564 pads, built from 5 segments spread over the run.
 - **`config/cuts.h`, `config/binning.h`:** cuts and binning of the V0 efficiency. `binning.h` includes `util/HistogramTools.h`.

@@ -77,7 +77,7 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
     std::cout << "SIM1 MVTX misalignment + INTT survey geometry ON" << std::endl; }
   G4Init(); G4Setup();
   if (getenv("SIMSHIFT")) se->registerSubsystem(new SiG4Shift(getenv("SIMSHIFT")));  // [emb-shift] move MVTX/INTT G4 hits to the aligned sensors
-  if (getenv("SIMTPCSHIFT")) se->registerSubsystem(new TpcG4Shift(getenv("SIMTPCSHIFT")));  // [emb-align] move TPC G4 hits by I*A^-1 of the TPC alignment
+  if (getenv("SIMTPCSHIFT") && getenv("SIMTPCSHIFT")[0]) se->registerSubsystem(new TpcG4Shift(getenv("SIMTPCSHIFT")));  // empty = no TPC table for the tag (2026p005, SIMTPCSHIFTOVR=none)  // [emb-align] move TPC G4 hits by I*A^-1 of the TPC alignment
   Mvtx_Cells(); Intt_Cells(); TPC_Cells(); Micromegas_Cells();
   se->registerInputManager(new Fun4AllDummyInputManager("JADE"));
   auto* o = new Fun4AllDstOutputManager("SIMOUT", out);

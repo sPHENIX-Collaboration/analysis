@@ -4,7 +4,7 @@
 E=${EMBTOP:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}; E=$(cd "$E" && pwd) || exit 2; X=$E/diag; P=$E/prep; mkdir -p $X $P/newseg $P/logs /tmp/log_$USER; D=$X/masks21.txt; echo "start $(date)" > $D
 TR=/sphenix/lustre01/sphnxpro/production/run3pp/physics/ana591_2026p007_v001/DST_TRKR_TRACKS
 ls /gpfs/mnt/gpfs02/sphenix/user/phnxbld > /dev/null 2>&1 || { echo "STOPMASK21 GPFS02 stale" >> $D; exit 1; }
-RUNS=$(comm -23 <(awk '$1 !~ /#/ {print $1}' $E/tables/tpcshift_2026p007.txt | sort) <(ls $E/masks | grep -o "^tpcdead_[0-9]*\.txt" | grep -o "[0-9]*" | sort) | tr '\n' ' '); echo "runs without mask ($(echo $RUNS | wc -w)): $RUNS" >> $D
+RUNS=$(comm -23 <(SHF_TOP=$E; . $E/util/shared.sh; shruns tables/tpcshift_2026p007.txt) <(SHF_TOP=$E; . $E/util/shared.sh; ls $E/masks $SHAREDIR/masks 2>/dev/null | grep -o "^tpcdead_[0-9]*\.txt" | grep -o "[0-9]*" | sort -u) | tr '\n' ' '); echo "runs without mask ($(echo $RUNS | wc -w)): $RUNS" >> $D
 cd $P; > occ21.lst
 for R in $RUNS; do ls $TR/$R | sed -n 's/.*-\([0-9]*\)\.root$/\1/p' | awk '{print $1+0}' | sort -n > newseg/$R.txt; n=$(wc -l < newseg/$R.txt); [ $n -ge 50 ] || { echo "SEGBAD $R: $n track segments" >> $D; continue; }
   s=""; for i in 0 1 2 3 4; do g=$(sed -n "$(( (2*i+1)*n/10 + 1 ))p" newseg/$R.txt); s="$s $g"; [ -e $E/masks/occ_${R}_$(printf %05d $g).txt ] || echo "occ $R $g 300 config/prep_pp_ana591.cfg" >> occ21.lst; done; echo "SEG $R track segments $n occupancy segments$s" >> $D; done

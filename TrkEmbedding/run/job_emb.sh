@@ -89,16 +89,19 @@ TF=$(pfind DST_TRKR_TRACKS); TSEED=$(pfind DST_TRKR_SEED)
 #   per run if present, else of SHIFT_RUN (default 79516). 2026p005 has no TPC alignment (no TPC table) and its silicon table is the
 #   original shift_table_<run>.txt. Other tags without tables stop the job (a mismatch biases pT charge-asymmetrically).
 SR=${SHIFT_RUN:-79516}; SIMSHIFT=""; SIMTPCSHIFT=""
-for r in $RUN $SR; do [ -z "$SIMSHIFT" ] && [ -s $T/tables/shift_table_${r}_$DBT.txt ] && SIMSHIFT=$T/tables/shift_table_${r}_$DBT.txt; [ -z "$SIMTPCSHIFT" ] && [ -s $T/tables/tpc_shift_table_${r}_$DBT.txt ] && SIMTPCSHIFT=$T/tables/tpc_shift_table_${r}_$DBT.txt; done
-if [ "$DBT" = 2026p005 ]; then [ -n "$SIMSHIFT" ] || { SIMSHIFT=$T/tables/shift_table_$RUN.txt; [ -s $SIMSHIFT ] || SIMSHIFT=$T/tables/shift_table_$SR.txt; }; fi
+# [emb-shared] maps, segment maps, masks and hit-shift tables: maps/, masks/, tables/ of the package first (files made here), then the
+# shared directory SHAREDIR (util/shared.sh; config key)
+. $T/util/shared.sh
+for r in $RUN $SR; do [ -z "$SIMSHIFT" ] && [ -s $(shf tables/shift_table_${r}_$DBT.txt) ] && SIMSHIFT=$(shf tables/shift_table_${r}_$DBT.txt); [ -z "$SIMTPCSHIFT" ] && [ -s $(shf tables/tpc_shift_table_${r}_$DBT.txt) ] && SIMTPCSHIFT=$(shf tables/tpc_shift_table_${r}_$DBT.txt); done
+if [ "$DBT" = 2026p005 ]; then [ -n "$SIMSHIFT" ] || { SIMSHIFT=$(shf tables/shift_table_$RUN.txt); [ -s $SIMSHIFT ] || SIMSHIFT=$(shf tables/shift_table_$SR.txt); }; fi
 [ -n "$SIMSHIFTOVR" ] && SIMSHIFT=$SIMSHIFTOVR; [ -n "$SIMTPCSHIFTOVR" ] && SIMTPCSHIFT=$SIMTPCSHIFTOVR; [ "$SIMTPCSHIFTOVR" = none ] && SIMTPCSHIFT=""
 export SIMSHIFT SIMTPCSHIFT
 # static TPC distortion map for pass 1: fwd<run>_static_<tag>.root if present (map from the PolySeeding inputs of that tag), else fwd<run>_static.root
-DIST=$T/maps/fwd${RUN}_static_$DBT.root; [ -s $DIST ] || DIST=$T/maps/fwd${RUN}_static.root; MASK=$T/masks/tpcdead_$RUN.txt
+DIST=$(shf maps/fwd${RUN}_static_$DBT.root); [ -s $DIST ] || DIST=$(shf maps/fwd${RUN}_static.root); MASK=$(shf masks/tpcdead_$RUN.txt)
 case "${TPCDEAD:-own}" in own) ;; cdb) MASK=$T/masks/cdb/tpcdead_${RUN}_${TPCDEADTAG:-tpc_dead_channel_test}.txt ;; *) MASK=$T/masks/TPCDEAD_must_be_own_or_cdb ;; esac   # [emb-deadcdb] dead-pad mask of the embedded hits: own = occupancy mask of the run (default), cdb = CDB TPC_DEADCHANNELMAP payload converted by prep/cdbdead.sh
-SMAP=$T/maps/fwd${RUN}_${DBT}_segmap.txt; if [ -s $SMAP ]; then n=$(awk -v s=$SEG '$1 !~ /^#/ && $1 <= s && s <= $2 {print $3}' $SMAP); [ -n "$n" ] && [ -s $T/maps/$n.root ] && DIST=$T/maps/$n.root; fi   # [emb-591] kEff-bin map of this segment (runs with a large GEM-current spread)
-STAB=$T/tables/tpcshift_$DBT.txt; SHSRC="script default"; [ -n "$6" ] && SHSRC="argument"   # [emb-shift] per-run TPC merge shift: cfg TPCSHIFT > argument 6 > table tables/tpcshift_<tag>.txt > 7 (tags without a table)
-if [ -n "$TPCSHIFT" ]; then SHSRC="config TPCSHIFT"; elif [ -z "$6" ] && [ -s $STAB ]; then s=$(awk -v r=$RUN '$1 == r {print $2}' $STAB); [ -n "$s" ] || { echo "EMBJOB STOP: run $RUN not in $STAB (measure its shift or set TPCSHIFT= in the config)"; exit 2; }; SH=$s; SHSRC="table $(basename $STAB)"; fi
+SMAP=$(shf maps/fwd${RUN}_${DBT}_segmap.txt); if [ -s $SMAP ]; then n=$(awk -v s=$SEG '$1 !~ /^#/ && $1 <= s && s <= $2 {print $3}' $SMAP); [ -n "$n" ] && [ -s $(shf maps/$n.root) ] && DIST=$(shf maps/$n.root); fi   # [emb-591] kEff-bin map of this segment (runs with a large GEM-current spread)
+STAB=tables/tpcshift_$DBT.txt; SHSRC="script default"; [ -n "$6" ] && SHSRC="argument"   # [emb-shift] per-run TPC merge shift: cfg TPCSHIFT > argument 6 > table tables/tpcshift_<tag>.txt > 7 (tags without a table)
+if [ -n "$TPCSHIFT" ]; then SHSRC="config TPCSHIFT"; elif [ -z "$6" ] && shhas $STAB; then s=$(shrun $STAB $RUN); [ -n "$s" ] || { echo "EMBJOB STOP: run $RUN not in $STAB of the package or of $SHAREDIR (prepare the run, or set TPCSHIFT= in the config)"; exit 2; }; SH=$s; SHSRC="table $(basename $STAB)"; fi
 TAG=w${KEY}${RUN}_s${S5}_c${CH}; OD=${EMBOUT:-$T/out/$RUN}/$TAG; mkdir -p $OD; SKIP=$(( CH * N )); SEED=$(( 300000 + (RUN % 1000) * 1000000 + SEG * 10 + CH )); [ -n "$EMBSEED" ] && SEED=$EMBSEED   # [emb-charm] EMBSEED = fixed pass-1 seed (diagnostic: reproduce a chunk made with another seed convention)
 WK=${_CONDOR_SCRATCH_DIR:-/tmp/yz_emb_$$}/work; mkdir -p $WK; cd $WK; cp $T/ana/vtxdump2.C .
 LOG=$(lio_out $OD/log_$TAG.txt); V0=$(lio_out $OD/vtx0_$TAG.txt); VX=$(lio_out $OD/vtxx_$TAG.txt); PAIRS=$(lio_out $OD/pairs_$TAG.root)

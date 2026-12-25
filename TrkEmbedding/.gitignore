@@ -6,6 +6,10 @@
 /prep/occ21.lst
 /masks/occ_*.txt
 /masks/cdb/
+/maps/*.root
+/maps/*_segmap.txt
+/masks/tpcdead_*.txt
+/tables/*.txt
 /diag/dzdata/
 /diag/clres/
 /diag/*.txt

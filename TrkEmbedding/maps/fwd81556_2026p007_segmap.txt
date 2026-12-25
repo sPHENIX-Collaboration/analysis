@@ -1,3 +1,0 @@
-# seg_first seg_last map (ana.591 / 2026p007 kEff bin, from 16 InitRun samples)
-10 2039 fwd81556_static_2026p007_k1
-2040 5339 fwd81556_static_2026p007_k0

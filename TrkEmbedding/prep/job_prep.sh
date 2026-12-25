@@ -43,7 +43,7 @@ else
   [ $REL_RECO = ana.591 ] && export FWDREPLICA=${FWDREPLICA:-2}   # [emb-591] forward drift with the static field (FwdStatic591.h); 1 = library-identical copy
   export FWDTILT=${FWDTILT:-1}   # [emb-tilt] TPC survey position in the map, as the PHGarfield of the reconstruction (pp and O+O); 0 = map without it
   [ $REL_RECO = ana.591 ] && [ "$RUN" = 79516 ] && export FWDCMF0=${FWDCMF0:-1.0013996} FWDCMF1=${FWDCMF1:-1.0009003} FWDSKREF=${FWDSKREF:-1.40651}   # [emb-591] 79516: reco CM-field factors (377.056/376.529, 376.868/376.529) and CDB base side-0 kEff of the static kEff field
-  VS=$(awk -v r=$RUN '$1 == r {print $2}' $T/tables/vdrift_$DBT.txt 2>/dev/null); [ -z "$VS" ] && [ $REL_RECO = ana.591 ] && { echo "PREP STOP: no drift velocity for run $RUN in tables/vdrift_$DBT.txt"; exit 2; }; VS=${VS:-0.007384}   # [emb-vd] map time->z with the run's CDB drift velocity (= sim)
+  . $T/util/shared.sh; VS=$(shrun tables/vdrift_$DBT.txt $RUN); [ -z "$VS" ] && { [ $REL_RECO = ana.591 ] || shhas tables/vdrift_$DBT.txt; } && { echo "PREP STOP: no drift velocity for run $RUN in tables/vdrift_$DBT.txt"; exit 2; }; VS=${VS:-0.007384}   # [emb-vd] map time->z with the run's CDB drift velocity (= sim)
   root -l -b -q "fwdmapr.C($RUN,$CM,$K0,$K1,$IFCS,\"cdb\",\"$OUT\",${FWDZSTRIDE:-1},1.5625,$VS)" > log_fwd.txt 2>&1; s1=$?
   # z distortions pointing to the readout plane in the last z bins would push electrons beyond it -> PHG4TpcGeomv2 exit(1) in pass 1
   cp $T/prep/clipz.C .; [ -s $OUT ] && { mv $OUT raw_fwd.root; root -l -b -q "clipz.C(\"raw_fwd.root\",\"$OUT\")" 2>&1 | grep CLIPZ >> log_fwd.txt; }
