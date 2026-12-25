@@ -123,6 +123,8 @@ void jobc_emb591(
 
   Tracking_Reco_SiTpcTrackMatching_run2pp("TRKR_CLUSTER_SEED");
   Tracking_Reco_TrackFit_run2pp("", "TRKR_CLUSTER_SEED");
+  if (getenv("EMBVTXIVF")) TRACKING::use_acts_ivf = true;  // [emb-vtx] VTXSRC=ivf (vertex pre-pass) and VTXRECO=ivf (pass 2); default = the production setting
+  std::cout << "EMBJOBC vertex finder: " << (TRACKING::use_acts_ivf ? "PHActsIterativeVertexFinder (Trkr_Reco.C settings)" : "PHSimpleVertexFinder") << std::endl;
   Tracking_Reco_Vertex_run2pp("TRKR_CLUSTER_SEED");
 
   auto *tpcsiliconqa = new TpcSiliconQA;

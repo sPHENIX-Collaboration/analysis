@@ -110,7 +110,8 @@ condor_submit emb.job LST=lists/my_81566_first200.txt CFG=config/my.cfg
   `NEV=<events per chunk>` (default 200), `MEM=` (default 4GB), `DISK=` (default 4GB).
 - **Cost** (π± chunks of 200 events on Condor): 2–3 h and about 90 MB per chunk for run 79516, 3–3.5 h for 80913 and 81566,
   4.5–7.5 h and about 180 MB for the high-rate run 81556. Charm chunks take longer (candidate step, see "Open charm").
-- Runs without production tracks in the chosen reconstruction (79516 for ana591_2026p007) get their data vertices from a pre-pass
+- **Data vertices.** By default the particles are placed at vertices of the production track file (`VTXSRC`, see "Configuration").
+  Runs without production tracks in the chosen reconstruction (79516 for ana591_2026p007) get their data vertices from a pre-pass
   inside the job (`PREPASS` line in the log, about 12 minutes); nothing to set.
 - All files of a chunk are written on the worker's scratch disk and copied to the output directory when the job ends, so a running
   job shows no output; follow it with `condor_q`.
@@ -180,6 +181,15 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
 - **Per-species overrides:** `PTMIN_<key>`, `PTMAX_<key>`, `YMIN_<key>`, `YMAX_<key>`, with `<key>` = `pip`, `pim`, `Kp`, `Km`, `proton`, `antiproton`, `Kshort`, `Lambda`, `Lambda_bar`.
 - **`EMBOUT`:** output directory of the sample, on a shared disk; the chunk directories are written directly into it. Default: `out/<run>/` in the package.
 - **`SHAREDIR`:** shared directory with the maps, segment maps (`maps/`), dead-pad masks (`masks/`), hit-shift tables and per-run tables (`tables/`). Default: `/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared` (`util/shared.sh`). A file in `maps/`, `masks/` or `tables/` of the clone is used first.
+- **`VTXSRC`:** where the data vertices come from at which the particles are placed.
+  - `prod` (default): the vertex map of the production `DST_TRKR_TRACKS` of the segment, made with `PHSimpleVertexFinder`. A segment without that file gets the pre-pass of `simple`.
+  - `simple`: a pre-pass in the job, the track-fit macro on the production seeds of the chunk's events, with `PHSimpleVertexFinder`. It gives the production vertices back (20 events of run 81566: identical target lists).
+  - `ivf`: the same pre-pass with the Acts iterative vertex finder (`PHActsIterativeVertexFinder`, settings of `Trkr_Reco.C`). ana.591 macros only; with another release the job stops (rc 2).
+  - The pre-pass adds about 10 minutes to a chunk (run 81566).
+- **`VTXRECO`:** the vertex finder of pass 2, `simple` or `ivf`. Default: the finder of the target vertices, i.e. `simple` for `VTXSRC=prod` and `simple`, `ivf` for `VTXSRC=ivf`.
+  - The job stops (rc 2) if `VTXRECO` names the other finder: the particle would sit at a vertex of one finder in an event reconstructed with the other.
+  - The data production used `PHSimpleVertexFinder`. A sample made with `ivf` applies only to data re-vertexed with the iterative finder.
+  - The chunk log names both: `EMBJOB data vertices from <file> | VTXSRC=..., <finder> | pass 2 vertex finder (VTXRECO=...): <finder>`.
 - **`LXY`:** V0 species only, the maximum true decay length L_xy in cm. Default 4.5. The V0 efficiency is for L_xy ≤ LXY.
 - **`XING_X`:** what is embedded at crossings 1–359.
   - `particle` (default): one particle of the chunk's species, as at crossing 0.
@@ -423,7 +433,7 @@ for every p+p run checked. `prep/masks21.sh` does steps 2 and 3 for all runs of 
 - **Crossings 1–359:** one particle at a random vertex with at least 2 tracks.
 
 **Steps.**
-1. **Vertex dump** (`REL_ANA`). `ana/vtxdump2.C` writes the data vertices of the segment to `vtx0_*` and `vtxx_*`.
+1. **Vertex dump** (`REL_ANA`). `ana/vtxdump2.C` writes the data vertices of the segment to `vtx0_*` and `vtxx_*`. `VTXSRC` sets their source: the production track file, or a pre-pass (`REL_RECO`) with either vertex finder.
 2. **Pass 1** (`REL_SIM`). `sim/sim1_v2l.C` with the generator `V0DecayGen.h` runs once for each crossing set and writes `sim0_*` and `simx_*`. Truth goes to the side files `side0_*` and `sidex_*`.
    - **π±, K±, p, p̄:** one Geant4 primary at the vertex. Geant4 handles the physics, including π/K decays in flight.
    - **K0S, Λ, Λ̄:** decayed by hand into the charged channel (π⁺π⁻, pπ⁻, p̄π⁺), with true L_xy ≤ LXY.
@@ -437,7 +447,7 @@ for every p+p run checked. `prep/masks21.sh` does steps 2 and 3 for all runs of 
      - **masking:**
        - embedded TPC hits on the dead pads listed in `masks/tpcdead_<run>.txt` are dropped;
        - embedded INTT hits on half-ladders with no data hits in the current and previous 30 events are dropped.
-   - **Tracking:** the track-fit macro of the set (`jobc_emb*.C`) reconstructs the tracks and writes the embedded DST `emb_*`.
+   - **Tracking:** the track-fit macro of the set (`jobc_emb*.C`) reconstructs the tracks and writes the embedded DST `emb_*`. Its vertex finder is set by `VTXRECO` (default `PHSimpleVertexFinder`, as in the production).
 4. **Analysis** (outputs `eff0_*` for crossing 0 and `effx_*` for crossings 1–359).
    - **π±, K±, p, p̄: single-track efficiency** (`ana/trkeff.C`, `REL_ANA`).
      - **Match:** a generated particle is matched to the closest fitted track (`SvtxTrackMap`) with the same charge, |Δφ| < 0.03, |Δη| < 0.03 and |pT/pT_true − 1| < 0.15.

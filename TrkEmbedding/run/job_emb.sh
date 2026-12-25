@@ -117,6 +117,13 @@ t0=$(date +%s); st=0
 #   EMBDATAONLY=1 data only: no pass 1, pass 2 without embedded hits, no efficiency / KFParticle step
 [ "${EMBNODATA:-0}" = 0 ] && unset EMBNODATA; [ "${EMBDATAONLY:-0}" = 0 ] && unset EMBDATAONLY
 [ -n "$EMBNODATA" ] && [ -n "$EMBDATAONLY" ] && { echo "EMBJOB STOP: EMBNODATA and EMBDATAONLY are both set; choose one" >> $LOG; st=2; }
+# [emb-vtx] VTXSRC: where the data vertices come from at which the particles are placed (see the vertex block below)
+VTXSRC=${VTXSRC:-prod}; case "$VTXSRC" in prod|simple) ;; ivf) [ "$RSET" = ana591_2026p007 ] || { echo "EMBJOB STOP: VTXSRC=ivf needs the ana591_2026p007 macros (REL_RECO=ana.591); Trkr_Reco.C of the older releases has no iterative vertex finder" >> $LOG; st=2; } ;; *) echo "EMBJOB STOP: VTXSRC must be prod, simple or ivf (got '$VTXSRC')" >> $LOG; st=2 ;; esac
+# VTXRECO: vertex finder of the track-fit pass of pass 2 (simple = PHSimpleVertexFinder, ivf = Acts iterative vertex finder). Default: the
+# finder that made the target vertices; the job stops if the two differ.
+VTGT=simple; [ "$VTXSRC" = ivf ] && VTGT=ivf; VTXRECO=${VTXRECO:-$VTGT}
+case "$VTXRECO" in simple|ivf) [ "$VTXRECO" = "$VTGT" ] || { echo "EMBJOB STOP: VTXRECO=$VTXRECO (vertex finder of pass 2) differs from the finder of the target vertices (VTXSRC=$VTXSRC: $VTGT); use VTXSRC=ivf with VTXRECO=ivf, VTXSRC=prod or simple with VTXRECO=simple, or leave VTXRECO unset" >> $LOG; st=2; } ;;
+  *) echo "EMBJOB STOP: VTXRECO must be simple or ivf (got '$VTXRECO')" >> $LOG; st=2 ;; esac
 [ -n "$EMBNODATA" ] && { export EMBNODATA; echo "EMBJOB EMBNODATA=$EMBNODATA: simulation only (all data hits removed after the merge; data crossing, strobe and dead masks kept)" >> $LOG; }
 [ -n "$EMBDATAONLY" ] && echo "EMBJOB EMBDATAONLY=$EMBDATAONLY: data only (no pass 1, no embedded hits, no efficiency step)" >> $LOG
 [ "${EMBTIER2:-0}" = 0 ] && unset EMBTIER2; [ -n "$EMBTIER2" ] && { export EMBTIER2; echo "EMBJOB EMBTIER2=$EMBTIER2: pass 2 accepts TPC tracks in crossings without a silicon vertex (diagnostic, ana.591 macros only; not the production setting)" >> $LOG; }   # [emb-ref]
@@ -127,25 +134,28 @@ t0=$(date +%s); st=0
 [ -n "$SIMSHIFT" ] && [ -s $SIMSHIFT ] || { echo "EMBJOB STOP: no silicon shift table for CDB $DBT (tables/shift_table_<run>_$DBT.txt)" >> $LOG; st=2; }
 [ "$DBT" = 2026p005 ] || [ -n "$SIMTPCSHIFT" ] || [ "$SIMTPCSHIFTOVR" = none ] || { echo "EMBJOB STOP: no TPC shift table for CDB $DBT (tables/tpc_shift_table_<run>_$DBT.txt; SIMTPCSHIFTOVR=none to run without)" >> $LOG; st=2; }
 [ -s $IN ] || { echo "EMBJOB STOP: no data DST $IN" >> $LOG; st=2; }
-# data vertices (vtxdump2.C) from the production DST_TRKR_TRACKS of the reconstruction release; if missing, from a pre-pass:
+# data vertices (vtxdump2.C). VTXSRC=prod (default): vertex map of the production DST_TRKR_TRACKS of the reconstruction release
+# (PHSimpleVertexFinder). If that file is missing, or with VTXSRC=simple (PHSimpleVertexFinder) or VTXSRC=ivf (Acts iterative vertex
+# finder with the Trkr_Reco.C settings; ana.591 macros only), the vertices come from a pre-pass. Pass 2 uses the same finder (VTXRECO).
 #   production DST_TRKR_SEED exists -> track fit + vertexing only ($JM on the seed segment, chunk events +- 20)
 #   otherwise                       -> data-only reconstruction of the chunk ($PM + $JM, no embedded hits)
 # vtxdump2.C matches events by sequence number; events without tracks get ok = 0 (no target).
-if [ $st = 0 ] && [ -z "$TF" ]; then
+PWHY="no production DST_TRKR_TRACKS ($TTAG)"; [ -n "$TF" ] && PWHY="VTXSRC=$VTXSRC"; VFIND="production vertex map (PHSimpleVertexFinder)"
+if [ $st = 0 ] && { [ -z "$TF" ] || [ "$VTXSRC" != prod ]; }; then VFIND="pre-pass with PHSimpleVertexFinder"; [ "$VTXSRC" = ivf ] && VFIND="pre-pass with PHActsIterativeVertexFinder"
  DREF=$(lio_out $OD/dataref_$TAG.root); [ "${KEEP_DATAREF:-0}" = 1 ] || DREF=$WK/dataref_$TAG.root
  ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO > /dev/null 2>&1; mkdir p0; cd p0; cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h .
-   unset SIMDST SIMDST2; t1=$(date +%s); s1=-; t2=$t1
+   unset SIMDST SIMDST2; t1=$(date +%s); s1=-; t2=$t1; if [ "$VTXSRC" = ivf ]; then export EMBVTXIVF=1; fi
    if [ -n "$TSEED" ]; then JS=$(( SKIP > 20 ? SKIP - 20 : 0 )); echo $TSEED > jc.list; MODE="jobC on production seeds $(basename $TSEED)"
      EMBJCSKIP=$JS root.exe -q -b "$JM.C($(( N + 40 )),\"TRK_data-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?
    else MODE="data-only reconstruction"
      EMBSKIP=$SKIP root.exe -q -b "$PM.C($N,\"$IN\",\"SEED_data-$R8-$S5.root\",\"$DBT\")" > log_poly.txt 2>&1; s1=$?; t2=$(date +%s)
      echo SEED_data-$R8-$S5.root > jc.list; root.exe -q -b "$JM.C($N,\"TRK_data-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?; fi
    mv TRK_data-$R8-$S5.root $DREF 2>/dev/null; rm -f SEED_data-$R8-$S5.root
-   echo "PREPASS no production DST_TRKR_TRACKS ($TTAG): $MODE | poly rc $s1 $(( t2 - t1 )) s | jobc rc $s2 $(( $(date +%s) - t2 )) s"
+   echo "PREPASS $PWHY: $MODE | poly rc $s1 $(( t2 - t1 )) s | jobc rc $s2 $(( $(date +%s) - t2 )) s"
    grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt 2>/dev/null | sort | uniq -c | head -4 | cut -c1-200 ) >> $LOG 2>&1
  TF=$DREF; [ -s $TF ] || { echo "EMBJOB STOP: vertex pre-pass gave no output" >> $LOG; st=2; }
 fi
-echo "EMBJOB data vertices from $TF" >> $LOG
+echo "EMBJOB data vertices from $TF | VTXSRC=$VTXSRC, $VFIND | pass 2 vertex finder (VTXRECO=$VTXRECO): $( [ "$VTXRECO" = ivf ] && echo PHActsIterativeVertexFinder || echo PHSimpleVertexFinder )" >> $LOG
 [ $st = 0 ] && ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; root -l -b -q "vtxdump2.C(\"$IN\",\"$TF\",\"$V0\",\"$VX\")" 2>&1 | grep "VTXDUMP2\| error" ) >> $LOG 2>&1
 tail -n +$(( SKIP + 1 )) $V0 | head -$N > v0_chunk.txt; tail -n +$(( SKIP + 1 )) $VX | head -$N > vx_chunk.txt; [ $st = 0 ] && { [ -s v0_chunk.txt ] || { echo "EMBJOB STOP: no events" >> $LOG; st=3; }; }
 SIMK="0 x"; [ -n "$PYM" ] && SIMK="x"; [ -n "$EMBDATAONLY" ] && SIMK=""   # [emb-ref] data only: no pass 1
@@ -172,9 +182,10 @@ if [ $st = 0 ]; then
    [ -n "$PYM" ] && export SIMDST=$SX EMBX0FILE=$WK/nox0.txt
    [ -n "$EMBDATAONLY" ] && { unset SIMDST SIMDST2; echo "EMBJOB EMBDATAONLY: pass 2 without embedded hits"; }   # [emb-ref] no SIMDST -> EmbMerge3 is not registered
    root.exe -q -b "$PM.C($N,\"$IN\",\"SEED_$TAG-$R8-$S5.root\",\"$DBT\")" > log_poly.txt 2>&1; s1=$?; t2=$(date +%s)
+   if [ "$VTXRECO" = ivf ]; then export EMBVTXIVF=1; fi
    echo SEED_$TAG-$R8-$S5.root > jc.list; root.exe -q -b "$JM.C($N,\"TRK_$TAG-$R8-$S5.root\",\"$DBT\",\"jc.list\")" > log_jobc.txt 2>&1; s2=$?
    mv TRK_$TAG-$R8-$S5.root $EMB 2>/dev/null
-   echo "PROD $TAG poly rc $s1 $(( t2 - t1 )) s | jobc rc $s2 $(( $(date +%s) - t2 )) s"; grep -h "EMBMERGE\|EMBPROD\|EMBSKIP\|ConfigurePTCorrectedField\|final kEff" log_poly.txt | grep -v "EMBMERGE. ev " | head -12 | cut -c1-220
+   echo "PROD $TAG poly rc $s1 $(( t2 - t1 )) s | jobc rc $s2 $(( $(date +%s) - t2 )) s"; grep -h "EMBMERGE\|EMBPROD\|EMBSKIP\|ConfigurePTCorrectedField\|final kEff" log_poly.txt | grep -v "EMBMERGE. ev " | head -12 | cut -c1-220; grep -h -m1 "EMBJOBC vertex finder" log_jobc.txt
    grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt | sort | uniq -c | head -4 | cut -c1-200 ) >> $LOG 2>&1
  [ -s $EMB ] || { echo "EMBJOB STOP: no embedded output" >> $LOG; st=5; }
 fi
