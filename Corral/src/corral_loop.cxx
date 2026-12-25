@@ -141,7 +141,7 @@ void corral::Loop(){
 		TString gsrc	= getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
 		TString gname	= DedxGateGraphs(gsrc,gGateLo,gGateHi,GATE_PMIN,GATE_PMAX,gatePmin);
 		if (gname==""){ cout<<"corral::Loop -- cannot read the dE/dx gates "<<DedxGatesFile(gsrc)<<" (\"oldpid\" runs without them), exit"<<endl; exit(1); }
-		cout<<"corral::Loop -- PID: stabilized dE/dx gates from "<<gname<<" (pi, then p outside K, then K outside p, on dedxStab, "<<GATE_PMIN<<"<p<"<<GATE_PMAX<<"; then d, t on the TPC seed p, outside every other gate, seed pT/A > "<<NUCLEUS_PTA_MIN<<")"<<endl;
+		cout<<"corral::Loop -- PID: stabilized dE/dx gates from "<<gname<<" (pi, then p outside K, then K outside p, on dedxStab, "<<GATE_PMIN<<"<p<"<<GATE_PMAX<<"; then d, t on the TPC seed p, outside every other gate, seed pT/A > "<<NUCLEUS_PTA_MIN<<", quality < "<<NUCLEUS_QUALITY_MAX<<", |dcaxy| < "<<NUCLEUS_DCAXY_MAX<<", |dcaz| < "<<NUCLEUS_DCAZ_MAX<<" cm, track = seed)"<<endl;
 	} else {
 		cout<<"corral::Loop -- PID: legacy (oldpid) -- pi = dedx70s<400 at any momentum, no p or K"<<endl;
 	}
@@ -175,7 +175,8 @@ void corral::Loop(){
 	//---- d and t (2026-12-23, README_PID.md sec 13), asked only of tracks that are not pi, K or p (pidOf = 3, so the split-track code and
 	//---- the light-hadron PID do not change). The gates are drawn on the TPC SEED momentum (the full-track p is often wrong for nuclei knocked
 	//---- out of the material and matched to unrelated silicon hits). Exclusive: in the gate of one nucleus only and in no pi, K, p gate.
-	//---- nucleusBand = the gate alone; nucleusOf = the PID: also seed p below the cap (Species_pmax_pid) and seed pT/A > NUCLEUS_PTA_MIN.
+	//---- nucleusBand = the gate alone; nucleusOf = the PID: also seed p below the cap (Species_pmax_pid), seed pT/A > NUCLEUS_PTA_MIN,
+	//---- and the cuts against knock-out nuclei (NUCLEUS_*_MAX): quality, DCA, full track = TPC seed in phi, eta and p.
 	auto nucleusBand	= [&](int it){		// 0 d, 1 t, -1 neither
 		if (doOldPID || chg[it]==0 || !(dedxStab[it]>0.)) return -1;
 		const double ps	= seedpt[it]*cosh(seedeta[it]);
@@ -192,7 +193,10 @@ void corral::Loop(){
 	auto nucleusOf	= [&](int it, int band){
 		if (band<0) return -1;
 		const int isp	= DedxGateSpecies[3+band];
-		if (seedpt[it]*cosh(seedeta[it])>=Species_pmax_pid[isp] || seedpt[it]<NUCLEUS_PTA_MIN*Species_A[isp]) return -1;
+		if (seedpt[it]*cosh(seedeta[it])>=Species_pmax_pid[isp] || seedpt[it]<NUCLEUS_PTA_MIN*Species_A[isp] || !(quality[it]<NUCLEUS_QUALITY_MAX)) return -1;
+		if (fabs(dcaxy[it])>=NUCLEUS_DCAXY_MAX || fabs(dcaz[it])>=NUCLEUS_DCAZ_MAX) return -1;
+		if (fabs(TVector2::Phi_mpi_pi(phi[it]-seedphi[it]))>=NUCLEUS_DPHI_MAX || fabs(eta[it]-seedeta[it])>=NUCLEUS_DETA_MAX
+		 || fabs(ptot[it]/(seedpt[it]*cosh(seedeta[it]))-1.)>=NUCLEUS_DP_MAX) return -1;		// the full track agrees with its TPC seed
 		return band;
 	};
 	//
@@ -4137,7 +4141,8 @@ void corral::Loop(){
 		else pt->AddText("  CM mask OFF (nocmmask)");
 		if (doOldPID) pt->AddText("  PID: legacy (oldpid), #pi = dedx70s < 400");
 		else pt->AddText(Form("  PID: dedxStab gates, #pi>p>K, p not in K, K not in p; p_{max} %.1f/%.1f/%.1f", Species_pmax_pid[0], Species_pmax_pid[2], Species_pmax_pid[1]));
-		if (!doOldPID) pt->AddText(Form("  d, t: seed p, in no other gate, seed p_{T}/A > %.2f; seed p_{max} %.2f/%.2f; pair p_{T} min %.2f/%.2f GeV/c",NUCLEUS_PTA_MIN,Species_pmax_pid[kSpeciesDeuteron],Species_pmax_pid[kSpeciesTriton],Species_ptmin[kSpeciesDeuteron],Species_ptmin[kSpeciesTriton]));
+		if (!doOldPID) pt->AddText(Form("  d, t: seed p, in no other gate, seed p_{T}/A > %.2f, quality < %.0f; seed p_{max} %.2f/%.2f; pair p_{T} min %.2f/%.2f GeV/c",NUCLEUS_PTA_MIN,NUCLEUS_QUALITY_MAX,Species_pmax_pid[kSpeciesDeuteron],Species_pmax_pid[kSpeciesTriton],Species_ptmin[kSpeciesDeuteron],Species_ptmin[kSpeciesTriton]));
+		if (!doOldPID) pt->AddText(Form("  d, t: |dcaxy| < %.2f, |dcaz| < %.2f cm; track - seed: |d#phi| < %.2f, |d#eta| < %.2f, |p/p_{seed}-1| < %.2f",NUCLEUS_DCAXY_MAX,NUCLEUS_DCAZ_MAX,NUCLEUS_DPHI_MAX,NUCLEUS_DETA_MAX,NUCLEUS_DP_MAX));
 		pt->AddText(Form("  pairs: p_{T} min #pi %.2f, K %.2f, p/#bar{p} %.2f GeV/c", Species_ptmin[0], Species_ptmin[1], Species_ptmin[2]));
 		pt->AddText(doIsoVtx ? Form("  isolated vertices only: no other vertex within #pm%d crossings, |#Deltaz| < %.0f cm (%ld rows skipped)",valIsoNX,valIsoDZ,nSkippedIso) : "  isolated-vertex selection OFF");
 		pt->AddText(doSegVeto ? Form("  segment veto ON: %ld rows of %zu listed segments skipped",nSkippedSegVeto,segVeto.size()) : "  segment veto OFF");

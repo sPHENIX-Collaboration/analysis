@@ -186,20 +186,29 @@
 	static const double		SIPHIMASK_HI[NSIPHIMASK]	= { 83.,115., -18., -2., 31., 47., 57., 161.};
 	//---- pair-type cuts per species (full-track pT). p, pbar 0.4 (README_PID sec 10.1, spallation; STAR PTLL); d, t: pT/A > NUCLEUS_PTA_MIN,
 	//---- below it most nuclei are knocked out of the beam pipe and detectors (dedxStabilizer README 2.8)
-	static const double NUCLEUS_PTA_MIN					= 0.5;				// GeV/c per nucleon; the PID asks the same of the TPC seed pT
+	static const double NUCLEUS_PTA_MIN					= 0.35;				// GeV/c per nucleon; the PID asks the same of the TPC seed pT
+	//---- 2026-12-25 (user): cuts for d, t only, against nuclei knocked out of the material (README_PID.md sec 13): a good fit, a small DCA,
+	//---- and the full track must agree with its TPC seed (most knock-out nuclei are matched to unrelated silicon hits)
+	static const double NUCLEUS_QUALITY_MAX				= 5.;				// chi2/ndf of the full track
+	static const double NUCLEUS_DCAXY_MAX				= 0.05;				// cm
+	static const double NUCLEUS_DCAZ_MAX				= 0.1;				// cm
+	static const double NUCLEUS_DPHI_MAX				= 0.05;				// rad, track - seed
+	static const double NUCLEUS_DETA_MAX				= 0.04;				// track - seed
+	static const double NUCLEUS_DP_MAX					= 0.1;				// abs(p/p_seed - 1)
 	//                                                          pi    K     p     n     d                  t                  K0s   La    Lbar
 	static const double Species_ptmin[NSpecies]			= {  0.1,  0.1,  0.4,  0.1,  2*NUCLEUS_PTA_MIN, 3*NUCLEUS_PTA_MIN,  0.1,  0.1,  0.1 };
 	static const double Species_ptmax[NSpecies]			= { 20.1, 20.1, 20.1, 20.1, 20.1,              20.1,              20.1, 20.1, 20.1 };
 	//---- README_PID.md (2026-09-28): ptot cap (GeV/c) for the dE/dx PID (pi 5 = the gates' own limit); V0 entries unused.
-	//---- d, t: the last momentum where the lower gate edge was measured (1.6, 1.95); above it the edge is an extrapolation.
+	//---- d: 1.0, above it the d peak is lost in the proton tail (README_PID.md sec 13; 1.6 until 2026-12-25). t: 1.95, the last momentum
+	//---- where the lower gate edge was measured.
 	//---- pi, K, p caps apply to the full-track p, d and t caps to the TPC seed p (their gates are drawn on it).
-	static const double Species_pmax_pid[NSpecies]		= {  5.0,  0.6,  1.0,  5.0,  1.6,               1.95,               5.0,  5.0,  5.0 };
+	static const double Species_pmax_pid[NSpecies]		= {  5.0,  0.6,  1.0,  5.0,  1.0,               1.95,               5.0,  5.0,  5.0 };
 	//---- 2026-09-30 (user): the rapidity window of each species, abs(y) < Species_yu (YL = -YU) = its whole y reach (p at the
 	//---- cap, pT at the minimum). A pair type uses the window of each of its two species; the y bin width (y1, y2 and dy) is
 	//---- per pair type in PairTypes.h (PairTypes_Info[][3]).
 	//---- 2026-10-05 (user): K 0.65 -> 0.7 (= the V0s), so K-V0 pairs can share a coarse bin width (1.3 only shares 0.05, 0.1).
-	//---- d: reach 0.56 (pT 1.0, p 1.6) -> 0.6 as the protons; t: reach 0.38 -> 0.4
-	static const double Species_yu[NSpecies]			= {  1.0,  0.7,  0.6,  0.6,  0.6,               0.4,                0.7,  0.7,  0.7 };
+	//---- d: reach 0.35 (pT 0.7, seed p 1.0) -> 0.4 (0.6 until 2026-12-25); t: 0.4 (reach 0.52)
+	static const double Species_yu[NSpecies]			= {  1.0,  0.7,  0.6,  0.6,  0.4,               0.4,                0.7,  0.7,  0.7 };
 	//---- 2026-10-11 (user): h+, h- use pseudorapidity over the whole track acceptance, abs(eta) < 1.1 (= the eta fiducial)
 	static const double Hadron_etau						= 1.1;
 	//---- R2yy(dy) from the (y1,y2) map (a cross-check only; physics is (dy,dphi)): the fraction of a (y1,y2) cell of widths w1, w2

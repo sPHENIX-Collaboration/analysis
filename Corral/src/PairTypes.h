@@ -39,7 +39,8 @@
 // ---- request 8G). First study how clean d, dbar are with DCA and seed / full-track momentum cuts (README_SpallationCuts.md). The d, t PID and its QA stay on.
 // ---- 2026-12-24, later (user): the deuteron pairs are back on, + K+dbar, K-dbar, p-dbar, pbar-dbar: 64 pair types.
 // ---- + 3 whole-band test rows (K+K-, K+pbar, K-p): 67.
-// ---- Jobs request 12G (run_m_array.bash; 67 pair types use 8.2 GB). The purity study (README_SpallationCuts.md) is still to do.
+// ---- Jobs request 12G (run_m_array.bash; 67 pair types use 8.2 GB).
+// ---- 2026-12-25 (user): d, dbar: seed pT/A > 0.35, seed p < 1.0 GeV/c, abs(y) < 0.4, + quality, DCA and seed-match cuts (README_PID.md sec 13); pi-d bw 10 -> 20.
 static const int NPairTypes		= 67;
 static const int PairTypes_Info[NPairTypes][5]= {
 	{ kParticleIDPionPlus,     kParticleIDPionMinus   ,10,   4, 0 },	// 0  pi+ pi-                  bw: 1 2 4 5 8 10 20 25 40 50 100
@@ -94,20 +95,20 @@ static const int PairTypes_Info[NPairTypes][5]= {
 //---- light-nucleus pairs, in the order of the pi-p, K-p rows (opposite charge first, conjugates side by side).
 //---- d and dbar are never merged: spallation from the beam pipe makes d, not dbar.
 	{ kParticleIDPionPlus,     kParticleIDAntiDeuteron, 1, 20, 0 },	// 49 pi+ dbar                   bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDPionMinus,    kParticleIDDeuteron    , 1, 10, 0 },	// 50 pi- d                      bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDPionPlus,     kParticleIDDeuteron    , 1, 10, 0 },	// 51 pi+ d                      bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDPionMinus,    kParticleIDDeuteron    , 1, 20, 0 },	// 50 pi- d                      bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDPionPlus,     kParticleIDDeuteron    , 1, 20, 0 },	// 51 pi+ d                      bw: 1 2 4 5 8 10 20 40
 	{ kParticleIDPionMinus,    kParticleIDAntiDeuteron, 1, 20, 0 },	// 52 pi- dbar                   bw: 1 2 4 5 8 10 20 40
 	{ kParticleIDKaonPlus,     kParticleIDAntiDeuteron, 1, 20, 0 },	// 53 K+ dbar (L(1520))          bw: 1 2 4 5 10 20
 	{ kParticleIDKaonMinus,    kParticleIDDeuteron    , 1, 20, 0 },	// 54 K- d (L(1520))             bw: 1 2 4 5 10 20
 	{ kParticleIDKaonPlus,     kParticleIDDeuteron    , 1, 20, 0 },	// 55 K+ d                       bw: 1 2 4 5 10 20
 	{ kParticleIDKaonMinus,    kParticleIDAntiDeuteron, 1, 20, 0 },	// 56 K- dbar                    bw: 1 2 4 5 10 20
-	{ kParticleIDProton,       kParticleIDAntiDeuteron, 1, 20, 0 },	// 57 p dbar                     bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDAntiProton,   kParticleIDDeuteron    , 1, 20, 0 },	// 58 pbar d                     bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDProton,       kParticleIDDeuteron    , 1, 20, 0 },	// 59 p d                        bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDAntiProton,   kParticleIDAntiDeuteron, 1, 20, 0 },	// 60 pbar dbar                  bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDDeuteron,     kParticleIDAntiDeuteron, 1, 40, 0 },	// 61 d dbar                     bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDDeuteron,     kParticleIDDeuteron    , 1, 40, 0 },	// 62 d d                        bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDAntiDeuteron, kParticleIDAntiDeuteron, 1, 40, 0 },	// 63 dbar dbar                  bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
+	{ kParticleIDProton,       kParticleIDAntiDeuteron, 1, 20, 0 },	// 57 p dbar                     bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDAntiProton,   kParticleIDDeuteron    , 1, 20, 0 },	// 58 pbar d                     bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDProton,       kParticleIDDeuteron    , 1, 20, 0 },	// 59 p d                        bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDAntiProton,   kParticleIDAntiDeuteron, 1, 20, 0 },	// 60 pbar dbar                  bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDDeuteron,     kParticleIDAntiDeuteron, 1, 40, 0 },	// 61 d dbar                     bw: 1 2 4 5 8 10 16 20 40
+	{ kParticleIDDeuteron,     kParticleIDDeuteron    , 1, 40, 0 },	// 62 d d                        bw: 1 2 4 5 8 10 16 20 40
+	{ kParticleIDAntiDeuteron, kParticleIDAntiDeuteron, 1, 40, 0 },	// 63 dbar dbar                  bw: 1 2 4 5 8 10 16 20 40
 //---- whole-band test rows (5th field = 1), to compare with rows 4, 18, 19. Keep band rows after all exclusive rows: Finalize takes a species' singles from its first row.
 	{ kParticleIDKaonPlus,     kParticleIDKaonMinus   , 1, 10, 1 },	// 64 K+ K- [band]               bw: 1 2 4 5 7 10 14 20 28 35 70
 	{ kParticleIDKaonPlus,     kParticleIDAntiProton  , 1, 10, 1 },	// 65 K+ pbar [band]             bw: 1 2 4 5 10 20

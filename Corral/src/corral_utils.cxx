@@ -640,8 +640,9 @@ TString corral::SettingsText(){
 		doCMMask ? Form("ON, w in [%.2f,%.2f)",valCMMaskLo,valCMMaskHi) : "OFF")); }
 	L(doOldPID ? TString("PID: legacy (oldpid), pi = dedx70s < 400") :
 		TString::Format("PID: stabilized dE/dx (dedxStab), dedxStabilizer gates, pi then p (outside K) then K (outside p); p_{max} pi %.1f, K %.1f, p %.1f GeV/c",Species_pmax_pid[0],Species_pmax_pid[1],Species_pmax_pid[2]));
-	if (!doOldPID) L(Form("d, t: gates on the TPC seed p, in no other gate, seed p_{T}/A > %.2f GeV/c, seed p_{max} d %.2f, t %.2f;  if in a pair type: p_{T} > %.2f, %.2f GeV/c, |y| < %.2f, %.2f",NUCLEUS_PTA_MIN,
+	if (!doOldPID) L(Form("d, t: gates on the TPC seed p, in no other gate, seed p_{T}/A > %.2f GeV/c, quality < %.0f, seed p_{max} d %.2f, t %.2f;  if in a pair type: p_{T} > %.2f, %.2f GeV/c, |y| < %.2f, %.2f",NUCLEUS_PTA_MIN,NUCLEUS_QUALITY_MAX,
 		Species_pmax_pid[kSpeciesDeuteron],Species_pmax_pid[kSpeciesTriton],Species_ptmin[kSpeciesDeuteron],Species_ptmin[kSpeciesTriton],Species_yu[kSpeciesDeuteron],Species_yu[kSpeciesTriton]));
+	if (!doOldPID) L(Form("d, t: |dcaxy| < %.2f, |dcaz| < %.2f cm; full track - TPC seed: |dphi| < %.2f, |deta| < %.2f, |p/p_{seed} - 1| < %.2f",NUCLEUS_DCAXY_MAX,NUCLEUS_DCAZ_MAX,NUCLEUS_DPHI_MAX,NUCLEUS_DETA_MAX,NUCLEUS_DP_MAX));
 	L(Form("pair p_{T} min: pi %.2f, K %.2f, p %.2f GeV/c;  |y| max: pi %.2f, K %.2f, p %.2f, V0 %.2f;  h+- |eta| < %.2f",
 		Species_ptmin[0],Species_ptmin[1],Species_ptmin[2],Species_yu[0],Species_yu[1],Species_yu[2],Species_yu[kSpeciesKshort],Hadron_etau));
 	L(Form("V0s in pairs: within %.0f sigma of the mass peak (K0S %.4f+-%.4f, La %.4f+-%.4f, Lbar %.4f+-%.4f GeV); daughters in no pair type",
