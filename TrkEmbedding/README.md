@@ -16,7 +16,7 @@ per-run input files that are not in the CDB. **New here: go to "Quick start".**
 | Directory | Content |
 |---|---|
 | `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg` (configuration of the per-run preparation), PYTHIA8 cards, V0 cuts and binning |
-| `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists) |
+| `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
@@ -84,7 +84,7 @@ head -200 run/lists/my_81566.txt > run/lists/my_81566_first200.txt
   at a vertex of crossings 1–359. Events without such a vertex are skipped. Particles in the efficiency denominator (vertex |z| < 10 cm)
   per 200-event π chunk: about 150 at crossings 1–359 in every run, and at crossing 0 about 90 (run 79516), 60 (80913), 45 (81566)
   and 15 (81556, the highest rate). Size the list from that.
-- `run/lists/all_79516.txt` is such a list for run 79516 (every 10th segment, 18,915 chunks).
+- For run 79516, `bash run/mklist.sh 79516 10 5` gives 18,915 chunks (every 10th segment).
 
 **5. Test one chunk before submitting many.** Either on the node you are logged in to (5 events take 10–15 minutes):
 

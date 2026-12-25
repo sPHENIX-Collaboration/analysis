@@ -1,6 +1,7 @@
 # written by the jobs and tools, not part of the package
 /out/
 /run/logs/
+/run/lists/*.txt
 /prep/logs/
 /prep/newseg/
 /prep/occ21.lst

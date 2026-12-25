@@ -1,6 +1,6 @@
 # Embedding production: one job = one chunk of NEV data events of one segment (run/job_emb.sh).
 #   cd <package>/run; mkdir -p logs /tmp/log_$USER
-#   condor_submit emb.job LST=lists/all_79516.txt            (list lines: run segment chunk)
+#   condor_submit emb.job LST=lists/my_81566.txt            (list lines: run segment chunk)
 # Submit from this directory: the package directory is the parent of the directory condor_submit is called in.
 # Optional: CFG=<config file> (default config/emb.cfg; absolute path, or relative to the package directory),
 #           NEV=<events per chunk, default 200>, MEM=<memory, default 4GB>, DISK=<scratch disk, default 4GB>
