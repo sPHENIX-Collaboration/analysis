@@ -8,7 +8,7 @@ per-run input files that are not in the CDB. **New here: go to "Quick start".**
   `condor_submit` is called in), so a clone runs from anywhere.
 - **Site.** Written for SDCC: releases from `/opt/sphenix/core/bin/sphenix_setup.sh`, data DSTs read in place from
   `/sphenix/lustre01/sphnxpro/production/run3pp/physics/` (`DST_COMBINED` of ana581_2026p005, tracks of the production chosen with `REL_RECO`).
-- **Reconstructions.** ana.591 + 2026p007 (default; per-run inputs for 44 p+p runs), ana.585 + 2026p006 and ana.581 + 2026p005
+- **Reconstructions.** ana.591 + 2026p007 (default; per-run inputs for 66 p+p runs), ana.585 + 2026p006 and ana.581 + 2026p005
   (inputs for run 79516 only). O+O inputs are not included.
 
 ## Directory layout
@@ -44,7 +44,7 @@ cd analysis/TrkEmbedding
 ```
 
 **2. Choose a run that is prepared.** The default reconstruction is ana.591 with CDB tag 2026p007. A run can be embedded when it has a
-distortion map, a dead-pad mask and a merge-shift entry; these exist for 44 p+p runs, the runs of the merge-shift table (shared directory, see "Per-run inputs"):
+distortion map, a dead-pad mask and a merge-shift entry; these exist for 66 p+p runs, the runs of the merge-shift table (shared directory, see "Per-run inputs"):
 
 ```bash
 T=$PWD; . util/shared.sh; shruns tables/tpcshift_2026p007.txt | tr '\n' ' '      # in the TrkEmbedding directory
@@ -296,7 +296,7 @@ match that tag's `TRACKINGALIGNMENT` and TPC field inputs. A mismatch gives a ch
 
 ## Per-run inputs for ana.591 + 2026p007: all p+p runs
 
-The 44 p+p runs prepared so far (79516–81609) each need their own drift velocity, distortion map(s), merge time shift and dead-pad mask.
+The 66 p+p runs prepared so far (79516–81609; 22 of them added on 2026-12-25) each need their own drift velocity, distortion map(s), merge time shift and dead-pad mask.
 None of these inputs is in the repository. The maps (about 1.2 MB each), the segment maps, the masks (0.2–0.3 MB each), the hit-shift tables
 and the two per-run tables (drift velocity, merge shift) are on shared disk, in
 `/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared` (`maps/`, `masks/`, `tables/`, read-only; default set in `util/shared.sh`, `SHAREDIR` in the
@@ -305,12 +305,12 @@ the shared directory otherwise. A run is looked up in a per-run table of the clo
 `config/shared_inputs.md5` lists the shared files with their checksums, except the two per-run tables, which grow with every new run
 (`cd <shared directory>; md5sum -c <clone>/TrkEmbedding/config/shared_inputs.md5`); the items below say how each kind is rebuilt.
 
-- **Drift velocity, `tables/vdrift_<tag>.txt` of the shared directory** (2026p007: all prepared runs; 2026p005 and 2026p006: run 79516 only, 0.0073840 cm/ns)**.** CDB value per run (`TpcReadoutInit`, made with `prep/vdtab.C`): 0.0073840 cm/ns for 79516, 0.0073430 cm/ns for 79529, 0.0073526 cm/ns for 79571, 0.0073660 cm/ns for 79572;
-  0.0076101 cm/ns for the other 40 runs. `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's
+- **Drift velocity, `tables/vdrift_<tag>.txt` of the shared directory** (2026p007: all prepared runs; 2026p005 and 2026p006: run 79516 only, 0.0073840 cm/ns)**.** CDB value per run (`TpcReadoutInit`, made with `prep/vdtab.C`): 0.0073840 cm/ns for 79516, 0.0073272 cm/ns for 79528, 0.0073430 cm/ns for 79529, 0.0073383 cm/ns for 79530, 0.0073688 cm/ns for 79563, 0.0073750 cm/ns for 79567, 0.0073526 cm/ns for 79571, 0.0073660 cm/ns for 79572;
+  0.0076101 cm/ns for the other 58 runs. `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's
   z distortion, and stops for an ana.591 run that is not in the table. The simulation drifts with the run's CDB velocity, so a map built with
   another velocity has a z scale error: TPC-seed η − silicon-seed η = −(Δv/v)·tanh η, an η-dependent charge-odd pT bias of about ±2%, and a
   merge shift that looks run dependent (15 instead of 8).
-- **Maps, `maps/fwd<run>_static_2026p007*.root` of the shared directory** (55 maps, rebuilt 2026-12-22/23 **with the TPC survey position**). Rebuild with
+- **Maps, `maps/fwd<run>_static_2026p007*.root` of the shared directory** (77 maps **with the TPC survey position**: 55 rebuilt 2026-12-22/23, 22 added 2026-12-25). Rebuild with
   `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `prep` (about 1 h). List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with
   the values read from the ana.591 reco `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...` prints
   the lines from the `prep/logs/initrun_*` files). Runs whose kEff samples span more than 6% (80858, 80859, 80878, 80891, 81556, 81600) have several kEff-bin maps
@@ -327,10 +327,10 @@ the shared directory otherwise. A run is looked up in a per-run table of the clo
 - **TPC merge time shift, `tables/tpcshift_2026p007.txt` of the shared directory** (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`).
   `job_emb.sh` takes, in this order: `TPCSHIFT=` in the config, argument 6, the table of the CDB tag, 7 for tags without a table. A run
   missing from an existing table stops the job. Each of the tags 2026p005, 2026p006 and 2026p007 has a table; those of 2026p005 and
-  2026p006 list run 79516 only, with 7 (the value used before these tables existed; not re-measured with the data-matched method). The chunk log prints `EMBJOB TPC time-bin shift N (source)`. **All 44 runs use 8.**
+  2026p006 list run 79516 only, with 7 (the value used before these tables existed; not re-measured with the data-matched method). The chunk log prints `EMBJOB TPC time-bin shift N (source)`. **All 66 runs use 8.**
   - Basis: the shift at which embedded pions have the same TPC-cluster z relative to the silicon-seed line as DATA tracks of the same
     events (`diag/dzdata.sh`, macros `cldat.C` + `dzana.C`, on existing chunk outputs). Measured on 13 runs: 8.2–8.6 in every run,
-    mean 8.4, the same for the 795xx runs and the later ones. The earlier target "embedded TPC-seed z0 − silicon-seed z0 = 0"
+    mean 8.4, the same for the 795xx runs and the later ones. The 22 runs added on 2026-12-25 (8 π chunks each, 16 for 79566) give 8.4–8.6 for 79528–79567 and 7.6–8.3 for 79859–80015. The earlier target "embedded TPC-seed z0 − silicon-seed z0 = 0"
     (`tsdz2.C`; gave 7.5–7.7) is wrong: data tracks are not at zero (clusters 0.3–0.45 cm off the silicon line at the seeding step).
   - 79516, 79529, 79571, 79572 were at 7 until 2026-12-23; samples of these runs made before used 7, about 1.4 bins off the data.
   - The shift is an integer, so about 0.4 time bins (0.17 cm) remain in every run. Runs without embedded chunks (about 30) are set to 8 by
@@ -358,7 +358,7 @@ the shared directory otherwise. A run is looked up in a per-run table of the clo
 
 ### Preparing a run that is not in the list
 
-The sequence used for the 44 runs (ana.591 + 2026p007, p+p). Steps 1–5 take about 1 h per run (occupancy jobs 10–15 min, one map
+The sequence used for the 66 runs (ana.591 + 2026p007, p+p). Steps 1–5 take about 1 h per run (occupancy jobs 10–15 min, one map
 about 45 min); the check of step 6 takes about 3 h more. All commands are given from the package directory unless stated.
 The sequence was run as written here, in a fresh export of the package, for run 79566 on 2026-12-25.
 
@@ -395,7 +395,7 @@ The sequence was run as written here, in a fresh export of the package, for run 
        END {for (x in g) printf "%s generated %d matched %d (%.3f)\n", x, g[x], m[x], m[x]/g[x]}'
      ```
 
-     0.72–0.84 in the runs done; run 79566 gave 0.845 at crossing 0 and 0.775 at crossings 1–359 (0.792 together).
+     0.72–0.84 in the runs done; run 79566 gave 0.845 at crossing 0 and 0.775 at crossings 1–359 (0.792 together). The other 21 runs added on 2026-12-25 gave 0.849 and 0.786 summed over the runs (0.796–0.885 and 0.757–0.813 per run).
    - *Drift velocity* (η of the TPC seed minus η of the silicon seed must not depend on |η|):
 
      ```
