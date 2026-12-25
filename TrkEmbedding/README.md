@@ -373,7 +373,7 @@ The sequence was run as written here, in a fresh export of the package, for run 
        END {for (x in g) printf "%s generated %d matched %d (%.3f)\n", x, g[x], m[x], m[x]/g[x]}'
      ```
 
-     0.72–0.84 in the runs done; run 79566 gave 0.85 at crossing 0 and 0.78 at crossings 1–359 (0.79 together).
+     0.72–0.84 in the runs done; run 79566 gave 0.845 at crossing 0 and 0.775 at crossings 1–359 (0.792 together).
    - *Drift velocity* (η of the TPC seed minus η of the silicon seed must not depend on |η|):
 
      ```
