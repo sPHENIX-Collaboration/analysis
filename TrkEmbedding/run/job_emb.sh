@@ -121,6 +121,8 @@ t0=$(date +%s); st=0
 VTXSRC=${VTXSRC:-prod}; case "$VTXSRC" in prod|simple) ;; ivf) [ "$RSET" = ana591_2026p007 ] || { echo "EMBJOB STOP: VTXSRC=ivf needs the ana591_2026p007 macros (REL_RECO=ana.591); Trkr_Reco.C of the older releases has no iterative vertex finder" >> $LOG; st=2; } ;; *) echo "EMBJOB STOP: VTXSRC must be prod, simple or ivf (got '$VTXSRC')" >> $LOG; st=2 ;; esac
 # VTXPICK: rule of the random target pick at crossings 1-359 (ana/vtxdump2.C): list = position in the candidate list (default), score = per-vertex score
 VTXPICK=${VTXPICK:-list}; case "$VTXPICK" in list|score) export EMBVTXPICK=$VTXPICK ;; *) echo "EMBJOB STOP: VTXPICK must be list or score (got '$VTXPICK')" >> $LOG; st=2 ;; esac
+# VTXMINTRK: minimum track count of a target vertex, both crossing classes (default 2 = every vertex)
+VTXMINTRK=${VTXMINTRK:-2}; case "$VTXMINTRK" in [2-9]|[1-9][0-9]) export EMBVTXMINTRK=$VTXMINTRK ;; *) echo "EMBJOB STOP: VTXMINTRK must be an integer >= 2 (got '$VTXMINTRK')" >> $LOG; st=2 ;; esac
 # VTXRECO: vertex finder of the track-fit pass of pass 2 (simple = PHSimpleVertexFinder, ivf = Acts iterative vertex finder). Default: the
 # finder that made the target vertices; the job stops if the two differ.
 VTGT=simple; [ "$VTXSRC" = ivf ] && VTGT=ivf; VTXRECO=${VTXRECO:-$VTGT}

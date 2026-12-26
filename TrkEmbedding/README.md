@@ -195,6 +195,9 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
   - `score`: every vertex gets a pseudo-random score from the event number, its crossing and its z in 1 cm bins; the highest score wins. The pick changes only if the winning vertex itself appears or disappears.
   - Both are uniform over the vertices. With the production vertices against those of the iterative finder (run 81566, segment 700, 60 events), the same vertex is picked in 29 events with `list` and in 52 with `score`.
   - The two rules give different targets; keep one setting within a sample.
+- **`VTXMINTRK`:** minimum track count of a target vertex, in both crossing classes. Default 2, i.e. every vertex. The count is that of the data vertex before embedding;
+  events without such a vertex get no particle and are not in the efficiency denominator. With 3, the 2-track vertices (21% of the targets at crossings 1–359, 13% at
+  crossing 0; their efficiency is under "What one chunk does") are no longer used: at crossings 1–359 another vertex of the event is picked, at crossing 0 the event gets no particle.
 - **`LXY`:** V0 species only, the maximum true decay length L_xy in cm. Default 4.5. The V0 efficiency is for L_xy ≤ LXY.
 - **`XING_X`:** what is embedded at crossings 1–359.
   - `particle` (default): one particle of the chunk's species, as at crossing 0.
