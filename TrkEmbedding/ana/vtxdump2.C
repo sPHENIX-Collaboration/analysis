@@ -11,6 +11,8 @@
 //                           and the highest score wins (equal scores: more tracks). Uniform as well, but the pick
 //                           changes only if the winning vertex itself appears or disappears (e.g. another vertex
 //                           finder).
+//         EMBVTXPICK=weight: as score, but the score u of a vertex with n tracks becomes u^(1/n): the vertex is picked
+//           with a probability proportional to its track count within the event.
 R__LOAD_LIBRARY(libg4dst.so)
 R__LOAD_LIBRARY(libffarawobjects.so)
 #include <ffarawobjects/Gl1Packet.h>
@@ -20,6 +22,7 @@ void vtxdump2(const char* fcomb, const char* ftrk, const char* out0, const char*
   int n0 = 0, nx = 0;
   double sumN = 0, sumNt = 0;
   const bool byscore = getenv("EMBVTXPICK") && std::string(getenv("EMBVTXPICK")) == "score";
+  const bool byweight = getenv("EMBVTXPICK") && std::string(getenv("EMBVTXPICK")) == "weight";
   const int mintrk = getenv("EMBVTXMINTRK") ? std::max(2, atoi(getenv("EMBVTXMINTRK"))) : 2;
   auto score = [](int seq, int bc, double z)
   {
@@ -62,12 +65,13 @@ void vtxdump2(const char* fcomb, const char* ftrk, const char* out0, const char*
       if (!cand.empty())
       {
         SvtxVertex* v = nullptr;
-        if (byscore)
+        if (byscore || byweight)
         {
           double bs = -1;
           for (auto* c : cand)
           {
             double s = score(seq, c->get_beam_crossing(), c->get_z());
+            if (byweight) s = std::pow(s, 1. / c->size_tracks());  // probability proportional to the track count
             if (s > bs || (s == bs && c->size_tracks() > v->size_tracks()))
             {
               bs = s;
@@ -134,6 +138,9 @@ void vtxdump2(const char* fcomb, const char* ftrk, const char* out0, const char*
   fclose(fx);
   printf(
       "VTXDUMP2 combined events %d | scaled bit %d: %d (no GL1 packet %d) | crossing-0 target (vertex and bit 12) %d | crossing-1..359 target %d (mean candidates per event %.2f, mean tracks of the chosen vertex %.2f, pick by %s, targets with >= %d tracks)\n",
-      n, tbit, nb12, nogl1, m0, mx, nx ? sumN / nx : 0., nx ? sumNt / nx : 0., byscore ? "score" : "list position",
+      n, tbit, nb12, nogl1, m0, mx, nx ? sumN / nx : 0., nx ? sumNt / nx : 0.,
+      byweight  ? "score weighted by the track count"
+      : byscore ? "score"
+                : "list position",
       mintrk);
 }

@@ -419,10 +419,10 @@ case "$VTXSRC" in prod | simple) ;; ivf) [ "$RSET" = ana591_2026p007 ] || {
   ;;
 esac
 # VTXPICK: rule of the random target pick at crossings 1-359 (ana/vtxdump2.C): list = position in the candidate list
-#   (default), score = per-vertex score
+#   (default), score = per-vertex score, weight = score weighted by the track count of the vertex
 VTXPICK=${VTXPICK:-list}
-case "$VTXPICK" in list | score) export EMBVTXPICK=$VTXPICK ;; *)
-  echo "EMBJOB STOP: VTXPICK must be list or score (got '$VTXPICK')" >>$LOG
+case "$VTXPICK" in list | score | weight) export EMBVTXPICK=$VTXPICK ;; *)
+  echo "EMBJOB STOP: VTXPICK must be list, score or weight (got '$VTXPICK')" >>$LOG
   st=2
   ;;
 esac

@@ -290,16 +290,24 @@ The keys in detail:
     re-vertexed with the iterative finder.
   - The chunk log names both:
     `EMBJOB data vertices from <file> | VTXSRC=..., <finder> | pass 2 vertex finder (VTXRECO=...): <finder>`.
-- **`VTXPICK`:** rule of the random target pick at crossings 1–359, `list` (default) or `score`.
+- **`VTXPICK`:** rule of the random target pick at crossings 1–359, `list` (default), `score` or
+  `weight`.
   - `list`: entry `floor(u·N)` of the list of the N vertices with at least 2 tracks, `u` fixed per
     event. Any vertex added to or dropped from the list can change the pick.
   - `score`: every vertex gets a pseudo-random score from the event number, its crossing and its z
     in 1 cm bins; the highest score wins. The pick changes only if the winning vertex itself appears
     or disappears.
-  - Both are uniform over the vertices. With the production vertices against those of the iterative
-    finder (run 81566, segment 700, 60 events), the same vertex is picked in 29 events with `list`
-    and in 52 with `score`.
-  - The two rules give different targets; keep one setting within a sample.
+  - `list` and `score` are uniform over the vertices. With the production vertices against those of
+    the iterative finder (run 81566, segment 700, 60 events), the same vertex is picked in 29 events
+    with `list` and in 52 with `score`.
+    - `weight`: as `score`, but the score u of a vertex with n tracks becomes u^(1/n), so that a
+      vertex is picked with a probability proportional to its track count within the event. This is
+      closer to where K0S are found in data: in run 81566 (4.8 million K0S candidates at crossings
+      1–359, side bands subtracted; targets from 30 segments) 8.4% of the K0S sit on 2-track
+      vertices, against 25.9% of the uniform targets and 11.0% of the weighted ones; the mean track
+      count is 7.6, 5.1 and 7.1. The pick can change when the track count of the winning vertex or
+      of a competing one changes.
+  - The three rules give different targets; keep one setting within a sample.
 - **`VTXMINTRK`:** minimum track count of a target vertex, in both crossing classes. Default 2, i.e.
   every vertex. The count is that of the data vertex before embedding; events without such a vertex
   get no particle and are not in the efficiency denominator. With 3, the 2-track vertices (21% of
