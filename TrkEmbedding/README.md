@@ -405,16 +405,15 @@ inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
   (370 of 370). Per-run inputs for 2026p006 (map, hit-shift tables) exist for run 79516 only; there
   is no merge-shift table for this tag (script default 7).
 
-- **Inputs chosen from the tag** (by `job_emb.sh`; the job stops if a non-p005 tag has no tables,
+- **Inputs chosen from the tag** (by `job_emb.sh`; the job stops if a table of the tag is missing,
   rather than running with a wrong geometry):
-  - silicon hit shift `tables/shift_table_<run>_<tag>.txt` (`sim/SiG4Shift.h`); 2026p005 uses
-    `shift_table_<run>.txt`. The hit-shift tables are looked for in `tables/` of the clone and then
-    of the shared directory;
+  - silicon hit shift `tables/shift_table_<run>_<tag>.txt` (`sim/SiG4Shift.h`). The hit-shift tables
+    are looked for in `tables/` of the clone and then of the shared directory;
   - TPC hit shift `tables/tpc_shift_table_<run>_<tag>.txt` (`sim/TpcG4Shift.h`, one transform per
     Acts TPC surface, 48 layers × 144 × 2 sides). 2026p005 has no TPC alignment and no table.
     2026p006 and 2026p007 move the TPC surfaces by ~3 mm RMS (up to 5.5 mm);
-  - static distortion map `fwd<run>_static_<tag>.root`, else `fwd<run>_static.root`, looked for in
-    `maps/` of the clone and then in `maps/` of the shared directory `SHAREDIR`;
+  - static distortion map `fwd<run>_static_<tag>.root`, looked for in `maps/` of the clone and then
+    in `maps/` of the shared directory `SHAREDIR`;
   - tables of another run with `SHIFT_RUN` (default 79516); `SIMSHIFTOVR` / `SIMTPCSHIFTOVR`
     (`none` = no TPC shift) / `SIMDISTOVR` for tests.
   - The chosen tables and map are printed in the `EMBJOB config` line of the chunk log; pass 1
@@ -422,8 +421,8 @@ inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
 - **How the inputs were made.**
   - Tables: Acts surface transforms dumped for the ideal geometry (zero local alignment file) and
     for each tag; silicon table fitted per sensor as before (the 2026p005 rebuild reproduces
-    `shift_table_79516.txt` exactly); TPC: D = I·A⁻¹ per surface, applied to the G4 TPC hits before
-    digitisation so the aligned reconstruction puts them back at their true position.
+    `shift_table_79516_2026p005.txt` exactly); TPC: D = I·A⁻¹ per surface, applied to the G4 TPC
+    hits before digitisation so the aligned reconstruction puts them back at their true position.
   - Maps: `prep/fwdmapr.C` (forward drift with `PHGarfieldForwardTransport`, run via
     `prep/job_prep.sh` mode `fwd`) with the CM field, kEff and IFC offset averaged over 5 InitRun
     segments. `fwd79516_static_2026p006.root` = the ana.585 map (the PolySeeding inputs of 2026p006
@@ -516,8 +515,8 @@ say how each kind is rebuilt.
     charge-odd pT bias (π⁺ − π⁻)/2 = A(η) sin φ with A up to ±5.5% at 4–6 GeV/c, invisible in a
     φ-integrated closure. With the survey position (7 runs, 16 or 8 chunks each): cluster
     displacement ≤ 0.12 mm, sin φ coefficient within ±0.4% in every pT bin, efficiency unchanged.
-    The maps of the other tags (`fwd79516_static.root`, `fwd79516_static_2026p006.root`) were NOT
-    rebuilt and still lack it.
+    The maps of the other tags (`fwd79516_static_2026p005.root`, `fwd79516_static_2026p006.root`)
+    were NOT rebuilt and still lack it.
 - **TPC merge time shift, `tables/tpcshift_2026p007.txt` of the shared directory**
   (`run shift basis`; time bins added to every embedded TPC hit in `EmbMerge3.h`). `job_emb.sh`
   takes, in this order: `TPCSHIFT=` in the config, argument 6, the table of the CDB tag, 7 for tags
@@ -811,15 +810,20 @@ crossing 0 and one at crossings 1–359.
 
 ## Input files that are not in the CDB
 
-- **`maps/fwd79516_static.root`** (shared directory)**:** static TPC distortion map for run 79516
-  (ana.585 / 2026p005), used in pass 1; `fwd79516_static_2026p006.root`,
-  `fwd79516_static_2026p007.root` for those tags.
-- **`tables/shift_table_79516.txt`** (shared directory)**:** per-sensor MVTX/INTT hit shift (data
-  alignment vs simulation geometry), from run 79516, CDB 2026p005; `shift_table_79516_2026p006.txt`,
-  `shift_table_79516_2026p007.txt` for those tags.
-- **`tables/tpc_shift_table_79516_2026p006.txt`, `_2026p007.txt`** (shared directory)**:**
-  per-surface TPC hit shift for the TPC alignment of those tags.
-- **`masks/tpcdead_79516.txt`** (shared directory)**:** TPC dead-pad map: 20,564 pads, built from 5
-  segments spread over the run.
-- **`config/cuts.h`, `config/binning.h`:** cuts and binning of the V0 efficiency. `binning.h`
-  includes `util/HistogramTools.h`.
+The files of the prepared runs are in the shared directory (`SHAREDIR`, default in
+`util/shared.sh`), in the same sub-directory as in the package. A file of the same name in the clone
+is used first; a run is looked up in a per-run table of the clone first and in the shared table
+second. `<tag>` is the CDB tag of the reconstruction (2026p005, 2026p006 or 2026p007). Maps, masks
+and per-run table lines exist for the prepared p+p runs with 2026p007 and for run 79516 with
+2026p005 and 2026p006. The hit-shift tables exist for run 79516 and are used for all runs
+(`SHIFT_RUN`).
+
+| Kind | File | Used by | Where |
+|---|---|---|---|
+| TPC distortion map | `fwd<run>_static_<tag>.root`; runs with several maps: `fwd<run>_static_<tag>_k<j>.root` and the segment map `fwd<run>_<tag>_segmap.txt` | pass 1: `sim/sim1_v2l.C` applies it as the static TPC distortion of the simulated hits | `maps/` |
+| Dead-pad mask | `tpcdead_<run>.txt` | pass 2: `reco/EmbMerge3.h` drops the embedded TPC hits on these pads | `masks/` |
+| Silicon hit-shift table | `shift_table_<run>_<tag>.txt` | pass 1: `sim/SiG4Shift.h` moves the MVTX and INTT hits to the alignment of the tag | `tables/` |
+| TPC hit-shift table | `tpc_shift_table_<run>_<tag>.txt` (none for 2026p005, which has no TPC alignment) | pass 1: `sim/TpcG4Shift.h` moves the TPC hits to the alignment of the tag | `tables/` |
+| Merge time shift, per-run table | `tpcshift_<tag>.txt` | pass 2: `run/job_emb.sh` reads the time-bin shift of the run for `reco/EmbMerge3.h` | `tables/` |
+| Drift velocity, per-run table | `vdrift_<tag>.txt` | map building: `prep/job_prep.sh fwd` passes it to `prep/fwdmapr.C` | `tables/` |
+| V0 cuts and binning | `cuts.h`, `binning.h` (includes `util/HistogramTools.h`) | analysis: `ana/effemb3t.C` | `config/`, in the repository |

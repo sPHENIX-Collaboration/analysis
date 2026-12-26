@@ -6,8 +6,8 @@
 #   init RUN SEG [CFG]: only the 2-event InitRun of occ (no occupancy pass) -> prep/logs/initrun_<RUN>_<SEG>.txt fwd RUN
 #   CM K0 K1 IFCS [CFG] [NAME] [CMF0 CMF1 SKREF]: TPC static distortion map for pass 1 (fwdmapr.C, PHGarfield forward
 #   transport)
-#        -> maps/<NAME>.root (default fwd<RUN>_static); CMF0/1 = ana.591 reco CM-field factors, SKREF = CDB base side-0
-#          kEff (FWDCMF0/1, FWDSKREF)
+#        -> maps/<NAME>.root (default fwd<RUN>_static_<tag>); CMF0/1 = ana.591 reco CM-field factors, SKREF = CDB base
+#          side-0 kEff (FWDCMF0/1, FWDSKREF)
 # Releases / CDB tag / system as in job_emb.sh (config REL_RECO, DBTAG, SYSTEM; default ana.591 / 2026p007 / auto).
 MODE=$1
 RUN=$2
@@ -111,7 +111,7 @@ else
   K0=$4
   K1=$5
   IFCS=$6
-  NM=${8:-fwd${RUN}_static}
+  NM=${8:-fwd${RUN}_static_$DBT}
   OUT=$(lio_out $T/maps/$NM.root)
   LOG=$(lio_out $L/fwd_${RUN}${8:+_$8}.txt)
   [ -n "${11}" ] && export FWDCMF0=$9 FWDCMF1=${10} FWDSKREF=${11}

@@ -319,9 +319,8 @@ TSEED=$(pfind DST_TRKR_SEED)
 # ==================================================================================================
 # [emb-align] the simulated geometry must match the TRACKINGALIGNMENT of the reconstruction CDB tag $DBT:
 #   silicon hit-shift table shift_table_<run>_<tag>.txt (SiG4Shift), TPC hit-shift table tpc_shift_table_<run>_<tag>.txt
-#   (TpcG4Shift), per run if present, else of SHIFT_RUN (default 79516). 2026p005 has no TPC alignment (no TPC table)
-#   and its silicon table is the original shift_table_<run>.txt. Other tags without tables stop the job (a mismatch
-#   biases pT charge-asymmetrically).
+#   (TpcG4Shift), per run if present, else of SHIFT_RUN (default 79516). 2026p005 has no TPC alignment (no TPC table).
+#   A tag without its tables stops the job (a mismatch biases pT charge-asymmetrically).
 SR=${SHIFT_RUN:-79516}
 SIMSHIFT=""
 SIMTPCSHIFT=""
@@ -332,18 +331,12 @@ for r in $RUN $SR; do
   [ -z "$SIMSHIFT" ] && [ -s $(shf tables/shift_table_${r}_$DBT.txt) ] && SIMSHIFT=$(shf tables/shift_table_${r}_$DBT.txt)
   [ -z "$SIMTPCSHIFT" ] && [ -s $(shf tables/tpc_shift_table_${r}_$DBT.txt) ] && SIMTPCSHIFT=$(shf tables/tpc_shift_table_${r}_$DBT.txt)
 done
-if [ "$DBT" = 2026p005 ]; then [ -n "$SIMSHIFT" ] || {
-  SIMSHIFT=$(shf tables/shift_table_$RUN.txt)
-  [ -s $SIMSHIFT ] || SIMSHIFT=$(shf tables/shift_table_$SR.txt)
-}; fi
 [ -n "$SIMSHIFTOVR" ] && SIMSHIFT=$SIMSHIFTOVR
 [ -n "$SIMTPCSHIFTOVR" ] && SIMTPCSHIFT=$SIMTPCSHIFTOVR
 [ "$SIMTPCSHIFTOVR" = none ] && SIMTPCSHIFT=""
 export SIMSHIFT SIMTPCSHIFT
-# static TPC distortion map for pass 1: fwd<run>_static_<tag>.root if present (map from the PolySeeding inputs of that
-#   tag), else fwd<run>_static.root
+# static TPC distortion map for pass 1: fwd<run>_static_<tag>.root (map from the PolySeeding inputs of that tag)
 DIST=$(shf maps/fwd${RUN}_static_$DBT.root)
-[ -s $DIST ] || DIST=$(shf maps/fwd${RUN}_static.root)
 MASK=$(shf masks/tpcdead_$RUN.txt)
 case "${TPCDEAD:-own}" in own) ;; cdb) MASK=$T/masks/cdb/tpcdead_${RUN}_${TPCDEADTAG:-tpc_dead_channel_test}.txt ;; *) MASK=$T/masks/TPCDEAD_must_be_own_or_cdb ;; esac # [emb-deadcdb] dead-pad mask of the embedded hits: own = occupancy mask of the run (default), cdb = CDB TPC_DEADCHANNELMAP payload converted by prep/cdbdead.sh
 SMAP=$(shf maps/fwd${RUN}_${DBT}_segmap.txt)

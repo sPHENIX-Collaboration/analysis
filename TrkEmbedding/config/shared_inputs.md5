@@ -1,4 +1,4 @@
-fadb2241e2222605305a2bb6400f7213  maps/fwd79516_static.root
+fadb2241e2222605305a2bb6400f7213  maps/fwd79516_static_2026p005.root
 fadb2241e2222605305a2bb6400f7213  maps/fwd79516_static_2026p006.root
 37bdfb0220987feb0ff6277d99ce7224  maps/fwd79516_static_2026p007.root
 f6ebe23d14268e01948ae00d529742fd  maps/fwd79529_static_2026p007.root
@@ -149,7 +149,7 @@ b8942b0fd164dbd1bdcc9da329762ce0  masks/tpcdead_79943.txt
 91928f73a7886b7c1ba740960ec2b035  masks/tpcdead_80011.txt
 68738edeb47245af19976fcfbebe243f  masks/tpcdead_80014.txt
 f577d6ae3c4a813aa104517fcf5c689c  masks/tpcdead_80015.txt
-427a459585ec81a77edb633d1b72305a  tables/shift_table_79516.txt
+427a459585ec81a77edb633d1b72305a  tables/shift_table_79516_2026p005.txt
 4c719f787d81a265704ff12925637e22  tables/shift_table_79516_2026p006.txt
 9ab530cda4256f78557f846ce66c72c9  tables/shift_table_79516_2026p007.txt
 eecadb00640c43d7104a8fe5d0734866  tables/tpc_shift_table_79516_2026p006.txt
