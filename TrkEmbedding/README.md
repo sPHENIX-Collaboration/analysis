@@ -190,6 +190,11 @@ The file uses bash syntax. The job reads it at start; a different file can be pa
   - The job stops (rc 2) if `VTXRECO` names the other finder: the particle would sit at a vertex of one finder in an event reconstructed with the other.
   - The data production used `PHSimpleVertexFinder`. A sample made with `ivf` applies only to data re-vertexed with the iterative finder.
   - The chunk log names both: `EMBJOB data vertices from <file> | VTXSRC=..., <finder> | pass 2 vertex finder (VTXRECO=...): <finder>`.
+- **`VTXPICK`:** rule of the random target pick at crossings 1–359, `list` (default) or `score`.
+  - `list`: entry `floor(u·N)` of the list of the N vertices with at least 2 tracks, `u` fixed per event. Any vertex added to or dropped from the list can change the pick.
+  - `score`: every vertex gets a pseudo-random score from the event number, its crossing and its z in 1 cm bins; the highest score wins. The pick changes only if the winning vertex itself appears or disappears.
+  - Both are uniform over the vertices. With the production vertices against those of the iterative finder (run 81566, segment 700, 60 events), the same vertex is picked in 29 events with `list` and in 52 with `score`.
+  - The two rules give different targets; keep one setting within a sample.
 - **`LXY`:** V0 species only, the maximum true decay length L_xy in cm. Default 4.5. The V0 efficiency is for L_xy ≤ LXY.
 - **`XING_X`:** what is embedded at crossings 1–359.
   - `particle` (default): one particle of the chunk's species, as at crossing 0.
@@ -430,7 +435,9 @@ for every p+p run checked. `prep/masks21.sh` does steps 2 and 3 for all runs of 
 
 **Events and particles.** One chunk takes NEV data events of one segment, skipping CHUNK×NEV events. Into every event it embeds two particles of the chunk's species:
 - **Crossing 0:** one particle at the crossing-0 vertex with the most tracks, in bit-12 events.
-- **Crossings 1–359:** one particle at a random vertex with at least 2 tracks.
+- **Crossings 1–359:** one particle at a random vertex with at least 2 tracks (pick rule: `VTXPICK`).
+  - Matched fraction of single pions against the track count of the target (22 runs of 2026-12-25, 27,916 pions): 0.773 ± 0.005 for 2-track targets
+    (21% of the targets), 0.789 ± 0.003 for three or more tracks, flat above. Without the 2-track targets the average rises from 0.785 to 0.789.
 
 **Steps.**
 1. **Vertex dump** (`REL_ANA`). `ana/vtxdump2.C` writes the data vertices of the segment to `vtx0_*` and `vtxx_*`. `VTXSRC` sets their source: the production track file, or a pre-pass (`REL_RECO`) with either vertex finder.
