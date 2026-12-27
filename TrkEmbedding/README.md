@@ -11,7 +11,8 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
   in place from `/sphenix/lustre01/sphnxpro/production/run3pp/physics/` (`DST_COMBINED` of
   ana581_2026p005, tracks of the production chosen with `REL_RECO`).
 - **Reconstructions.** ana.591 + 2026p007 (default; per-run inputs for 100 p+p runs), ana.585 +
-  2026p006 and ana.581 + 2026p005 (inputs for run 79516 only). O+O inputs are not included.
+  2026p006 and ana.581 + 2026p005 (inputs for run 79516 only). O+O: ana.591 + 2026p007 inputs for
+  runs 82690 and 82702.
 
 ## Contents
 
@@ -30,7 +31,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 
 | Directory | Content |
 |---|---|
-| `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg` (configuration of the per-run preparation), PYTHIA8 cards, V0 cuts and binning |
+| `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, V0 cuts and binning |
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
@@ -456,10 +457,18 @@ inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
   without silicon vertex, see [Reference samples](#reference-samples)), `EMBNODRIFTCORR` (ana.591
   pass 2 without CDB t0 / drift velocity), `EMBNOSECOND` (ana.591 pass 2 without second-order
   corrections), `EMBRECONODIST`, `KEEPCLUS` (keep `TRKR_CLUSTER`).
-- **O+O.** The inputs of the O+O runs (82690, 82702) are not part of this package: their maps were
-  built without the survey position and there is no 2026p007 map or merge-shift entry. The O+O code
-  paths (`SYSTEM=oo`) are kept; an O+O run needs its maps, mask and shift entry made first
-  (`prep/`).
+- **O+O.** Runs 82690 and 82702 have ana.591 + 2026p007 inputs in the shared directory (2026-12-27):
+  one map each with the TPC survey position (list `prep/fwd591oo.lst`), a dead-pad mask, drift
+  velocity 0.0076101 cm/ns and merge shift 8, set by analogy with p+p. They were made with the
+  sequence of [Preparing a run that is not in the list](#preparing-a-run-that-is-not-in-the-list),
+  with `config/prep_oo_ana591.cfg` (`SYSTEM=oo`) in place of `prep_pp_ana591.cfg` and
+  `run/mklist.sh RUN STEP NCHUNK oo` for the segment lists. With `SYSTEM=auto` (default of
+  `emb.cfg`) a job finds the O+O data by itself; the PYTHIA modes are p+p only. Check with π± chunks
+  of 200 events (8 chunks for 82690, 7 for 82702): matched fraction 0.810 at crossing 0 and 0.751 at
+  crossings 1–359 for 82690, 0.722 and 0.718 for 82702 (p+p runs: 0.84–0.86 and 0.79–0.80);
+  data-matched merge shift 8.5–8.6 and 8.6–8.7; charge-odd pT bias above 2 GeV/c −0.08 ± 0.18% and
+  −0.48 ± 0.22%. A 200-event chunk takes 5–11 h (p+p: 2–4 h). There are no O+O inputs for the other
+  two reconstructions.
 
 ## Per-run inputs for ana.591 + 2026p007
 
@@ -514,13 +523,13 @@ say how each kind is rebuilt.
 - **Maps, `maps/fwd<run>_static_2026p007*.root` of the shared directory** (114 maps **with the TPC
   survey position**: 55 rebuilt 2026-12-22/23, 22 added 2026-12-25, 15 on 2026-12-26, 22 on
   2026-12-27). Rebuild with `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `prep` (about 1 h).
-  List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with the values read from the ana.591
-  reco `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...`
-  prints the lines from the `prep/logs/initrun_*` files). Runs whose kEff samples span more than 6%
-  (79656, 79733, 79853, 80858, 80859, 80878, 80891, 81556, 81600) have several kEff-bin maps
-  `_k<j>`; the segment map `fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from
-  `newruns.py segmap`; kept next to the maps and looked for in the same way) tells `job_emb.sh`
-  which one a segment uses.
+  The two O+O maps (82690, 82702) are in addition, with their lines in `fwd591oo.lst`. List line:
+  `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with the values read from the ana.591 reco
+  `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...` prints
+  the lines from the `prep/logs/initrun_*` files). Runs whose kEff samples span more than 6% (79656,
+  79733, 79853, 80858, 80859, 80878, 80891, 81556, 81600) have several kEff-bin maps `_k<j>`; the
+  segment map `fwd<run>_2026p007_segmap.txt` (`seg_first seg_last map`, from `newruns.py segmap`;
+  kept next to the maps and looked for in the same way) tells `job_emb.sh` which one a segment uses.
   - **TPC survey position (`[emb-tilt]` in `fwdmapr.C`, default on since 2026-12-24; `FWDTILT=0`
     switches it off).** The reconstruction's drift model (`PHGarfield`, `use_survey_geometry`)
     samples the magnetic field with the TPC at its survey position (rotation about x −0.298 mrad,
@@ -538,7 +547,8 @@ say how each kind is rebuilt.
   without a table. A run missing from an existing table stops the job. Each of the tags 2026p005,
   2026p006 and 2026p007 has a table; those of 2026p005 and 2026p006 list run 79516 only, with 7 (the
   value used before these tables existed; not re-measured with the data-matched method). The chunk
-  log prints `EMBJOB TPC time-bin shift N (source)`. **All 100 runs use 8.**
+  log prints `EMBJOB TPC time-bin shift N (source)`. **All 100 p+p runs and the two O+O runs use
+  8.**
   - Basis: the shift at which embedded pions have the same TPC-cluster z relative to the
     silicon-seed line as DATA tracks of the same events (`diag/dzdata.sh`, macros `cldat.C` +
     `dzana.C`, on existing chunk outputs). Measured on 13 runs: 8.2–8.6 in every run, mean 8.4, the
@@ -580,7 +590,8 @@ say how each kind is rebuilt.
 - **Not understood:** a φ-independent charge-odd bias at |η| > 0.5 (about −0.7% at η > 0.5 and −0.5%
   at η < −0.5, pT > 2 GeV/c, 14 samples, mostly at shift 8; 79516 at shift 8 shows −0.2 ± 0.2%), and
   a rotation of the embedded TPC clusters about z of 0.2–0.3 mrad.
-- **Not validated:** the runs without embedded chunks; O+O (no inputs in this package).
+- **Not validated:** the runs without embedded chunks. O+O is checked with the π± chunks only (no
+  K0S, Λ or charm sample); the lower matched fraction of 82702 is not understood.
 
 ### Preparing a run that is not in the list
 
