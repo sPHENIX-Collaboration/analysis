@@ -1,0 +1,18 @@
+# macro, md5 of the origin (first 12 characters), origin. dp9f.C differs from its origin by the two changes named in the README.
+kscb.h db68d1d4b41b notes/dplus_note/scripts/p7c
+kscd.C aaeba991a013 notes/dplus_note/scripts/p7c
+ksce.C e0c114a1f31e notes/dplus_note/scripts/p7c
+kscf2.C 3a3a9e68bf42 notes/dplus_note/scripts/p7c
+ksfit3.C 93d84748ee14 notes/dplus_note/scripts/p7c
+kvb.h be1c9267b083 notes/dplus_note/scripts/p7e
+kvb2.h 1fd9e24845ac notes/dplus_note/scripts/p7e
+kvb4.h ccb9048c18aa notes/dplus_note/scripts/p7h
+kvd4.C dfd1b76ad238 notes/dplus_note/scripts/p7h
+kve4.C 67deb8cf6b20 notes/dplus_note/scripts/p7h
+kvm4.C 02f33936c7fe notes/dplus_note/scripts/p7h
+kvn2.C 9837fcd3137c notes/dplus_note/scripts/p7h
+lh.C a9ce2bdd7da7 notes/dplus_note/scripts/p7h
+kvf11.C 80ba171d8cfe notes/dplus_note/scripts/p7i
+dp9f.C 29498cfc2b61 notes/dplus_note/scripts/p7d
+c9.h 984796f30ce0 code/emb6/ana
+c6.h ef230b3ddf6c code/emb6/ana

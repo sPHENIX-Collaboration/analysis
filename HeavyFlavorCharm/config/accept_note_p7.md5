@@ -1,0 +1,18 @@
+# Reference checksums of the acceptance test of the result set note_p7: <md5> <stage> <result file>.
+# The files are those in logs/p7c, logs/p7d and logs/p7h of the D+- analysis note (state of 2026-12-27).
+57fd3d5778d21bfdaf9594ef42ccf256 ksfree ksfree.txt
+83ffc4be4464e21befb9c518de6ed679 ksfree ksfit3_fixed.txt
+89ce0191f524ffd4e6d33ae87ee4c7c2 dpfree dp9f.txt
+d72072820bb840583e5708994f08ebed dpfree dp9f_fixed.txt
+6ece6870f4cc9db8dedc56fa0e659840 dpfree groups.txt
+e862fe862b63001b3150c7a6bef7b7a9 kscmp kscmp.txt
+94d6938c2fc77b7eddfb42cf3c2d9050 kscmp norm.txt
+8d1990bd58be8a325576534d3aca29ca ksvars cmp_y05.txt
+f2e13e0b265dda255b2de3a78cb17ebd ksvars cmp_y05_alt.txt
+0de5725ce9786d7849c0f9250466580c ksvars cmp_y10.txt
+679a5bd177fe8d5259b2588439bfd1d4 ksvars cmp_y10_alt.txt
+c62cf2cb872eeffdfee1a16d21818212 ksvars cmp_nocut.txt
+2e575a68eb46f524a1a8e363cc3a6b5b ksvars hit_y05.txt
+2e6178757ff7fd9f36dd435974efc32c ksvars hit_y05_alt.txt
+44457b3e63b4ca3e7e91b6954c43ce49 ksvars hit_y10.txt
+ecc52f376444d1de274773ac51d445e2 ksvars hit_y10_alt.txt
