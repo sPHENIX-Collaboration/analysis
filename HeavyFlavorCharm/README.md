@@ -19,7 +19,10 @@ outputs the analysis note was made with.
 | Event and vertex counts per run | – | not yet | Condor stage |
 | D± mass histograms and per-run yields | – | not yet | Condor stage |
 | D0, D*, K0S-mass probes; K0S rate histograms | – | not yet | Condor stages |
-| Embedding efficiencies and mass peaks (D±, K0S) | – | not yet | |
+| K0S embedding efficiencies | `scripts/embks.sh` | yes | chunk bookkeeping, efficiency per class and bin, ratio of the runs, vertex efficiency |
+| PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
+| Vertices per embedded collision | `scripts/vpc.sh` | yes | converts a ratio per generated collision into one per reconstructed vertex |
+| Single-D± embedding efficiencies and mass peaks | – | not yet | |
 | Embedding samples | – | not yet | will be `TrkEmbedding` configurations in `prod/emb/` |
 | Numbers and tables of the note | – | not yet | `python/` |
 
@@ -38,7 +41,8 @@ outputs the analysis note was made with.
 
 ```bash
 cd HeavyFlavorCharm
-bash scripts/accept.sh            # all analysis stages of the set note_p7 + comparison with the reference (about 12 minutes on a login node)
+bash scripts/accept.sh            # all analysis stages of the set note_p7 + comparison with the reference (about 40 minutes on a login node)
+bash scripts/accept.sh note_p7 "ksfree dpfree"   # only some stages
 bash scripts/ksvars.sh mytag      # one stage; output in $HFC_OUT/<set>/ksvars_mytag/
 HFC_SET=<set> bash scripts/run_analysis.sh mytag
 ```
@@ -60,7 +64,8 @@ Limits of the present macros: the K0S comparison macros are written for the two 
 ## Acceptance test
 
 `scripts/accept.sh [set]` runs the analysis stages into new directories and compares each result file with its checksum in
-`config/accept_<set>.md5`. For `note_p7` these are the checksums of the files in the `logs/` directory of the analysis note. The log
+`config/accept_<set>.md5`. For `note_p7` these are the checksums of the files in the `logs/` directory of the analysis note (for the
+summaries of the embedding stages without their date lines). The log
 `$HFC_OUT/<set>/accept_<tag>.txt` ends with `ACCEPT PASSED: n of n result files identical to the reference` or `ACCEPT FAILED: ...`.
 
 ## Changes with respect to the scripts the note was made with
@@ -69,4 +74,6 @@ Limits of the present macros: the K0S comparison macros are written for the two 
   output directories are replaced by the acceptance test.
 - Only the last version of each macro is kept (`kvf11.C`, `kvn2.C`, `kscf2.C`, `kvd4.C` / `kve4.C` / `kvm4.C`).
 - `macros/dp9f.C`: the header `c9.h` is included from the macro directory, and the path stem of the momentum-scale maps can be replaced with the
-  environment variable `HFC_NNMAP7`. No other macro is changed.
+  environment variable `HFC_NNMAP7`.
+- `macros/vpc.C`: the directory with the input files is taken from the environment variable `HFC_VPC_TOP` (one line). No other macro is changed.
+- The summaries of `embks.sh` and `embpy.sh` hold result lines only; start and end times are in the stage logs.

@@ -16,3 +16,8 @@ kvf11.C 80ba171d8cfe notes/dplus_note/scripts/p7i
 dp9f.C 29498cfc2b61 notes/dplus_note/scripts/p7d
 c9.h 984796f30ce0 code/emb6/ana
 c6.h ef230b3ddf6c code/emb6/ana
+kseff.C cb6dc46167e5 notes/dplus_note/scripts/p7b/ks
+pyeff.C 59364acd8f3d notes/dplus_note/scripts/p7b/py
+vpc.C 43b54e103584 notes/dplus_note/scripts/p7b
+effcmp.C 829d38dad531 notes/dplus_note/scripts/p7
+embmass4.C 716874d39cf4 notes/dplus_note/scripts/p7

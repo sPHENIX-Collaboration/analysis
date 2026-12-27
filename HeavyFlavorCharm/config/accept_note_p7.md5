@@ -16,3 +16,12 @@ c62cf2cb872eeffdfee1a16d21818212 ksvars cmp_nocut.txt
 2e6178757ff7fd9f36dd435974efc32c ksvars hit_y05_alt.txt
 44457b3e63b4ca3e7e91b6954c43ce49 ksvars hit_y10.txt
 ecc52f376444d1de274773ac51d445e2 ksvars hit_y10_alt.txt
+# Embedding stages: logs/p7b of the note; summaries without their date lines (see docs/CHAIN.md).
+f3b8a90f478012da31f822a19b101a7b embks summary.txt
+3fbff3eea944e2b66be984b664e913ce embks pyeff_81556.txt
+8b2d8424b3725f43e1e8239c8c575944 embks pyeff_80908.txt
+3f359f6357932610607635f8cef01fde embpy summary.txt
+88d742dcf06e54bbd01539218e10abb1 embpy mass/embmass4_sel0.txt
+b7ec1144e0fe1fd8290b6c0482474211 embpy mass/embmass4_sel1.txt
+0d2e8bcc456f2e68965a2acd902affcc embpy mass/embmass4_sel2.txt
+47b1d137fe2115c87e9d056b32c68c7d vpc vpc.txt
