@@ -3,11 +3,12 @@
 //                            reco from the embedded DST, truth from the paired sim DST.
 //   simulation only (pairf ""): pure PYTHIA inelastic DST (inel/<card>/DST), crossing c = 0, reco and truth from the same DST.
 // Per event: truth z, nch10/nch05 (charged stable primary hadrons |eta|<1/<0.5, as emb_nss.C), nprim; MBD emulation mbdN/mbdS (charged
-// primaries in 3.51<eta<4.61 / -4.61<eta<-3.51); V0 content nK/nL/nA (primary K0S / Lambda / Lambdabar, pT>0.3, |eta|<1);
+// primaries in 3.51<eta<4.61 / -4.61<eta<-3.51); V0 content nK/nL/nA (primary K0S / Lambda / Lambdabar, pT > env PYEV_V0PT [unset = 0.3], |eta|<1);
 // vertex: found = SvtxVertex in crossing c within 1 cm of z_true (most tracks), ntrk = its tracks, vdd = nSiSeeds (DD nominal count at it);
 // tracking: charged primaries (e, mu, pi, K, p; pT>0.2, |eta|<1) per pT bin, tden / tnum (matched track in crossing c: same charge,
 // |dphi|,|deta|<0.02, |pT/pT_true-1|<0.1; as vtxeff.C).
 // usage: root -l -b -q 'pyev.C("emb.root","sim.root","pairs.root","out.root",sid)'   (sid: 0 Detroit, 1 CR2ALICE)
+#include <cstdlib>
 #include "SiSeedCount.h"
 #include <TDatabasePDG.h>
 #include <TLorentzVector.h>
@@ -15,6 +16,8 @@
 R__LOAD_LIBRARY(libg4dst.so)
 void pyev(const char* embf, const char* simf, const char* pairf, const char* outf, int sid)
 {
+  // [lfv0-v0ev] V0-event definition: pT threshold of the set (V0EVPT -> PYEV_V0PT, scripts/env.sh)
+  const double V0PT = getenv("PYEV_V0PT") && *getenv("PYEV_V0PT") ? atof(getenv("PYEV_V0PT")) : 0.3; printf("PYEV V0 event: primary K0S / Lambda / Lambdabar with pT > %.2f GeV/c, |eta| < 1\n", V0PT);
   const bool emb = pairf && strlen(pairf) > 0;
   std::map<int, std::pair<int, int>> pm;
   if (emb) { TFile* pf = TFile::Open(pairf); TTree* P = (TTree*) pf->Get("pairs"); int sq, is, xg = 0; P->SetBranchAddress("seq", &sq); P->SetBranchAddress("isim", &is); P->SetBranchAddress("xing", &xg);
@@ -44,7 +47,7 @@ void pyev(const char* embf, const char* simf, const char* pairf, const char* out
     std::vector<PHG4Particle*> ch;
     { auto r = ti->GetPrimaryParticleRange();
       for (auto q = r.first; q != r.second; ++q) { PHG4Particle* p = q->second; int pid = p->get_pid(), a = abs(pid); double pt = std::hypot(p->get_px(), p->get_py()); if (pt < 1e-3) continue; double eta = asinh(p->get_pz() / pt);
-        if ((pid == 310 || a == 3122) && pt > 0.3 && fabs(eta) < 1) { if (pid == 310) nK++; else if (pid == 3122) nL++; else nA++; }
+        if ((pid == 310 || a == 3122) && pt > V0PT && fabs(eta) < 1) { if (pid == 310) nK++; else if (pid == 3122) nL++; else nA++; }
         auto* pp = db->GetParticle(pid); if (pp && pp->Charge() != 0) { if (eta > 3.51 && eta < 4.61) mbdN++; else if (eta < -3.51 && eta > -4.61) mbdS++; }
         if ((a == 211 || a == 321 || a == 2212 || a == 11 || a == 13) && pt > 0.2 && fabs(eta) < 1) ch.push_back(p); } }
     auto* sc = (TrackSeedContainer*) os; auto* tm = (SvtxTrackMap*) ot; auto* vmap = (SvtxVertexMap*) ov;

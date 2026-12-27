@@ -59,11 +59,11 @@ Notes
 - **Crossing-0 simulation and the conditions tag.** The simulation runs with the `MDC2` tag, whose Acts material map and
   geometry configuration were replaced on 2026-12-15. The data productions still use the previous files, so the job pins
   them and stops (rc 5) if the simulation log does not show the pinned files.
-- **Kinematic ranges.** The embedded V0s are generated from pT 0.2 GeV/c (`PTMIN` in `prod/emb/v0.cfg`, `PY_TRIG_PTMIN` in
-  `prod/emb/pyv0_*.cfg`). The lowest edge of the spectra is a setting of the set: `PTKMIN` (K0S) and `PTLMIN` (Lambda, Lambda-bar),
+- **Kinematic ranges.** The embedded V0s are generated from pT 0 (`PTMIN=0.0` in `prod/emb/v0.cfg`; no pT threshold in the PYTHIA
+  filter, `PY_TRIG_PTMIN=0.0` in `prod/emb/pyv0_*.cfg`). The "V0 event" of the vertex efficiency is an event with a primary K0S, Lambda or
+  Lambda-bar of pT > `V0EVPT` (set config; 0.2 in `ana591_2026p007`, unset = 0.3) and |eta| < 1: `prod/x0/pyev.C` reads it as `PYEV_V0PT`. The lowest edge of the spectra is a setting of the set: `PTKMIN` (K0S) and `PTLMIN` (Lambda, Lambda-bar),
   exported as `CV_PTKMIN`, `CV_PTLMIN` and read by `macros/effcls4.C` (`EFFCLS4_BINS=star`); unset = 0.3 and 0.6 (`ana581_2026p005`).
-  `ana591_2026p007`: K0S from 0.2, Lambda and Lambda-bar from 0.4 GeV/c. With K0S from 0.2 the lowest K0S bin IS at the edge of the
-  generated range (no migration from below 0.2 in the efficiency). The integrals stay 0.6-4.5 GeV/c. NOT extended below 0.6 GeV/c:
+  `ana591_2026p007`: K0S from 0.2, Lambda and Lambda-bar from 0.4 GeV/c. The integrals stay 0.6-4.5 GeV/c. NOT extended below 0.6 GeV/c:
   the bins `CV::PB` of the cut variations, the signal-window fractions and the PID-efficiency table, the pion dE/dx band below
   p = 0.2 GeV/c, the systematic budget and the tables.
 - **Daughter pT cut.** `PTDAU` of the set (`CV_PTDAU`, `macros/cutvars.h`; unset = 0.2 GeV/c): `ana591_2026p007` uses 0.15 GeV/c for

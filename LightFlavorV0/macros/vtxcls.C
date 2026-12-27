@@ -2,7 +2,7 @@
 // collision class from tdd = nominal DD silicon-seed count at the TRUE vertex (crossing c), data class thresholds (DD 5 7 9 11 14 17),
 // |z_true| < 10 cm; vertex found = vertex in crossing c within 1 cm of z_true with >= 2 tracks.
 // Samples per tune: MB embedding (event normalisation) and V0-triggered embedding split by content (events with a K0S / Lambda /
-// Lambdabar of pT>0.3, |eta|<1). Output text: VTXCLS <tune> <sample> class eff(found/all) n  (read by effclass_plot).
+// Lambdabar of pT > 0.3 [V0EVPT of the set, applied by pyev.C], |eta|<1). Output text: VTXCLS <tune> <sample> class eff(found/all) n  (read by effclass_plot).
 #include <TFile.h>
 #include <cmath>
 #include <cstdlib>

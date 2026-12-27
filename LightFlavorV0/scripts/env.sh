@@ -4,11 +4,13 @@ source $LFV0_PKG/config/lfv0.cfg
 [ -f $LFV0_PKG/config/sets/$LFV0_SET.cfg ] || { echo "LFV0: no config/sets/$LFV0_SET.cfg"; exit 2; }
 SETDIR=$LFV0_OUT/$LFV0_SET; G=$SETDIR/logs
 mkdir -p $LFV0_OUT $SETDIR/{logs,figures,cls,sys,bmnsi,pyrun,analysis_note/tables} && chmod go-rwx $LFV0_OUT $SETDIR
-unset ETADAU PTDAU PTKMIN PTLMIN
+unset ETADAU PTDAU PTKMIN PTLMIN V0EVPT
 source $LFV0_PKG/config/sets/$LFV0_SET.cfg
 # selection and range settings of the set, read by macros/cutvars.h: daughter |eta| cut CV_ETADAU (unset = no cut), daughter pT cut CV_PTDAU
 # (unset = 0.2), lowest pT edge of the K0S and Lambda / Lambda-bar spectra CV_PTKMIN, CV_PTLMIN (unset = 0.3, 0.6)
 for _v in ETADAU PTDAU PTKMIN PTLMIN; do if [ -n "${!_v}" ]; then export CV_$_v=${!_v}; else unset CV_$_v; fi; done; unset _v
+# "V0 event" pT threshold of the vertex efficiency (prod/x0/pyev.C reads PYEV_V0PT; unset = 0.3)
+if [ -n "$V0EVPT" ]; then export PYEV_V0PT=$V0EVPT; else unset PYEV_V0PT; fi
 export LFV0_LABEL="$LABEL" LFV0_LOCKDIR LFV0_NROOT LFV0_PY
 RS="bash $LFV0_PKG/util/rootslot.sh nice -n 19"
 lfv0_root() { source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; }
