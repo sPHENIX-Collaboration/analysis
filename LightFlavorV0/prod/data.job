@@ -1,8 +1,8 @@
 # Data stage (prod/data/job_data.sh): one job = the segments of one list. Submit with scripts/prod_submit.sh data <list>
-# (list lines: run seglist jobname, from prod/data/mklist.sh). Optional: NEV=<events per segment>, MEM=, DISK=
+# (list lines: run seglist jobname, from prod/data/mklist.sh). Optional: NEV=<events per segment, default 0 = all>, MEM=, DISK=
 Universe           = vanilla
 Executable         = $(PKG)/prod/data/job_data.sh
-Arguments          = $(run) $(list) $(name) $(NEV:-1)
+Arguments          = $(run) $(list) $(name) $(NEV:0)
 environment        = "LFV0_PKG=$(PKG) LFV0_SET=$(SET)"
 Output             = $(LOGDIR)/$(name).out
 Error              = $(LOGDIR)/$(name).err

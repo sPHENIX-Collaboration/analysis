@@ -7,8 +7,8 @@
 # hit counts, dE/dx and silicon seeds are not in the tracks DST of ana585_2026p006 / ana591_2026p007).
 # Outputs and the job log are written in the job's scratch directory and copied at the end (util/localio.sh) to
 #   $SETDIR/data/run_<run8>/{nss,pipi_reco,ppi_reco,logs}/
-# args: RUN LIST(file, one segment number per line) JOBNAME [NEV per segment, default all]
-RUN=$1; LIST=$2; JT=$3; NEV=${4:--1}
+# args: RUN LIST(file, one segment number per line) JOBNAME [NEV per segment, default 0 = all]
+RUN=$1; LIST=$2; JT=$3; NEV=${4:-0}; [ "$NEV" -gt 0 ] 2> /dev/null || NEV=-1 # 0 = all events
 export USER="$(id -u -n)"; export LOGNAME=${USER}; export HOME=/sphenix/u/${LOGNAME}
 LFV0_PKG=${LFV0_PKG:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}
 source $LFV0_PKG/scripts/env.sh
