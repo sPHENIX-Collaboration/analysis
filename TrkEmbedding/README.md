@@ -10,7 +10,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 - **Site.** Written for SDCC: releases from `/opt/sphenix/core/bin/sphenix_setup.sh`, data DSTs read
   in place from `/sphenix/lustre01/sphnxpro/production/run3pp/physics/` (`DST_COMBINED` of
   ana581_2026p005, tracks of the production chosen with `REL_RECO`).
-- **Reconstructions.** ana.591 + 2026p007 (default; per-run inputs for 90 p+p runs), ana.585 +
+- **Reconstructions.** ana.591 + 2026p007 (default; per-run inputs for 93 p+p runs), ana.585 +
   2026p006 and ana.581 + 2026p005 (inputs for run 79516 only). O+O inputs are not included.
 
 ## Contents
@@ -71,7 +71,7 @@ cd analysis/TrkEmbedding
 ### 2. Choose a run that is prepared
 
 The default reconstruction is ana.591 with CDB tag 2026p007. A run can be embedded when it has a
-distortion map, a dead-pad mask and a merge-shift entry; these exist for 90 p+p runs, the runs of
+distortion map, a dead-pad mask and a merge-shift entry; these exist for 93 p+p runs, the runs of
 the merge-shift table (shared directory, see [Per-run
 inputs](#per-run-inputs-for-ana591--2026p007)):
 
@@ -463,7 +463,7 @@ inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
 
 ## Per-run inputs for ana.591 + 2026p007
 
-The 90 p+p runs prepared so far (79511–81609; 22 of them added on 2026-12-25, 13 on 2026-12-26, 11
+The 93 p+p runs prepared so far (79509–81609; 22 of them added on 2026-12-25, 13 on 2026-12-26, 14
 on 2026-12-27) each need their own drift velocity, distortion map(s), merge time shift and dead-pad
 mask. None of these inputs is in the repository. The maps (about 1.2 MB each), the segment maps, the
 masks (0.2–0.3 MB each), the hit-shift tables and the two per-run tables (drift velocity, merge
@@ -482,6 +482,8 @@ say how each kind is rebuilt.
 
   | Run | Drift velocity (cm/ns) |
   |---|---|
+  | 79509 | 0.0074273 |
+  | 79510 | 0.0074359 |
   | 79511 | 0.0074135 |
   | 79512 | 0.0074036 |
   | 79513 | 0.0073970 |
@@ -502,15 +504,15 @@ say how each kind is rebuilt.
   | 79653 | 0.0073916 |
   | 79656 | 0.0073920 |
   | 79711 | 0.0074089 |
-  | the other 70 runs | 0.0076101 |
+  | the other 71 runs | 0.0076101 |
 
   `job_prep.sh fwd` passes it to `fwdmapr.C` (`vsim`), which turns drift time into the map's z
   distortion, and stops for an ana.591 run that is not in the table. The simulation drifts with the
   run's CDB velocity, so a map built with another velocity has a z scale error: TPC-seed η −
   silicon-seed η = −(Δv/v)·tanh η, an η-dependent charge-odd pT bias of about ±2%, and a merge shift
   that looks run dependent (15 instead of 8).
-- **Maps, `maps/fwd<run>_static_2026p007*.root` of the shared directory** (104 maps **with the TPC
-  survey position**: 55 rebuilt 2026-12-22/23, 22 added 2026-12-25, 15 on 2026-12-26, 12 on
+- **Maps, `maps/fwd<run>_static_2026p007*.root` of the shared directory** (107 maps **with the TPC
+  survey position**: 55 rebuilt 2026-12-22/23, 22 added 2026-12-25, 15 on 2026-12-26, 15 on
   2026-12-27). Rebuild with `condor_submit prep.job LST=$PWD/fwd591pp.lst` in `prep` (about 1 h).
   List line: `fwd RUN CM K0 K1 IFCS CFG NAME CMF0 CMF1 SKREF`, with the values read from the ana.591
   reco `InitRun` of each run (`job_prep.sh init RUN SEG CFG`; `prep/newruns.py list CFG "" RUN...`
@@ -536,7 +538,7 @@ say how each kind is rebuilt.
   without a table. A run missing from an existing table stops the job. Each of the tags 2026p005,
   2026p006 and 2026p007 has a table; those of 2026p005 and 2026p006 list run 79516 only, with 7 (the
   value used before these tables existed; not re-measured with the data-matched method). The chunk
-  log prints `EMBJOB TPC time-bin shift N (source)`. **All 90 runs use 8.**
+  log prints `EMBJOB TPC time-bin shift N (source)`. **All 93 runs use 8.**
   - Basis: the shift at which embedded pions have the same TPC-cluster z relative to the
     silicon-seed line as DATA tracks of the same events (`diag/dzdata.sh`, macros `cldat.C` +
     `dzana.C`, on existing chunk outputs). Measured on 13 runs: 8.2–8.6 in every run, mean 8.4, the
@@ -545,9 +547,10 @@ say how each kind is rebuilt.
     2026-12-26 (8 π chunks each) give 8.0–8.5 for 79658–79733 and 7.7–8.0 for 79828–79910. The 5
     runs 79599–79656 added on 2026-12-27 (8 π chunks each) give 8.3–8.8; 79599 and 79600 are at
     8.7–8.8, closer to 9 than to 8. The 6 runs 79511–79597 added on 2026-12-27 (8 π chunks each)
-    give 7.9–8.8; 79597 is at 8.7–8.8, closer to 9 than to 8. The earlier target "embedded TPC-seed
-    z0 − silicon-seed z0 = 0" (`tsdz2.C`; gave 7.5–7.7) is wrong: data tracks are not at zero
-    (clusters 0.3–0.45 cm off the silicon line at the seeding step).
+    give 7.9–8.8; 79597 is at 8.7–8.8, closer to 9 than to 8. The 3 runs 79509–79852 added on
+    2026-12-27 (8 π chunks each) give 7.9–8.2. The earlier target "embedded TPC-seed z0 −
+    silicon-seed z0 = 0" (`tsdz2.C`; gave 7.5–7.7) is wrong: data tracks are not at zero (clusters
+    0.3–0.45 cm off the silicon line at the seeding step).
   - 79516, 79529, 79571, 79572 were at 7 until 2026-12-23; samples of these runs made before used 7,
     about 1.4 bins off the data.
   - The shift is an integer, so about 0.4 time bins (0.17 cm) remain in every run. Runs without
@@ -580,7 +583,7 @@ say how each kind is rebuilt.
 
 ### Preparing a run that is not in the list
 
-The sequence used for the 90 runs (ana.591 + 2026p007, p+p). Steps 1–5 take about 1 h per run
+The sequence used for the 93 runs (ana.591 + 2026p007, p+p). Steps 1–5 take about 1 h per run
 (occupancy jobs 10–15 min, one map about 45 min); the check of step 6 takes about 3 h more. All
 commands are given from the package directory unless stated. The sequence was run as written here,
 in a fresh export of the package, for run 79566 on 2026-12-25.
@@ -630,7 +633,8 @@ in a fresh export of the package, for run 79566 on 2026-12-25.
      runs (0.796–0.885 and 0.757–0.813 per run). The 13 runs added on 2026-12-26 gave 0.852 and
      0.793 (0.808–0.885 and 0.773–0.817 per run). The 5 runs 79599–79656 added on 2026-12-27 gave
      0.859 and 0.794 (0.840–0.891 and 0.768–0.815 per run). The 6 runs 79511–79597 added on
-     2026-12-27 gave 0.855 and 0.802 (0.840–0.872 and 0.794–0.828 per run).
+     2026-12-27 gave 0.855 and 0.802 (0.840–0.872 and 0.794–0.828 per run). The 3 runs 79509–79852
+     added on 2026-12-27 gave 0.855 and 0.791 (0.852–0.862 and 0.787–0.796 per run).
    - *Drift velocity* (η of the TPC seed minus η of the silicon seed must not depend on |η|):
 
      ```bash
