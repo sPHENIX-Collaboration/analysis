@@ -59,6 +59,10 @@ Notes
 - **Crossing-0 simulation and the conditions tag.** The simulation runs with the `MDC2` tag, whose Acts material map and
   geometry configuration were replaced on 2026-12-15. The data productions still use the previous files, so the job pins
   them and stops (rc 5) if the simulation log does not show the pinned files.
+- **Kinematic ranges.** The embedded V0s are generated from pT 0.2 GeV/c (`PTMIN` in `prod/emb/v0.cfg`, `PY_TRIG_PTMIN` in
+  `prod/emb/pyv0_*.cfg`); efficiencies are defined from 0.3 GeV/c, so the lowest bin is not at the edge of the generated range.
+- **Daughter η cut.** In `ana591_2026p007` both V0 daughters must have |η| ≤ 1 (`ETADAU=1.0` in the set; `scripts/env.sh` exports it
+  as `CV_ETADAU`, read by `macros/cutvars.h` for data and embedding alike). `ana581_2026p005` has no daughter η cut.
 - A job that ends with `rc` ≠ 0 in its log (`... END ... rc`) has not produced a complete output; resubmit its list line.
 
 ## Directory layout

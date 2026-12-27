@@ -4,7 +4,10 @@ source $LFV0_PKG/config/lfv0.cfg
 [ -f $LFV0_PKG/config/sets/$LFV0_SET.cfg ] || { echo "LFV0: no config/sets/$LFV0_SET.cfg"; exit 2; }
 SETDIR=$LFV0_OUT/$LFV0_SET; G=$SETDIR/logs
 mkdir -p $LFV0_OUT $SETDIR/{logs,figures,cls,sys,bmnsi,pyrun,analysis_note/tables} && chmod go-rwx $LFV0_OUT $SETDIR
+unset ETADAU
 source $LFV0_PKG/config/sets/$LFV0_SET.cfg
+# daughter |eta| cut of the set (macros/cutvars.h reads CV_ETADAU; unset = no cut)
+if [ -n "$ETADAU" ]; then export CV_ETADAU=$ETADAU; else unset CV_ETADAU; fi
 export LFV0_LABEL="$LABEL" LFV0_LOCKDIR LFV0_NROOT LFV0_PY
 RS="bash $LFV0_PKG/util/rootslot.sh nice -n 19"
 lfv0_root() { source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA > /dev/null 2>&1; }
