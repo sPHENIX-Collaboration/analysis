@@ -62,9 +62,12 @@ Notes
 - **Kinematic ranges.** The embedded V0s are generated from pT 0.2 GeV/c (`PTMIN` in `prod/emb/v0.cfg`, `PY_TRIG_PTMIN` in
   `prod/emb/pyv0_*.cfg`); efficiencies are defined from 0.3 GeV/c, so the lowest bin is not at the edge of the generated range.
 - **Daughter η cut.** In `ana591_2026p007` both V0 daughters must have |η| ≤ 1 (`ETADAU=1.0` in the set; `scripts/env.sh` exports it
-  as `CV_ETADAU`, read by `macros/cutvars.h`, which selects the data candidates). `ana581_2026p005` has no daughter η cut.
-  **Open:** the V0 efficiency is computed by TrkEmbedding (`ana/effemb3t.C` with `config/cuts.h`) and does not apply this cut yet;
-  it must be added there before the efficiency is used with this set.
+  as `CV_ETADAU`, read by `macros/cutvars.h`). `ana581_2026p005` has no daughter η cut.
+- **V0 efficiency.** `scripts/embeff.sh <sample>` computes the efficiency from the saved embedding chunks with `macros/embeff.C`, which
+  selects the candidates with the same `macros/cutvars.h` as the data (so a cut of the set is applied to both by construction) and
+  counts a matched candidate in its reconstructed pT bin whatever its generated pT. Output: `$SETDIR/eff/<sample>_{0,x}.root`.
+  The efficiency files written by the TrkEmbedding job itself (`eff0_*`, `effx_*`) use TrkEmbedding's own cut strings and are not used.
+  Not connected to the correction stage yet (per-run mixture, see `docs/CHAIN.md`).
 - A job that ends with `rc` ≠ 0 in its log (`... END ... rc`) has not produced a complete output; resubmit its list line.
 
 ## Directory layout

@@ -48,20 +48,22 @@ const double I7MU[24] = {210.2, 199.0, 193.8, 191.6, 190.8, 191.7, 193.1, 194.8,
 const double I7SG[24] = {39.9, 40.5, 39.7, 38.4, 36.9, 36.3, 35.9, 35.9, 35.8, 35.2, 35.5, 36.6, 37.6, 37.4, 37.8, 38.7, 38.8, 39.2, 38.5, 38.4, 38.1, 40.3, 41.0, 39.7};
 inline double pid7_nsig() { const char* e = getenv("CV_PID7"); return e && *e ? atof(e) : 0; }
 // [lfv0-etad] daughter pseudorapidity cut: both daughters |eta| <= CV_ETADAU (env, e.g. 1.0; unset or 0 = no cut, as in ana581_2026p005).
-// Set per result set (ETADAU in config/sets/<set>.cfg, exported by scripts/env.sh). This header selects the DATA candidates; the V0 efficiency
-// of the embedding is made by TrkEmbedding (ana/effemb3t.C with config/cuts.h) and needs the same cut there.
+// Set per result set (ETADAU in config/sets/<set>.cfg, exported by scripts/env.sh). This header selects the data candidates and, through
+// macros/embeff.C, the embedding candidates of the V0 efficiency: one code for both.
 inline double etadau_max() { const char* e = getenv("CV_ETADAU"); return e && *e ? atof(e) : 0; }
+// [lfv0-ptd] daughter pT cut: both daughters pT > CV_PTDAU GeV/c (env; unset = 0.2, the value of all results so far).
+inline double ptdau_min() { const char* e = getenv("CV_PTDAU"); return e && *e ? atof(e) : 0.2; }
 inline bool pid7_ok(double pp, double dp, double pi, double di, double n) {
   bool okp = true; if (pp >= 0.4 && pp < 2.6) { int i = std::min(10, (int) ((pp - 0.4) / 0.2)); okp = fabs(dp - P7MU[i]) < n * P7SG[i]; }
   int j = pi < 0.2 ? 0 : std::min(23, (int) ((pi - 0.2) / 0.1)); return okp && fabs(di - I7MU[j]) < n * I7SG[j]; }
 struct Eval {
-  int mode; bool lam; double pid7 = 0, etad = 0; std::vector<TTreeFormula*> f; TTree* K;
+  int mode; bool lam; double pid7 = 0, etad = 0, ptd = 0.2; std::vector<TTreeFormula*> f; TTree* K;
   enum { MASS, PT, ETA, Y, Q1, Q2, CR1, CR2, MV1, MV2, IN1, IN2, TP1, TP2, D1, D2, P1, P2, DCA12, DCA12XY, DIRA, VVOL, PVZ, SX, SY, MPP, LXY, Y1, Y2, E1, E2, F1, F2, PHI, TAU, NF, DE1 = NF, PM1, DE2, PM2, NF7 };  // [emb-s7] DE/PM: track dE/dx and p, only booked when CV_PID7 is set
   Eval(TTree* t, const char* mn, int md) : mode(md), K(t) { std::string m = mn; lam = m == "Lambda0";
     std::vector<std::string> ex = {m + "_mass", m + "_pT", m + "_pseudorapidity", m + "_rapidity", "track_1_charge", "track_2_charge", "track_1_bunch_crossing", "track_2_bunch_crossing",
       "track_1_MVTX_nHits", "track_2_MVTX_nHits", "track_1_INTT_nHits", "track_2_INTT_nHits", "track_1_TPC_nHits", "track_2_TPC_nHits", "abs(track_1_PV_DCA_xy)", "abs(track_2_PV_DCA_xy)",
       "track_1_pT", "track_2_pT", "track_1_track_2_DCA", "track_1_track_2_DCA_xy", m + "_DIRA", m + "_vertex_volume", "primary_vertex_z", m + "_x", m + "_y", lam ? pipi_mass_expression : std::string("0"), m + "_decayLength_xy", "track_1_rapidity", "track_2_rapidity", "track_1_pseudorapidity", "track_2_pseudorapidity", "track_1_phi", "track_2_phi", m + "_phi", m + "_decayTime"};
-    etad = etadau_max(); if (etad > 0) printf("CV daughter |eta| cut %.2f\n", etad); pid7 = pid7_nsig(); if (pid7 > 0) for (const char* q : {"track_1_calculated_dEdx", "track_1_p", "track_2_calculated_dEdx", "track_2_p"}) ex.push_back(q);
+    etad = etadau_max(); ptd = ptdau_min(); { static bool once = false; if (!once) { once = true; if (etad > 0) printf("CV daughter |eta| cut %.2f\n", etad); if (ptd != 0.2) printf("CV daughter pT cut %.3f (not the default 0.2)\n", ptd); } } pid7 = pid7_nsig(); if (pid7 > 0) for (const char* q : {"track_1_calculated_dEdx", "track_1_p", "track_2_calculated_dEdx", "track_2_p"}) ex.push_back(q);
     for (auto& e : ex) f.push_back(new TTreeFormula(e.c_str(), e.c_str(), t)); }
   void update() { for (auto* x : f) x->UpdateFormulaLeaves(); }
   // species: 0 K0S; Lambda (track_1 negative, track_2 positive) = 1; Lambdabar = 2 (as data_Lambda0_pos/neg cuts)
@@ -74,7 +76,7 @@ struct Eval {
     double svd = std::hypot(x[SX] - SV_L0_CX, x[SY] - SV_L0_CY) - SV_L0_R0; double vmax = mode == 1 ? 1e-7 / (lam ? MC_VVOL_K_LAMBDA : MC_VVOL_K_K0S) : 1e-7;
     bool pass[NC];
     pass[C_MVTX] = x[MV1] > 2 && x[MV2] > 2; pass[C_INTT] = x[IN1] >= 1 && x[IN2] >= 1; pass[C_TPC] = x[TP1] >= 20 && x[TP2] >= 20; pass[C_DCAPV] = x[D1] >= 0.02 && x[D2] >= 0.02;
-    pass[C_PTD] = x[P1] > 0.2 && x[P2] > 0.2; pass[C_DCA12] = x[DCA12] <= 0.025; pass[C_DCA12XY] = x[DCA12XY] <= 1.25; pass[C_DIRA] = x[DIRA] >= 0.99; pass[C_VVOL] = x[VVOL] <= vmax;
+    pass[C_PTD] = x[P1] > ptd && x[P2] > ptd; pass[C_DCA12] = x[DCA12] <= 0.025; pass[C_DCA12XY] = x[DCA12XY] <= 1.25; pass[C_DIRA] = x[DIRA] >= 0.99; pass[C_VVOL] = x[VVOL] <= vmax;
     pass[C_PVZ] = fabs(x[PVZ]) <= 10; pass[C_SVD] = svd < -0.15; pass[C_MPIPI] = !lam || x[MPP] < 0.480 || x[MPP] > 0.515; pass[C_ETA] = fabs(x[ETA]) <= 1.0; pass[C_ETAD] = etad <= 0 || (fabs(x[E1]) <= etad && fabs(x[E2]) <= etad);
     pass[C_Y] = fabs(x[Y]) <= 0.5; pass[C_XING] = mode == 0 ? (x[CR1] > 0 && x[CR1] < 360 && x[CR2] > 0 && x[CR2] < 360) : mode == 1 ? (x[CR1] == 0 && x[CR2] == 0) : true;
     pass[C_Y] = fabs(x[Y]) <= 0.5; for (int c = 0; c < NC; c++) if (!pass[c]) return -1;
@@ -88,7 +90,7 @@ struct Eval {
     double svd = std::hypot(x[SX] - SV_L0_CX, x[SY] - SV_L0_CY) - SV_L0_R0; double vmax = mode == 1 ? 1e-7 / (lam ? MC_VVOL_K_LAMBDA : MC_VVOL_K_K0S) : 1e-7;
     bool pass[NC];
     pass[C_MVTX] = x[MV1] > 2 && x[MV2] > 2; pass[C_INTT] = x[IN1] >= 1 && x[IN2] >= 1; pass[C_TPC] = x[TP1] >= 20 && x[TP2] >= 20; pass[C_DCAPV] = x[D1] >= 0.02 && x[D2] >= 0.02;
-    pass[C_PTD] = x[P1] > 0.2 && x[P2] > 0.2; pass[C_DCA12] = x[DCA12] <= 0.025; pass[C_DCA12XY] = x[DCA12XY] <= 1.25; pass[C_DIRA] = x[DIRA] >= 0.99; pass[C_VVOL] = x[VVOL] <= vmax;
+    pass[C_PTD] = x[P1] > ptd && x[P2] > ptd; pass[C_DCA12] = x[DCA12] <= 0.025; pass[C_DCA12XY] = x[DCA12XY] <= 1.25; pass[C_DIRA] = x[DIRA] >= 0.99; pass[C_VVOL] = x[VVOL] <= vmax;
     pass[C_PVZ] = fabs(x[PVZ]) <= 10; pass[C_SVD] = svd < -0.15; pass[C_MPIPI] = !lam || x[MPP] < 0.480 || x[MPP] > 0.515; pass[C_ETA] = fabs(x[ETA]) <= 1.0; pass[C_ETAD] = etad <= 0 || (fabs(x[E1]) <= etad && fabs(x[E2]) <= etad);
     pass[C_Y] = fabs(x[Y]) <= 0.5; pass[C_XING] = mode == 0 ? (x[CR1] > 0 && x[CR1] < 360 && x[CR2] > 0 && x[CR2] < 360) : mode == 1 ? (x[CR1] == 0 && x[CR2] == 0) : true;
     { bool all = true; for (int c = 0; c < NC; c++) all = all && pass[c]; if (all) { S.hm[s][b]->Fill(x[MASS], gw); S.hm[s][NB]->Fill(x[MASS], gw); } }
