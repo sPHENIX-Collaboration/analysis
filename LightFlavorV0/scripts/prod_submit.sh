@@ -1,0 +1,20 @@
+#!/bin/bash
+# Submit one production stage to Condor: prod_submit.sh data|emb|x0 LIST [KEY=VALUE ...]
+#   data: LIST from prod/data/mklist.sh            emb: LIST "run segment chunk" + SAMPLE=<prod/emb/<sample>.cfg>
+#   x0:   LIST "segment card mask run"             extra KEY=VALUE go to the job file (NEV=, MEM=, DISK=)
+# Condor logs: $SETDIR/condor/<stage>/ ; the submission is recorded in logs/provenance.txt and logs/submit.txt.
+# LFV0_DRYRUN=1 prints the condor_submit command without submitting.
+ST=$1; LST=$2; shift 2
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+[ -s "$LFV0_PKG/prod/$ST.job" ] && [ -s "$LST" ] || { echo "usage: prod_submit.sh data|emb|x0 LIST [KEY=VALUE ...]"; exit 2; }
+LST=$(readlink -f $LST); C=$SETDIR/condor/$ST; mkdir -p $C /tmp/log_$USER
+[ $ST = emb ] && { case " $* " in *" SAMPLE="*) ;; *) echo "prod_submit.sh emb: SAMPLE=<sample> needed"; exit 2;; esac; [ -s "$EMBTOP/run/job_emb.sh" ] || { echo "no TrkEmbedding package at EMBTOP=$EMBTOP"; exit 2; }; }
+[ $ST = data ] && { [ -s $NSSINST/lib/libNSiSeedTable.so ] || { echo "no NSiSeedTable library in $NSSINST: run scripts/build_nss.sh"; exit 2; }; }
+case $ST in data) X=$LFV0_PKG/prod/data/job_data.sh;; x0) X=$LFV0_PKG/prod/x0/job_x0.sh;; emb) X=$EMBTOP/run/job_emb.sh;; esac
+[ -x "$X" ] || { echo "prod_submit.sh: $X is not executable"; exit 2; }
+CMD="condor_submit PKG=$LFV0_PKG SET=$LFV0_SET LOGDIR=$C LST=$LST EMBTOP=$EMBTOP $* $LFV0_PKG/prod/$ST.job"
+[ -n "$LFV0_DRYRUN" ] && { echo "DRYRUN ($(wc -l < $LST) jobs): $CMD"; exit 0; }
+out=$($CMD 2>&1); rc=$?; cl=$(echo "$out" | grep -o "cluster [0-9]*" | awk '{print $2}')
+echo "SUBMIT $(date '+%F %T') stage $ST $* jobs $(wc -l < $LST) list $LST cluster ${cl:-none} rc $rc trkembedding $(git -C $EMBTOP rev-parse --short HEAD 2> /dev/null)" | tee -a $G/submit.txt
+[ -n "$cl" ] || { echo "$out"; exit 1; }
+lfv0_prov "submit-$ST" "cluster $cl jobs $(wc -l < $LST) $*"

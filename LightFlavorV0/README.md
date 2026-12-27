@@ -16,8 +16,50 @@ with STAR (PRC 75, 064901). Selection s7 (topological cuts + data dE/dx PID cut 
 | Part | State |
 |---|---|
 | Analysis stages (correction, cut-variation systematics, toys, budget, tables, plots) | in the package; set `ana581_2026p005` reproduces the note of 2026-12-27 (see [Acceptance test](#acceptance-test)) |
-| Production stages (data candidates and fills, embedding, vertex-efficiency trees, crossing-0 simulation) | **not in the package yet**; the scripts that made the inputs of `ana581_2026p005` are listed in `docs/CHAIN.md` |
+| Production stages: data (KFParticle candidates + seed table), embedding (V0 efficiency, PYTHIA vertex efficiency), crossing-0 simulation | job scripts and Condor files in `prod/` (see [Production stages](#production-stages)); written for ana.591 + 2026p007 |
+| Fill jobs and derived inputs (data fills, efficiency mixture, vertex-efficiency file, PID efficiency, cut-variation fills, mass fits) | **not in the package yet**; the scripts that made them for `ana581_2026p005` are listed in `docs/CHAIN.md` |
 | Result set `ana591_2026p007` (17 runs) | configuration only, inputs not produced |
+
+## Production stages
+
+The production stages make the candidates and simulation samples the analysis stages start from. They run on HTCondor,
+read their inputs in place, write outputs and logs in the job's scratch directory and copy them to
+`$LFV0_OUT/<set>/` at the end of the job. Release, production tag and input locations are in `config/sets/<set>.cfg`.
+
+| Stage | Job | What one job does | Output under `$LFV0_OUT/<set>/` |
+|---|---|---|---|
+| data | `prod/data/job_data.sh` | for each segment of its list: seed table (`NSiSeedTable`) and KFParticle K0S → ππ, Λ → pπ candidates from `DST_TRKR_TRACKS` + `DST_TRKR_SEED` | `data/run_<run>/{nss,pipi_reco,ppi_reco,logs}/` |
+| V0 embedding | TrkEmbedding `run/job_emb.sh` with `prod/emb/v0.cfg` | one chunk: K0S, Λ or Λ̄ embedded in data events at crossing 0 and at crossings 1–359, reconstruction, KFParticle, efficiency histograms | `emb/v0/<chunk>/` |
+| PYTHIA embedding | same job with `prod/emb/pyv0_{det,cra}.cfg`, `pymb_{det,cra}.cfg` | one chunk: PYTHIA8 events (with a V0, or inelastic) embedded at crossings 1–359 → vertex efficiency | `emb/pyv0_det/<chunk>/`, ... |
+| crossing-0 simulation | `prod/x0/job_x0.sh` | one file of PYTHIA8 inelastic events, full simulation and reconstruction, per-event vertex tree | `x0/<card><mask>_<run>/`, `x0/pe/` |
+
+The embedding is done by the TrkEmbedding package of the same clone (`../TrkEmbedding`, or `EMBTOP`); this package only
+provides the configuration of each sample. The commit of TrkEmbedding is written to `logs/submit.txt` at submission.
+
+```bash
+cd LightFlavorV0
+bash scripts/build_nss.sh                                   # once per release: NSiSeedTable -> $LFV0_OUT/install/<release>
+# data: job list of a run (10 segments per job), then submit
+bash prod/data/mklist.sh 79516 10 > /tmp/$USER/d79516.txt
+bash scripts/prod_submit.sh data /tmp/$USER/d79516.txt
+# embedding: chunk list "run segment chunk" from TrkEmbedding, then submit one sample
+bash ../TrkEmbedding/run/mklist.sh 79516 10 5 > /tmp/$USER/e79516.txt
+bash scripts/prod_submit.sh emb /tmp/$USER/e79516.txt SAMPLE=v0
+# crossing-0 simulation: list lines "segment card(det|cra) mask(m|u) run-of-the-masks"
+bash scripts/prod_submit.sh x0 my_x0_list.txt NEV=1000
+```
+
+`LFV0_DRYRUN=1 bash scripts/prod_submit.sh ...` prints the `condor_submit` command without submitting.
+
+Notes
+
+- **Seeds file.** In `ana591_2026p007` the tracks DST has no clusters and no silicon seeds. Without the `DST_TRKR_SEED`
+  segment the candidates have hit counts 0 and dE/dx −1 (the selection needs both), so the data job reads both files
+  (`SEEDDST=1` in the set).
+- **Crossing-0 simulation and the conditions tag.** The simulation runs with the `MDC2` tag, whose Acts material map and
+  geometry configuration were replaced on 2026-12-15. The data productions still use the previous files, so the job pins
+  them and stops (rc 5) if the simulation log does not show the pinned files.
+- A job that ends with `rc` ≠ 0 in its log (`... END ... rc`) has not produced a complete output; resubmit its list line.
 
 ## Directory layout
 
@@ -27,7 +69,9 @@ with STAR (PRC 75, 064901). Selection s7 (topological cuts + data dE/dx PID cut 
 | `scripts/` | one script per stage, `run_analysis.sh` (all analysis stages), `accept.sh` (acceptance test), `env.sh` (sourced by all) |
 | `macros/` | ROOT macros and headers: `effcls4.C` (data fill, class counts, correction), `xsec0.C` (cross sections, STAR comparison), `vtxcls.C`, `nb12.C`, `combeff.C`, `cutsys6.C`, `pideff7.C`, `masschk.C`, cuts and binning |
 | `python/` | toys (`vtxtoy.py`), budget (`sysbud.py`), tables (`mk_*.py`), figures (`clsplot.py`, `sysplot5.py`, `sysplot6.py`, `bmnsi.py`) |
-| `util/` | `rootslot.sh` (limits the ROOT processes run at the same time on a login node) |
+| `prod/` | production stages: `data/` (job, macros, job lists), `emb/` (TrkEmbedding configurations of the samples), `x0/` (crossing-0 simulation), Condor files `data.job`, `emb.job`, `x0.job` |
+| `src/nsiseedtable/` | Fun4All module `NSiSeedTable` (event / vertex table with silicon-seed counts and GL1 information), built by `scripts/build_nss.sh` |
+| `util/` | `rootslot.sh` (limits the ROOT processes run at the same time on a login node), `localio.sh` (Condor jobs: write in the job's scratch directory, copy to the shared disk at the end) |
 | `docs/` | `CHAIN.md`: the full chain, stage by stage, with the inputs each stage needs and where they came from |
 
 ## Quick start

@@ -1,0 +1,17 @@
+# Embedding stages: one job = one chunk of TrkEmbedding (run/job_emb.sh of the TrkEmbedding package, unchanged), with a
+# configuration of this package (prod/emb/<sample>.cfg). Submit with
+#   scripts/prod_submit.sh emb <list> SAMPLE=<sample> [NEV=200]        (list lines: run segment chunk, TrkEmbedding run/mklist.sh)
+Universe           = vanilla
+Executable         = $(EMBTOP)/run/job_emb.sh
+Arguments          = $(run) $(seg) $(ch) $(NEV:200) $(PKG)/prod/emb/$(SAMPLE).cfg
+environment        = "EMBTOP=$(EMBTOP) LFV0_PKG=$(PKG) LFV0_SET=$(SET)"
+Output             = $(LOGDIR)/$(SAMPLE)_$(run)_$(seg)_$(ch).out
+Error              = $(LOGDIR)/$(SAMPLE)_$(run)_$(seg)_$(ch).err
+Log                = /tmp/log_$ENV(USER)/lfv0_emb.log
+request_memory     = $(MEM:4GB)
+request_cpus       = 1
+request_disk       = $(DISK:4GB)
+PeriodicHold       = (NumJobStarts>=1 && JobStatus == 1)
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+Queue run, seg, ch from $(LST)
