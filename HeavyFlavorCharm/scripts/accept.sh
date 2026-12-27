@@ -2,9 +2,9 @@
 # HeavyFlavorCharm acceptance test: runs analysis stages of a result set into new directories (tag acc<MMDDhhmm>) and compares the result files with the
 # reference checksums config/accept_<set>.md5 (lines "<md5> <stage> <file>": the outputs the analysis note was made with; date lines removed).
 # usage: scripts/accept.sh [set, default note_p7] ["stages", default all]      e.g. scripts/accept.sh note_p7 "ksfree dpfree"
-# log: $HFC_OUT/<set>/accept_<tag>.txt, last line "ACCEPT PASSED ..." or "ACCEPT FAILED ...". All stages: about 40 minutes on a login node.
+# log: $HFC_OUT/<set>/accept_<tag>.txt, last line "ACCEPT PASSED ..." or "ACCEPT FAILED ...". All stages: about 50 minutes on a login node.
 export HFC_SET=${1:-note_p7}
-STAGES=${2:-"ksfree dpfree kscmp ksvars embks embpy vpc"}
+STAGES=${2:-"dpyield dpsplit ksrate ksfree dpfree kscmp ksvars embks embpy vpc"}
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
 REF=$HFC_TOP/config/accept_$HFC_SET.md5
 [ -s $REF ] || { echo "ACCEPT STOP: no reference checksums $REF"; exit 1; }

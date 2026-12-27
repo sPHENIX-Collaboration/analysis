@@ -21,3 +21,12 @@ pyeff.C 59364acd8f3d notes/dplus_note/scripts/p7b/py
 vpc.C 43b54e103584 notes/dplus_note/scripts/p7b
 effcmp.C 829d38dad531 notes/dplus_note/scripts/p7
 embmass4.C 716874d39cf4 notes/dplus_note/scripts/p7
+dp8.C d15ec59b7675 notes/dplus_note/scripts/p7
+dp9.C d2c38672a43b notes/dplus_note/scripts/p7
+dp9c.C 86491a57ec89 notes/dplus_note/scripts/p7
+dp9d.C bd5f57871f3b notes/dplus_note/scripts/p7
+dp9plot.C e649ad9e0d52 notes/dplus_note/scripts/p7
+dvsfit.C 66d82ac0fb0a notes/dplus_note/scripts/p7
+ksrate2.C 81fa0cdb3486 notes/dplus_note/scripts/p7
+ksfit.C ca9265dfdfdc notes/dplus_note/scripts/p7
+xcount.C f7dd2062b4eb ana591_p007/code

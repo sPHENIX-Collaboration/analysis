@@ -12,13 +12,15 @@ outputs the analysis note was made with.
 
 | Stage | Script | In the package | Content |
 |---|---|---|---|
+| Event counts, D± yields per run and by pT | `scripts/dpyield.sh` | yes | file list, events per file, per-run yield per vertex, three event classes |
+| D± yields against split vertices | `scripts/dpsplit.sh` | yes | classes with the vertices of a crossing merged within 0–3 cm |
+| K0S mass histograms and fixed-width yields per run | `scripts/ksrate.sh` | yes | event classes, cut sets, decay-length split |
 | K0S yields per run, free widths | `scripts/ksfree.sh` | yes | fits of the K0S peak per run, event class and cut set |
 | D± yields of rate groups, free widths | `scripts/dpfree.sh` | yes | D± high-rate / low-rate ratio from group fits |
 | K0S data against embedding, bin by bin | `scripts/kscmp.sh` | yes | peak, share of the signal per bin, ratio of the runs |
 | K0S variable distributions and hit counts | `scripts/ksvars.sh` | yes | 32 variables, two rapidity cuts, four samples, two runs |
-| Event and vertex counts per run | – | not yet | Condor stage |
-| D± mass histograms and per-run yields | – | not yet | Condor stage |
-| D0, D*, K0S-mass probes; K0S rate histograms | – | not yet | Condor stages |
+| Vertex counts per run from the track DSTs; vertex lookups of candidates | – | not yet | Condor stages |
+| D0, D*, K0S-mass probes | – | not yet | Condor stages |
 | K0S embedding efficiencies | `scripts/embks.sh` | yes | chunk bookkeeping, efficiency per class and bin, ratio of the runs, vertex efficiency |
 | PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
 | Vertices per embedded collision | `scripts/vpc.sh` | yes | converts a ratio per generated collision into one per reconstructed vertex |
@@ -41,7 +43,7 @@ outputs the analysis note was made with.
 
 ```bash
 cd HeavyFlavorCharm
-bash scripts/accept.sh            # all analysis stages of the set note_p7 + comparison with the reference (about 40 minutes on a login node)
+bash scripts/accept.sh            # all analysis stages of the set note_p7 + comparison with the reference (about 50 minutes on a login node)
 bash scripts/accept.sh note_p7 "ksfree dpfree"   # only some stages
 bash scripts/ksvars.sh mytag      # one stage; output in $HFC_OUT/<set>/ksvars_mytag/
 HFC_SET=<set> bash scripts/run_analysis.sh mytag
@@ -73,7 +75,7 @@ summaries of the embedding stages without their date lines). The log
 - One script per stage with the inputs taken from the result set, instead of drivers with fixed paths; the checks of the old drivers against earlier
   output directories are replaced by the acceptance test.
 - Only the last version of each macro is kept (`kvf11.C`, `kvn2.C`, `kscf2.C`, `kvd4.C` / `kve4.C` / `kvm4.C`).
-- `macros/dp9f.C`: the header `c9.h` is included from the macro directory, and the path stem of the momentum-scale maps can be replaced with the
+- `macros/dp8.C`, `dp9.C`, `dp9c.C`, `dp9d.C`, `dp9f.C`: the header `c9.h` is included from the macro directory, and the path stem of the momentum-scale maps can be replaced with the
   environment variable `HFC_NNMAP7`.
 - `macros/vpc.C`: the directory with the input files is taken from the environment variable `HFC_VPC_TOP` (one line). No other macro is changed.
 - The summaries of `embks.sh` and `embpy.sh` hold result lines only; start and end times are in the stage logs.

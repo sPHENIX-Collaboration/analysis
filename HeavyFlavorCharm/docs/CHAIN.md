@@ -7,6 +7,9 @@ Earlier analysis = the scripts in `HeavyFlavor/pp/ana591_p007/code` (work direct
 
 | Stage | Macros | Replaces (earlier analysis) | Reference outputs (note) |
 |---|---|---|---|
+| `dpyield` | `xcount.C`, `dp9.C`, `dp9plot.C`, `dp8.C`, `dp9c.C`, `c9.h`, `c6.h` | `code/p6run.sh` (first part) | `logs/p7/xin_counts_v3.txt`, `files.txt`, `dp9b.txt`, `dp8lo.txt`, `dp8hi.txt`, `dp9c.txt` |
+| `dpsplit` | `dp9d.C`, `dvsfit.C` | `code/p6run.sh` (second part) | `logs/p7/dvsfit.txt`; `cand_e1.txt` of the work directory |
+| `ksrate` | `ksrate2.C`, `ksfit.C` | `code/ksrjob2.sh` (Condor, one job per run) + a fit by hand | `logs/p7/ksfit2.txt`; `ksr2_all.txt` of the work directory |
 | `ksfree` | `ksfit3.C` | `code/ksfreego.sh` | `logs/p7c/ksfree.txt`, `ksfit3_fixed.txt` |
 | `dpfree` | `dp9f.C`, `c9.h`, `c6.h` | `code/dp9fgo.sh` | `logs/p7d/dp9f.txt`, `dp9f_fixed.txt`, `groups.txt` |
 | `kscmp` | `kscb.h`, `kscd.C`, `ksce.C`, `kscf2.C` | `code/ks/cmp/kscgo.sh` + `kscfig.sh` | `logs/p7c/kscmp.txt`, `norm.txt` |
@@ -25,14 +28,14 @@ fits with `dp8.C`, and the printed cross-checks of `kscgo.sh` against `ksrate2.C
 
 | Stage | Where the earlier code is |
 |---|---|
-| Event counts and vertex counts per run (Condor) | `scripts/p7/` (`dvtxcnt.C`, `dvsjob.sh`, `dvsfit.C`, `dp9b.sh`) |
-| D± mass histograms and per-run yields (Condor) | `scripts/p7/` (`dp8.C`, `dp9.C`, `dp9c.C`, `dp9d.C`, `p6run.sh`) |
-| D0 and D* probes, K0S mass, K0S rate histograms (Condor) | `scripts/p7/` (`d0*`, `dst*`, `ksm*`, `ksrate2.C`, `ksrjob2.sh`) |
+| Vertex counts per run and segment samples from the track DSTs (Condor) | `scripts/p7/` (`dvtxcnt.C`, `dvtxsplit.C`, `dvsjob.sh`, `dp9b.sh`), work directory `code/mkdvs.sh`, `vcntjob.sh` |
+| D0 and D* probes, K0S mass against pT, eta, phi (Condor, one job per candidate file) | `scripts/p7/` (`d0*`, `dst*`, `ksm*`) |
 | Single-D± embedding efficiencies and mass peaks, low-pT and vertex-finder tests | `scripts/p7/` (`embana.sh`, `embmass*.C`, `bphi*.C`, `trkdiag*.C`), `scripts/p7b/` (`ivf/`, `lowptgo.sh`) |
 | Embedding samples | job scripts of the earlier analysis; to become `TrkEmbedding` configurations |
 | Numbers and tables | `scripts/mk_p7*.py` |
 
 ## Known items
 
+- `dpsplit` and `ksrate` use products of DST jobs that are not in the package yet: the vertex lookups `$DVC_ALL` and the segment samples `s_<run>.txt`.
 - `macros/c6.h` holds the path of the momentum-scale maps of the 2026p006 production (not used by `dp9f.C`).
 - `dpfree.sh` selects the run lines of the per-run table with `grep '^8'` (run numbers 8xxxx); a set with runs 79xxx needs another rule.
