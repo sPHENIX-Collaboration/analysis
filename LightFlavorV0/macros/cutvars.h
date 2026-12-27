@@ -48,7 +48,8 @@ const double I7MU[24] = {210.2, 199.0, 193.8, 191.6, 190.8, 191.7, 193.1, 194.8,
 const double I7SG[24] = {39.9, 40.5, 39.7, 38.4, 36.9, 36.3, 35.9, 35.9, 35.8, 35.2, 35.5, 36.6, 37.6, 37.4, 37.8, 38.7, 38.8, 39.2, 38.5, 38.4, 38.1, 40.3, 41.0, 39.7};
 inline double pid7_nsig() { const char* e = getenv("CV_PID7"); return e && *e ? atof(e) : 0; }
 // [lfv0-etad] daughter pseudorapidity cut: both daughters |eta| <= CV_ETADAU (env, e.g. 1.0; unset or 0 = no cut, as in ana581_2026p005).
-// Set per result set (ETADAU in config/sets/<set>.cfg, exported by scripts/env.sh); applied identically to data and embedding.
+// Set per result set (ETADAU in config/sets/<set>.cfg, exported by scripts/env.sh). This header selects the DATA candidates; the V0 efficiency
+// of the embedding is made by TrkEmbedding (ana/effemb3t.C with config/cuts.h) and needs the same cut there.
 inline double etadau_max() { const char* e = getenv("CV_ETADAU"); return e && *e ? atof(e) : 0; }
 inline bool pid7_ok(double pp, double dp, double pi, double di, double n) {
   bool okp = true; if (pp >= 0.4 && pp < 2.6) { int i = std::min(10, (int) ((pp - 0.4) / 0.2)); okp = fabs(dp - P7MU[i]) < n * P7SG[i]; }
