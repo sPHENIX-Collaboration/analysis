@@ -41,16 +41,20 @@ std::vector<double> EKC = {0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3
 std::vector<double> ELC = {0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.8, 2.1, 2.6, 3.25, 4.5};
 // [emb-bins] env EFFCLS4_BINS=star: fill in 0.1 GeV/c bins up to 3.0 (then 0.25, 4.0-4.5); output 0.1 GeV/c up to 1.2, then the STAR bins
 //   (1.2-1.4 ... 2.8-3.0 in 0.2, 3.0-3.5, 3.5-4.0, 4.0-4.5). Fill and plot must use the same setting.
-inline void setbins() { static bool done = false; if (done || !getenv("EFFCLS4_BINS") || std::string(getenv("EFFCLS4_BINS")) != "star") return; done = true;
+inline void setbins() { static bool done = false; if (done) return; done = true; const double pk = CV::ptk_min(), pl = CV::ptl_min(); const bool lowdef = fabs(pk - 0.3) < 1e-6 && fabs(pl - 0.6) < 1e-6;
+  if (!getenv("EFFCLS4_BINS") || std::string(getenv("EFFCLS4_BINS")) != "star") { if (!lowdef) { printf("EFFCLS4 ERROR: CV_PTKMIN / CV_PTLMIN need EFFCLS4_BINS=star\n"); exit(3); } return; }
+  if (!lowdef) printf("EFFCLS4 bins low edges: K0S %.2f, Lambda %.2f GeV/c (CV_PTKMIN, CV_PTLMIN)\n", pk, pl);  // [lfv0-ptmin]
   auto mk = [](double a, double b, double st) { std::vector<double> v; for (double x = a; x < b - 1e-6; x += st) v.push_back(std::round(x * 100) / 100); return v; };
-  EK = mk(0.3, 3.0, 0.1); EL = mk(0.6, 3.0, 0.1); for (double x : {3.0, 3.25, 3.5, 3.75, 4.0, 4.5}) { EK.push_back(x); EL.push_back(x); }
+  EK = mk(pk, 3.0, 0.1); EL = mk(pl, 3.0, 0.1); for (double x : {3.0, 3.25, 3.5, 3.75, 4.0, 4.5}) { EK.push_back(x); EL.push_back(x); }
   const std::vector<double> hi = {1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.5, 4.0, 4.5};
-  EKC = mk(0.3, 1.2 + 1e-3, 0.1); ELC = mk(0.6, 1.2 + 1e-3, 0.1); EKC.push_back(1.2); ELC.push_back(1.2);
+  EKC = mk(pk, 1.2 + 1e-3, 0.1); ELC = mk(pl, 1.2 + 1e-3, 0.1); EKC.push_back(1.2); ELC.push_back(1.2);
   // mk excludes the end point: ensure 1.2 once
   std::sort(EKC.begin(), EKC.end()); EKC.erase(std::unique(EKC.begin(), EKC.end(), [](double a, double b) { return fabs(a - b) < 1e-6; }), EKC.end());
   std::sort(ELC.begin(), ELC.end()); ELC.erase(std::unique(ELC.begin(), ELC.end(), [](double a, double b) { return fabs(a - b) < 1e-6; }), ELC.end());
   for (double x : hi) { EKC.push_back(x); ELC.push_back(x); }
   printf("EFFCLS4 bins star: fill K %zu L %zu, output K %zu L %zu\n", EK.size() - 1, EL.size() - 1, EKC.size() - 1, ELC.size() - 1); }
+// [lfv0-ptmin] index of the K0S output bin that starts at the first Lambda edge (3 for K0S from 0.3 and Lambda from 0.6)
+inline int koff() { return (int) (std::lower_bound(EKC.begin(), EKC.end(), ELC[0] - 1e-6) - EKC.begin()); }
 const int NCL = 7, NG = 4; const int G4[NCL] = {3, 2, 2, 1, 1, 0, 0}; const char* GN[NG + 1] = {"0-10%", "10-30%", "30-70%", "70-100%", "all"};
 double ptr(int s, double lo, double hi) { const double L = 4.5; double m = s ? 1.115683 : 0.497611, ct = s ? 7.89 : 2.6844, a = 0; const int n = 50;
   for (int i = 0; i < n; i++) { double pt = lo + (i + 0.5) * (hi - lo) / n; a += 1 - exp(-L * m / (pt * ct)); } return a / n; }
@@ -212,12 +216,12 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
       for (int g = 0; g <= NG; g++) { Y[k][s][g] = new TH1D(Form("Y%d%d%d", k, s, g), "", NBO, PO.data()); }
       std::vector<std::vector<double>> V(NG + 1, std::vector<double>(NBO, 0)); TWn[k][s].assign(NBO, 0.); TWt[k][s].assign(NT, std::vector<double>(NBO, 0.));
       // class efficiency = eps_all(pT bin) x [eps_c / eps_all] in coarse pT ranges (reduces the per-bin statistical noise of small classes)
-      const std::vector<double> CR = {0.3, 0.6, 1.0, 1.5, 2.5, 4.5}; std::vector<std::vector<double>> RC(CR.size() - 1, std::vector<double>(NCL, 1));
+      std::vector<double> CR = {0.3, 0.6, 1.0, 1.5, 2.5, 4.5}; if (P.front() < 0.6 - 1e-6) CR[0] = P.front();  /* [lfv0-ptmin] */ std::vector<std::vector<double>> RC(CR.size() - 1, std::vector<double>(NCL, 1));
       for (size_t q = 0; q + 1 < CR.size(); q++) { int i1 = n2->GetXaxis()->FindBin(CR[q] + 1e-6), i2 = n2->GetXaxis()->FindBin(CR[q + 1] - 1e-6); double na = 0, da = 0; std::vector<double> nc(NCL, 0), dc(NCL, 0);
         TH2D *n2o = 0, *d2o = 0; if (POOLL && s > 0) { n2o = (TH2D*) F->Get(Form("num2_%s_pTvsnSiClass_vtx", SP[3 - s])); d2o = (TH2D*) F->Get(Form("den2_%s_pTvsnSiClass_vtx", SP[3 - s])); }
         for (int c = 0; c < NCL; c++) { int iy = n2->GetYaxis()->FindBin(c); nc[c] = n2->Integral(i1, i2, iy, iy) + (n2o ? n2o->Integral(i1, i2, iy, iy) : 0.); dc[c] = d2->Integral(i1, i2, iy, iy) + (d2o ? d2o->Integral(i1, i2, iy, iy) : 0.); na += nc[c]; da += dc[c]; }
         for (int c = 0; c < NCL; c++) if (nc[c] > 0 && dc[c] > 0 && na > 0) RC[q][c] = (nc[c] / dc[c]) / (na / da);
-        if (s == 0 || CR[q] >= 0.6) { printf("EFFCLS4 effratio %s x%s pT %.1f-%.1f", SP[s], xg[k], CR[q], CR[q + 1]); for (int c = 0; c < NCL; c++) printf(" %.3f", RC[q][c]); printf("\n"); } }
+        if (s == 0 || CR[q + 1] > P.front() + 1e-6) { printf("EFFCLS4 effratio %s x%s pT %.1f-%.1f", SP[s], xg[k], CR[q], CR[q + 1]); for (int c = 0; c < NCL; c++) printf(" %.3f", RC[q][c]); printf("\n"); } }
       for (int b = 0; b < NB; b++) {
         int ix = n2->GetXaxis()->FindBin(0.5 * (P[b] + P[b + 1])); int qq = 0; while (qq + 2 < (int) CR.size() && 0.5 * (P[b] + P[b + 1]) >= CR[qq + 1]) qq++; double Pl = ptr(s, P[b], P[b + 1]); double fdc = s ? fd->GetBinContent(fd->FindFixBin(0.5 * (P[b] + P[b + 1]))) : 1.;
         double nall = 0, dall = 0; for (int c = 0; c < NCL; c++) { int iy = n2->GetYaxis()->FindBin(c); nall += n2->GetBinContent(ix, iy); dall += d2->GetBinContent(ix, iy); }
@@ -231,10 +235,11 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
           TWn[k][s][ob(b)] += S / den; for (int t = 0; t < NT; t++) TWt[k][s][t][ob(b)] += S / den / TF[t][b]; } }
       F->Close();
       for (int g = 0; g <= NG; g++) for (int b = 0; b < NBO; b++) { double w = (PO[b + 1] - PO[b]) * NCG[k][g]; Y[k][s][g]->SetBinContent(b + 1, Y[k][s][g]->GetBinContent(b + 1) / w); Y[k][s][g]->SetBinError(b + 1, sqrt(V[g][b]) / w); } } }
-  // ratios (on the Lambda binning; K0S bins from 0.6 = index 3)
+  // ratios (on the Lambda binning; KO = index of the K0S bin at the first Lambda edge)
+  const int KO = C4::koff();
   TH1D* Q[2][2][NG + 1];
   for (int k = 0; k < 2; k++) for (int g = 0; g <= NG; g++) for (int r = 0; r < 2; r++) { TH1D* h = (TH1D*) Y[k][1][g]->Clone(Form("Q%d%d%d", k, r, g)); h->Reset();
-      for (int b = 1; b <= h->GetNbinsX(); b++) { double K = Y[k][0][g]->GetBinContent(b + 3), eK = Y[k][0][g]->GetBinError(b + 3), L = Y[k][1][g]->GetBinContent(b), eL = Y[k][1][g]->GetBinError(b), A = Y[k][2][g]->GetBinContent(b), eA = Y[k][2][g]->GetBinError(b);
+      for (int b = 1; b <= h->GetNbinsX(); b++) { double K = Y[k][0][g]->GetBinContent(b + KO), eK = Y[k][0][g]->GetBinError(b + KO), L = Y[k][1][g]->GetBinContent(b), eL = Y[k][1][g]->GetBinError(b), A = Y[k][2][g]->GetBinContent(b), eA = Y[k][2][g]->GetBinError(b);
         if (r == 0) { if (K <= 0 || L + A <= 0) continue; double v = (L + A) / (2 * K); h->SetBinContent(b, v); h->SetBinError(b, v * hypot(hypot(eL, eA) / (L + A), eK / K)); }
         else { if (L <= 0 || A <= 0) continue; double v = A / L; h->SetBinContent(b, v); h->SetBinError(b, v * hypot(eA / A, eL / L)); } }
       Q[k][r][g] = h; }
@@ -242,12 +247,12 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
   for (int k = 0; k < 2; k++) for (int g = 0; g <= NG; g++) { double I[3], E2[3]; for (int s = 0; s < 3; s++) { I[s] = 0; E2[s] = 0; for (int b = 1; b <= Y[k][s][g]->GetNbinsX(); b++) { if (Y[k][s][g]->GetXaxis()->GetBinLowEdge(b) < 0.6 - 1e-6) continue; double w = Y[k][s][g]->GetBinWidth(b); I[s] += Y[k][s][g]->GetBinContent(b) * w; E2[s] += pow(Y[k][s][g]->GetBinError(b) * w, 2); } }
     double K3 = 0; for (int b = 1; b <= Y[k][0][g]->GetNbinsX(); b++) K3 += Y[k][0][g]->GetBinContent(b) * Y[k][0][g]->GetBinWidth(b);
     double rS = (I[1] + I[2]) / (2 * I[0]), eS = rS * hypot(sqrt(E2[1] + E2[2]) / (I[1] + I[2]), sqrt(E2[0]) / I[0]);
-    printf("EFFCLS4 %s x%s %-8s <nSiSeeds> %.2f Ncoll %.4g | dN/dy(0.6-4.5) K0S %.5f L %.5f Lb %.5f | K0S(0.3-4.5) %.5f | (L+Lb)/2K %.4f+-%.4f Lb/L %.4f\n", tag, xg[k], GN[g], MN[k][g], NCG[k][g], I[0], I[1], I[2], K3, rS, eS, I[2] / I[1]); }
+    printf("EFFCLS4 %s x%s %-8s <nSiSeeds> %.2f Ncoll %.4g | dN/dy(0.6-4.5) K0S %.5f L %.5f Lb %.5f | K0S(%.1f-4.5) %.5f | (L+Lb)/2K %.4f+-%.4f Lb/L %.4f\n", tag, xg[k], GN[g], MN[k][g], NCG[k][g], I[0], I[1], I[2], EKC.front(), K3, rS, eS, I[2] / I[1]); }
   if (NT) for (int k = 0; k < 2; k++) {
     auto rms = [&](const std::vector<double>& v) { double m = 0, q = 0; for (double x : v) { m += x; q += x * x; } m /= v.size(); return sqrt(std::max(0., q / v.size() - m * m)); };
     for (int s = 0; s < 3; s++) { const auto& PO = s ? ELC : EKC; printf("EFFTOY x%s %s rel.rms%%:", xg[k], SP[s]); for (size_t b = 0; b < TWn[k][s].size(); b++) { std::vector<double> v; for (int t = 0; t < NT; t++) v.push_back(TWn[k][s][b] > 0 ? TWt[k][s][t][b] / TWn[k][s][b] : 1); printf(" %.2f:%.2f", PO[b], 100 * rms(v)); } printf("\n"); }
     const auto& PO = ELC; for (int r = 0; r < 2; r++) { printf("EFFTOY x%s %s rel.rms%%:", xg[k], r ? "Lb/L" : "(L+Lb)/2K"); for (size_t b = 0; b < TWn[k][1].size(); b++) { std::vector<double> v; for (int t = 0; t < NT; t++) {
-          double L = TWt[k][1][t][b] / TWn[k][1][b], A = TWt[k][2][t][b] / TWn[k][2][b], K = TWt[k][0][t][b + 3] / TWn[k][0][b + 3], LA = (TWt[k][1][t][b] + TWt[k][2][t][b]) / (TWn[k][1][b] + TWn[k][2][b]); v.push_back(r ? A / L : LA / K); }
+          double L = TWt[k][1][t][b] / TWn[k][1][b], A = TWt[k][2][t][b] / TWn[k][2][b], K = TWt[k][0][t][b + KO] / TWn[k][0][b + KO], LA = (TWt[k][1][t][b] + TWt[k][2][t][b]) / (TWn[k][1][b] + TWn[k][2][b]); v.push_back(r ? A / L : LA / K); }
         printf(" %.2f:%.2f", PO[b], 100 * rms(v)); } printf("\n"); }
     std::vector<double> vi[5]; for (int t = 0; t < NT; t++) { double I[3], In[3]; for (int s = 0; s < 3; s++) { I[s] = In[s] = 0; const auto& PO = s ? ELC : EKC; for (size_t b = 0; b < TWn[k][s].size(); b++) if (PO[b] > 0.6 - 1e-6) { I[s] += TWt[k][s][t][b]; In[s] += TWn[k][s][b]; } vi[s].push_back(I[s] / In[s]); }
       vi[3].push_back(((I[1] / In[1]) * In[1] + (I[2] / In[2]) * In[2]) / (In[1] + In[2]) / (I[0] / In[0])); vi[4].push_back((I[2] / In[2]) / (I[1] / In[1])); }

@@ -60,7 +60,14 @@ Notes
   geometry configuration were replaced on 2026-12-15. The data productions still use the previous files, so the job pins
   them and stops (rc 5) if the simulation log does not show the pinned files.
 - **Kinematic ranges.** The embedded V0s are generated from pT 0.2 GeV/c (`PTMIN` in `prod/emb/v0.cfg`, `PY_TRIG_PTMIN` in
-  `prod/emb/pyv0_*.cfg`); efficiencies are defined from 0.3 GeV/c, so the lowest bin is not at the edge of the generated range.
+  `prod/emb/pyv0_*.cfg`). The lowest edge of the spectra is a setting of the set: `PTKMIN` (K0S) and `PTLMIN` (Lambda, Lambda-bar),
+  exported as `CV_PTKMIN`, `CV_PTLMIN` and read by `macros/effcls4.C` (`EFFCLS4_BINS=star`); unset = 0.3 and 0.6 (`ana581_2026p005`).
+  `ana591_2026p007`: K0S from 0.2, Lambda and Lambda-bar from 0.4 GeV/c. With K0S from 0.2 the lowest K0S bin IS at the edge of the
+  generated range (no migration from below 0.2 in the efficiency). The integrals stay 0.6-4.5 GeV/c. NOT extended below 0.6 GeV/c:
+  the bins `CV::PB` of the cut variations, the signal-window fractions and the PID-efficiency table, the pion dE/dx band below
+  p = 0.2 GeV/c, the systematic budget and the tables.
+- **Daughter pT cut.** `PTDAU` of the set (`CV_PTDAU`, `macros/cutvars.h`; unset = 0.2 GeV/c): `ana591_2026p007` uses 0.15 GeV/c for
+  K0S, Lambda and Lambda-bar, in data and efficiency.
 - **Daughter η cut.** In `ana591_2026p007` both V0 daughters must have |η| ≤ 1 (`ETADAU=1.0` in the set; `scripts/env.sh` exports it
   as `CV_ETADAU`, read by `macros/cutvars.h`). `ana581_2026p005` has no daughter η cut.
 - **V0 efficiency.** `scripts/embeff.sh <sample>` computes the efficiency from the saved embedding chunks with `macros/embeff.C`, which

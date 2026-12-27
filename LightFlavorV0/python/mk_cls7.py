@@ -5,7 +5,7 @@ H = os.path.dirname(os.path.abspath(__file__)) + '/..'; TB = H + '/analysis_note
 CL = ['0-10%', '10-30%', '30-70%', '70-100%', 'all']; CC = dict(zip(CL, 'ABCDE')); XL = {'0': 'Z', 'x': 'X'}
 d = {}
 for l in open(H + '/logs/cls4m_s7.txt'):
-    m = re.match(r'EFFCLS4 \S+ x(\S+) (\S+)\s+<nSiSeeds> ([\d.]+) Ncoll (\S+) \| dN/dy\(0.6-4.5\) K0S (\S+) L (\S+) Lb (\S+) \| K0S\(0.3-4.5\) (\S+) \| \(L\+Lb\)/2K (\S+)\+-(\S+) Lb/L (\S+)', l)
+    m = re.match(r'EFFCLS4 \S+ x(\S+) (\S+)\s+<nSiSeeds> ([\d.]+) Ncoll (\S+) \| dN/dy\(0.6-4.5\) K0S (\S+) L (\S+) Lb (\S+) \| K0S\(0.\d-4.5\) (\S+) \| \(L\+Lb\)/2K (\S+)\+-(\S+) Lb/L (\S+)', l)
     if m: d[(m[1], m[2])] = m.groups()[2:]
 assert len(d) == 10, len(d)
 mac = []

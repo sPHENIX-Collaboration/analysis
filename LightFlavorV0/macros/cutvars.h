@@ -53,6 +53,11 @@ inline double pid7_nsig() { const char* e = getenv("CV_PID7"); return e && *e ? 
 inline double etadau_max() { const char* e = getenv("CV_ETADAU"); return e && *e ? atof(e) : 0; }
 // [lfv0-ptd] daughter pT cut: both daughters pT > CV_PTDAU GeV/c (env; unset = 0.2, the value of all results so far).
 inline double ptdau_min() { const char* e = getenv("CV_PTDAU"); return e && *e ? atof(e) : 0.2; }
+// [lfv0-ptmin] lowest pT edge of the spectra: K0S CV_PTKMIN (unset = 0.3), Lambda / Lambda-bar CV_PTLMIN (unset = 0.6); multiples of 0.1 GeV/c.
+// Read by effcls4.C (fill and output bins, EFFCLS4_BINS=star). The bins PB above (cut variations, mass-window fractions, PID efficiency)
+// do NOT follow it: they start at 0.6 GeV/c.
+inline double ptk_min() { const char* e = getenv("CV_PTKMIN"); return e && *e ? atof(e) : 0.3; }
+inline double ptl_min() { const char* e = getenv("CV_PTLMIN"); return e && *e ? atof(e) : 0.6; }
 inline bool pid7_ok(double pp, double dp, double pi, double di, double n) {
   bool okp = true; if (pp >= 0.4 && pp < 2.6) { int i = std::min(10, (int) ((pp - 0.4) / 0.2)); okp = fabs(dp - P7MU[i]) < n * P7SG[i]; }
   int j = pi < 0.2 ? 0 : std::min(23, (int) ((pi - 0.2) / 0.1)); return okp && fabs(di - I7MU[j]) < n * I7SG[j]; }

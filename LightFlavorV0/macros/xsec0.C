@@ -90,7 +90,8 @@ void xsec0(const char* yf, double nb12, double smbd, const char* outb) {
     TPad* pu = new TPad(Form("u2%d%d", k, j), "", x0, yb + 0.16, x0 + 0.5, yb + 0.5); pu->SetBottomMargin(0.01); pu->SetLeftMargin(0.13); pu->SetRightMargin(0.03); pu->SetTopMargin(0.09); pu->Draw();
     TPad* pl = new TPad(Form("l2%d%d", k, j), "", x0, yb, x0 + 0.5, yb + 0.16); pl->SetTopMargin(0.02); pl->SetBottomMargin(0.32); pl->SetLeftMargin(0.13); pl->SetRightMargin(0.03); pl->Draw();
     TH1D* h = (TH1D*) Y[k][1]->Clone(Form("q%d%d", k, j)); h->Reset();
-    for (int b = 1; b <= h->GetNbinsX(); b++) { double K = Y[k][0]->GetBinContent(b + 3), eK = Y[k][0]->GetBinError(b + 3), L = Y[k][1]->GetBinContent(b), eL = Y[k][1]->GetBinError(b), A = Y[k][2]->GetBinContent(b), eA = Y[k][2]->GetBinError(b);
+    const int KO = Y[k][0]->GetXaxis()->FindBin(Y[k][1]->GetXaxis()->GetBinLowEdge(1) + 1e-6) - 1;  // [lfv0-ptmin] K0S bin at the first Lambda edge
+    for (int b = 1; b <= h->GetNbinsX(); b++) { double K = Y[k][0]->GetBinContent(b + KO), eK = Y[k][0]->GetBinError(b + KO), L = Y[k][1]->GetBinContent(b), eL = Y[k][1]->GetBinError(b), A = Y[k][2]->GetBinContent(b), eA = Y[k][2]->GetBinError(b);
       if (j == 0) { if (L <= 0 || A <= 0) continue; h->SetBinContent(b, A / L); h->SetBinError(b, A / L * hypot(eA / A, eL / L)); }
       else { if (K <= 0 || L + A <= 0) continue; double v = (L + A) / (2 * K); h->SetBinContent(b, v); h->SetBinError(b, v * hypot(hypot(eL, eA) / (L + A), eK / K)); } }
     pu->cd(); TH1* fr = pu->DrawFrame(0.2, 0, 4.6, rmax[j]); fr->GetYaxis()->SetTitle(rn[j]); fr->GetYaxis()->SetTitleSize(0.06); fr->GetYaxis()->SetTitleOffset(0.95); fr->GetYaxis()->SetLabelSize(0.05); fr->GetXaxis()->SetLabelSize(0);
