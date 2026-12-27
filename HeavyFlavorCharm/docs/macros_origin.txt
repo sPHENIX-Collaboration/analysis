@@ -30,3 +30,12 @@ dvsfit.C 66d82ac0fb0a notes/dplus_note/scripts/p7
 ksrate2.C 81fa0cdb3486 notes/dplus_note/scripts/p7
 ksfit.C ca9265dfdfdc notes/dplus_note/scripts/p7
 xcount.C f7dd2062b4eb ana591_p007/code
+d0slim.C 3001dd6c33ef notes/dplus_note/scripts/p7
+d0fit.C 71787ba06228 notes/dplus_note/scripts/p7
+dstslim.C e08a0b99136f notes/dplus_note/scripts/p7
+dstfit.C 6d1c26ff028b notes/dplus_note/scripts/p7
+ksmslim.C 8923adfb94e9 notes/dplus_note/scripts/p7
+ksmfit.C e5d4d4eff5c4 notes/dplus_note/scripts/p7
+dvtxcnt.C 9ea56b26b311 notes/dplus_note/scripts/p7
+dvtxsplit.C 768ac5ec6f8e notes/dplus_note/scripts/p7
+trk.C - written for the package (replaces rundvtxcnt.C of the earlier analysis)

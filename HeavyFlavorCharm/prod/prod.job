@@ -1,0 +1,11 @@
+# HeavyFlavorCharm Condor steps: one job = one line of <job directory>/jobs.txt, run by the copy of prod/job.sh in the job directory.
+# Submitted by "scripts/prod.sh <kind> submit <tag>", which sets KIND, JOBDIR and MEM.
+Universe       = vanilla
+Executable     = $(JOBDIR)/job.sh
+Arguments      = $(KIND) $(JOBDIR) $(JOBDIR) $(a) $(b)
+Output         = $(JOBDIR)/condor/job_$(Process).out
+Error          = $(JOBDIR)/condor/job_$(Process).err
+Log            = /tmp/$ENV(USER)_hfc_$(KIND).log
+request_memory = $(MEM)
+getenv         = False
+Queue a, b from $(JOBDIR)/jobs.txt

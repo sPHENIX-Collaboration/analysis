@@ -19,8 +19,8 @@ outputs the analysis note was made with.
 | D± yields of rate groups, free widths | `scripts/dpfree.sh` | yes | D± high-rate / low-rate ratio from group fits |
 | K0S data against embedding, bin by bin | `scripts/kscmp.sh` | yes | peak, share of the signal per bin, ratio of the runs |
 | K0S variable distributions and hit counts | `scripts/ksvars.sh` | yes | 32 variables, two rapidity cuts, four samples, two runs |
-| Vertex counts per run from the track DSTs; vertex lookups of candidates | – | not yet | Condor stages |
-| D0, D*, K0S-mass probes | – | not yet | Condor stages |
+| D0, D*, K0S-mass probes: fits | `scripts/probes.sh` | yes | from slim trees |
+| Condor steps: slim trees of the probes; vertex counts, segment samples and vertex lookups from the track DSTs | `scripts/prod.sh` | scripts yes; one job of each tested, full pass not run | see [Condor steps](#condor-steps) |
 | K0S embedding efficiencies | `scripts/embks.sh` | yes | chunk bookkeeping, efficiency per class and bin, ratio of the runs, vertex efficiency |
 | PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
 | Vertices per embedded collision | `scripts/vpc.sh` | yes | converts a ratio per generated collision into one per reconstructed vertex |
@@ -36,6 +36,7 @@ outputs the analysis note was made with.
 |---|---|
 | `config/` | `hfc.cfg` (defaults: output root, result set, release), `sets/<set>.cfg` (inputs of a result set), `accept_<set>.md5` (reference checksums of the acceptance test) |
 | `scripts/` | one script per stage, `run_analysis.sh` (all analysis stages), `accept.sh` (acceptance test), `env.sh` (sourced by all) |
+| `prod/` | `job.sh` (the job of every Condor step) and `prod.job` (submit description) |
 | `macros/` | ROOT macros and headers; copies of the macros of the earlier analysis (origin and checksums in `docs/macros_origin.txt`) |
 | `docs/` | `CHAIN.md` (stages, macros, references), `macros_origin.txt` |
 
@@ -51,6 +52,27 @@ HFC_SET=<set> bash scripts/run_analysis.sh mytag
 
 Every stage writes into a new directory `$HFC_OUT/<set>/<stage>[_<tag>]/` and stops if it exists. The stage log `<stage>.log` in that directory
 ends with `<STAGE> DONE` or `<STAGE> STOP`. The macros are copied into the output directory and compiled there; nothing is written into the package.
+
+## Condor steps
+
+The analysis stages run on a login node. Six inputs of theirs are made by reading many files, on HTCondor, with `scripts/prod.sh`:
+
+| Kind | One job | Product (name it in the result set) |
+|---|---|---|
+| `d0slim`, `dstslim`, `ksmslim` | one candidate file → slim tree | `slim.txt` → `D0_SLIM`, `DST_SLIM`, `KSM_SLIM` (stage `probes`) |
+| `vtxcount` | 50 track-DST segments → vertices per segment | `vcnt_runs.txt` → `VCNT_RUNS` (stages `dpyield`, `probes`) |
+| `vtxsample` | the 200-segment sample of one run → vertices per segment | `lists/s_<run>.txt`, `out/s_<run>.txt`, `runs.txt` → `KS_SEGLIST_DIR`, `KS_RATE_RUNS`, `KS_NORM_DVS` |
+| `vtxlookup` | the D± candidates of one run with more than one vertex in the crossing → those vertices | `dvc_all.txt` → `DVC_ALL` (stage `dpsplit`) |
+
+```bash
+bash scripts/prod.sh d0slim prep t1      # new directory, compiled macro, job list, submit file; "condor_submit -dry-run" check; nothing submitted
+bash scripts/prod.sh d0slim test t1      # one job on this node; its text output is compared with the earlier analysis
+bash scripts/prod.sh d0slim submit t1    # condor_submit (HFC_DRYRUN=1: print the command only)
+bash scripts/prod.sh d0slim collect t1   # after the jobs: completeness check and the product
+```
+
+The job directory is `$HFC_OUT/<set>/prod_<kind>_<tag>/`; the jobs run its own copy of `prod/job.sh` and its own compiled macro. Memory
+requests are those of the earlier analysis (3072 MB for the slim jobs, 2048 MB for the DST jobs).
 
 ## Configuration
 
@@ -77,5 +99,8 @@ summaries of the embedding stages without their date lines). The log
 - Only the last version of each macro is kept (`kvf11.C`, `kvn2.C`, `kscf2.C`, `kvd4.C` / `kve4.C` / `kvm4.C`).
 - `macros/dp8.C`, `dp9.C`, `dp9c.C`, `dp9d.C`, `dp9f.C`: the header `c9.h` is included from the macro directory, and the path stem of the momentum-scale maps can be replaced with the
   environment variable `HFC_NNMAP7`.
+- `macros/trk.C` is new (loads the libraries of a track DST, then compiles or runs a macro); it replaces `rundvtxcnt.C`.
+- The Condor steps are six kinds of one script (`scripts/prod.sh`) with one job script; the split-vertex job of the earlier analysis (sample and
+  lookup in one job per run) is two kinds.
 - `macros/vpc.C`: the directory with the input files is taken from the environment variable `HFC_VPC_TOP` (one line). No other macro is changed.
 - The summaries of `embks.sh` and `embpy.sh` hold result lines only; start and end times are in the stage logs.

@@ -10,6 +10,7 @@ Earlier analysis = the scripts in `HeavyFlavor/pp/ana591_p007/code` (work direct
 | `dpyield` | `xcount.C`, `dp9.C`, `dp9plot.C`, `dp8.C`, `dp9c.C`, `c9.h`, `c6.h` | `code/p6run.sh` (first part) | `logs/p7/xin_counts_v3.txt`, `files.txt`, `dp9b.txt`, `dp8lo.txt`, `dp8hi.txt`, `dp9c.txt` |
 | `dpsplit` | `dp9d.C`, `dvsfit.C` | `code/p6run.sh` (second part) | `logs/p7/dvsfit.txt`; `cand_e1.txt` of the work directory |
 | `ksrate` | `ksrate2.C`, `ksfit.C` | `code/ksrjob2.sh` (Condor, one job per run) + a fit by hand | `logs/p7/ksfit2.txt`; `ksr2_all.txt` of the work directory |
+| `probes` | `d0fit.C`, `dstfit.C`, `ksmfit.C` | fit parts of `code/go1222.sh`, `dstgo.sh`, `ksmgo.sh` | `logs/p7/d0fit.txt`, `dstfit.txt`, `ksmfit_mass.txt` |
 | `ksfree` | `ksfit3.C` | `code/ksfreego.sh` | `logs/p7c/ksfree.txt`, `ksfit3_fixed.txt` |
 | `dpfree` | `dp9f.C`, `c9.h`, `c6.h` | `code/dp9fgo.sh` | `logs/p7d/dp9f.txt`, `dp9f_fixed.txt`, `groups.txt` |
 | `kscmp` | `kscb.h`, `kscd.C`, `ksce.C`, `kscf2.C` | `code/ks/cmp/kscgo.sh` + `kscfig.sh` | `logs/p7c/kscmp.txt`, `norm.txt` |
@@ -24,18 +25,31 @@ Earlier analysis = the scripts in `HeavyFlavor/pp/ana591_p007/code` (work direct
 Not carried over from the old drivers: their comparisons with earlier output directories (`kv1`, `kvm2`, `kv9`, `kvn1`), the comparison of the group
 fits with `dp8.C`, and the printed cross-checks of `kscgo.sh` against `ksrate2.C` and `kseff.C`. The acceptance test takes their place.
 
+## Condor steps (`scripts/prod.sh`, `prod/job.sh`)
+
+| Kind | Macros | Replaces (earlier analysis) | Outputs of the earlier analysis (compared by `prod.sh <kind> test`) |
+|---|---|---|---|
+| `d0slim` | `d0slim.C` | `code/d0job.sh`, submit part of `go1222.sh` | `output/d0p/logs/d0_<run>_<part>.txt` |
+| `dstslim` | `dstslim.C` | `code/dstjob.sh`, submit part of `dstgo.sh` | `output/dstp/logs/dst_<run>_<part>.txt` |
+| `ksmslim` | `ksmslim.C` | `code/ksmjob.sh`, submit part of `ksmgo.sh` | `output/ksm/logs/ksm_<run>_<part>.txt` |
+| `vtxcount` | `dvtxcnt.C`, `trk.C` | `code/vcntjob.sh`, `rundvtxcnt.C`, vertex part of `dp9b.sh` | `output/vcnt/out/v_<n>.txt` |
+| `vtxsample` | `dvtxsplit.C` (mode 0), `trk.C` | `code/mkdvs.sh`, `dvsjob.sh` | `output/dvs/out/s_<run>.txt` |
+| `vtxlookup` | `dvtxsplit.C` (mode 1), `trk.C` | `code/mkdvs.sh`, `dvsjob.sh` | `output/dvs/out/c_<run>.txt` |
+
+A slim tree is a ROOT file and is not compared byte by byte; its count line is. The full Condor pass of a kind has no acceptance test yet
+(it would be: `collect`, then the analysis stage that reads the product, against the same references).
+
 ## Stages not yet in the package (collected macros in the note's `scripts/` directory)
 
 | Stage | Where the earlier code is |
 |---|---|
-| Vertex counts per run and segment samples from the track DSTs (Condor) | `scripts/p7/` (`dvtxcnt.C`, `dvtxsplit.C`, `dvsjob.sh`, `dp9b.sh`), work directory `code/mkdvs.sh`, `vcntjob.sh` |
-| D0 and D* probes, K0S mass against pT, eta, phi (Condor, one job per candidate file) | `scripts/p7/` (`d0*`, `dst*`, `ksm*`) |
 | Single-D± embedding efficiencies and mass peaks, low-pT and vertex-finder tests | `scripts/p7/` (`embana.sh`, `embmass*.C`, `bphi*.C`, `trkdiag*.C`), `scripts/p7b/` (`ivf/`, `lowptgo.sh`) |
 | Embedding samples | job scripts of the earlier analysis; to become `TrkEmbedding` configurations |
 | Numbers and tables | `scripts/mk_p7*.py` |
 
 ## Known items
 
-- `dpsplit` and `ksrate` use products of DST jobs that are not in the package yet: the vertex lookups `$DVC_ALL` and the segment samples `s_<run>.txt`.
+- `macros/dvtxsplit.C` holds the path of the `ana591_2026p007_v001` track DSTs (function `dst`); `vtxcount` takes it from `DST_TRK_DIR` of the set.
+- In the set `note_p7` the vertex lookups `$DVC_ALL` are those of the earlier analysis (made in two passes, the second for the sixth merge part).
 - `macros/c6.h` holds the path of the momentum-scale maps of the 2026p006 production (not used by `dp9f.C`).
 - `dpfree.sh` selects the run lines of the per-run table with `grep '^8'` (run numbers 8xxxx); a set with runs 79xxx needs another rule.

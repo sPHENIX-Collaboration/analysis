@@ -36,3 +36,7 @@ d72072820bb840583e5708994f08ebed dpyield dp9c/dp9c.txt
 895a7f90bde4cc33cd0fceeaa98dccc3 dpsplit cand_e1.txt
 83ffc4be4464e21befb9c518de6ed679 ksrate ksfit.txt
 7ab47c1c8579e8423c23f752746377c0 ksrate ksr_all.txt
+# Probes: logs/p7 of the note.
+af507f9b537043893c5f8f16b2c82a60 probes d0/d0fit.txt
+a4c1a9ecdcf6718d3ac186a60dec0ff1 probes dst/dstfit.txt
+065493b03ddc35e4389f2dcb2da2b597 probes ksm/ksmfit.txt
