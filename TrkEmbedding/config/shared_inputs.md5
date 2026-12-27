@@ -116,6 +116,13 @@ f145c9f601bede9cbf105ff752e1ceed  maps/fwd79514_static_2026p007.root
 5e91d053ab7b286606dc5fb64702e6a3  maps/fwd79509_static_2026p007.root
 f651ce1d22168fc2d2e0cebbd7a545a7  maps/fwd79510_static_2026p007.root
 e8252c6cc3f7b000f1299da80f9fa38d  maps/fwd79852_static_2026p007.root
+47b21c80f3e11af85f5b0a3c168e57f9  maps/fwd79479_static_2026p007.root
+5f39a56c164498c8e9df23db4ed1245b  maps/fwd79480_static_2026p007.root
+f4ae20c6b81f0d0e620192cca6fc416a  maps/fwd79481_static_2026p007.root
+ce6869dfeca83d8b64f4ada95a0bc8e0  maps/fwd79493_static_2026p007.root
+5cf20d0e28d7d3b54f8fc1e64dc7f40a  maps/fwd79823_static_2026p007.root
+03d3a6099fafb0f1a42c5450c2b8490c  maps/fwd79824_static_2026p007.root
+1b765826520b93aff009803c369a766a  maps/fwd79829_static_2026p007.root
 fb6128b8b72e8b12c896e4ecc1dc5f63  masks/tpcdead_79516.txt
 61515bfabd9ab0fd51a33ad9c6634e08  masks/tpcdead_79529.txt
 b2892a633aea0a895bdf16a72537f736  masks/tpcdead_79569.txt
@@ -209,6 +216,13 @@ a9b579938ddf4c6a4898efed2ee14f3c  masks/tpcdead_79514.txt
 4e200d0ffaf007f2d8665d6a9bd59c6f  masks/tpcdead_79509.txt
 9d63bba2862ebfa10fcf7ab1461e3b82  masks/tpcdead_79510.txt
 3440543526078329945337614c9d54f9  masks/tpcdead_79852.txt
+8a1c8c1eb70833e97bd6ac804fd8cbc5  masks/tpcdead_79479.txt
+08a201680cc0cccc08ca21f37ef5dd91  masks/tpcdead_79480.txt
+c6768d4a630d2dc5faa93e0a2a32cd53  masks/tpcdead_79481.txt
+c0324da645f5c7fafbc5a27520022e27  masks/tpcdead_79493.txt
+d25aacc0bfc4dc0e8cd4ac1f717d3bbd  masks/tpcdead_79823.txt
+093e6908beaafd682623d66b0c7be351  masks/tpcdead_79824.txt
+06dd1f7c4bcd687f680a81feb37945ec  masks/tpcdead_79829.txt
 427a459585ec81a77edb633d1b72305a  tables/shift_table_79516_2026p005.txt
 4c719f787d81a265704ff12925637e22  tables/shift_table_79516_2026p006.txt
 9ab530cda4256f78557f846ce66c72c9  tables/shift_table_79516_2026p007.txt
