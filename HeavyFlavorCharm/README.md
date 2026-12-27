@@ -61,7 +61,7 @@ The analysis stages run on a login node. Six inputs of theirs are made by readin
 |---|---|---|
 | `d0slim`, `dstslim`, `ksmslim` | one candidate file → slim tree | `slim.txt` → `D0_SLIM`, `DST_SLIM`, `KSM_SLIM` (stage `probes`) |
 | `vtxcount` | 50 track-DST segments → vertices per segment | `vcnt_runs.txt` → `VCNT_RUNS` (stages `dpyield`, `probes`) |
-| `vtxsample` | the 200-segment sample of one run → vertices per segment | `lists/s_<run>.txt`, `out/s_<run>.txt`, `runs.txt` → `KS_SEGLIST_DIR`, `KS_RATE_RUNS`, `KS_NORM_DVS` |
+| `vtxsample` | the 200-segment sample of one run → vertices per segment | `lists/s_<run>.txt`, `runs.txt`, `dvs_s.txt` → `KS_SEGLIST_DIR`, `KS_RATE_RUNS`, `KS_NORM_DVS` |
 | `vtxlookup` | the D± candidates of one run with more than one vertex in the crossing → those vertices | `dvc_all.txt` → `DVC_ALL` (stage `dpsplit`) |
 
 ```bash
@@ -81,6 +81,8 @@ requests are those of the earlier analysis (3072 MB for the slim jobs, 2048 MB f
   simulation). A new data production or new embedding samples are a new set, never an edit of an existing one.
 - Result set `note_p7`: the inputs of the analysis note of 2026-12-27 (X. Dong's `charm591/prodfull` KFParticle files; K0S embedding samples of
   2026-12-25/26 made with the earlier heavy-flavour job scripts).
+- Result set `note_p7c`: `note_p7` with the six Condor products taken from `scripts/prod.sh` passes of this package (tag `PROD_TAG`,
+  default `c1`); it must give the results of `note_p7`.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.

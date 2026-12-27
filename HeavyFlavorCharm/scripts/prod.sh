@@ -10,7 +10,7 @@
 #           test     runs one job on this node into test/<time>/ and compares its text output with the earlier analysis ($PROD_REF_<kind>), if set
 #           submit   condor_submit (HFC_DRYRUN=1 prints the command only); the cluster is written to cluster.txt
 #           collect  checks that every job has its output and makes the product: slim.txt (list of slim trees), vcnt_runs.txt (VCNT lines per run),
-#                    runs.txt (runs with a sample), dvc_all.txt (all lookups)
+#                    runs.txt and dvs_s.txt (runs with a sample, their DVS lines), dvc_all.txt (all lookups)
 # The products are inputs of the analysis stages: name them in the result set (D0_SLIM, DST_SLIM, KSM_SLIM, VCNT_RUNS, KS_SEGLIST_DIR, DVC_ALL).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
 kind=$1; step=$2; tag=$3
@@ -110,9 +110,9 @@ collect)
         echo "PROD job outputs $(ls out | wc -l) of $(wc -l < jobs.txt) | segments counted $(cat out/*.txt | grep -c '^DVTXCNT') of $(cat lists/v[0-9]*_[0-9]* | wc -l) | runs $(wc -l < vcnt_runs.txt)"
         [ "$(ls out | wc -l)" = "$(wc -l < jobs.txt)" ] && echo "PROD $kind collect DONE: $A/vcnt_runs.txt" || echo "PROD $kind collect STOP: job outputs missing";;
       vtxsample)
-        cp jobs.txt runs.txt
+        cp jobs.txt runs.txt; grep -h "^DVS " out/s_*.txt > dvs_s.txt
         echo "PROD job outputs $(ls out/s_*.txt 2> /dev/null | wc -l) of $(wc -l < jobs.txt) | segments with a DVS line $(cat out/s_*.txt | grep -c '^DVS ') of $(cat lists/s_*.txt | wc -l) | failed $(cat out/s_*.txt | grep -c '^DVS FAIL')"
-        [ "$(ls out/s_*.txt 2> /dev/null | wc -l)" = "$(wc -l < jobs.txt)" ] && echo "PROD $kind collect DONE: segment lists $A/lists, outputs $A/out, runs.txt" || echo "PROD $kind collect STOP: job outputs missing";;
+        [ "$(ls out/s_*.txt 2> /dev/null | wc -l)" = "$(wc -l < jobs.txt)" ] && echo "PROD $kind collect DONE: segment lists $A/lists, outputs $A/out, runs.txt, dvs_s.txt" || echo "PROD $kind collect STOP: job outputs missing";;
       vtxlookup)
         cat out/c_*.txt > dvc_all.txt
         echo "PROD job outputs $(ls out/c_*.txt 2> /dev/null | wc -l) of $(wc -l < jobs.txt) | lookups $(grep -c '^DVC ' dvc_all.txt) of $(cat lists/c_*.txt | wc -l) candidates | not found $(grep -c '^DVC NO' dvc_all.txt)"
