@@ -66,6 +66,10 @@ Notes
   `ana591_2026p007`: K0S from 0.2, Lambda and Lambda-bar from 0.4 GeV/c. The integrals stay 0.6-4.5 GeV/c. NOT extended below 0.6 GeV/c:
   the bins `CV::PB` of the cut variations, the signal-window fractions and the PID-efficiency table, the pion dE/dx band below
   p = 0.2 GeV/c, the systematic budget and the tables.
+- **Rapidity and eta.** Candidates: V0 |y| <= 0.5 and |eta| <= 1, daughters |eta| <= `ETADAU`. Yields are per unit y in |y| < 0.5. Below pT 0.25
+  (K0S) and 0.55 GeV/c (Lambda) the V0 |eta| cut removes part of |y| < 0.5 (Lambda at pT 0.4: 23%). `ana591_2026p007` therefore takes the
+  efficiency denominator without |eta| requirement (`DENETA=0` -> `EMBEFF_DENETA`, `macros/embeff.C`), so the efficiency corrects for it;
+  unset = denominator with |eta| <= 1 (the definition of `ana581_2026p005`, whose bins start above these values).
 - **Daughter pT cut.** `PTDAU` of the set (`CV_PTDAU`, `macros/cutvars.h`; unset = 0.2 GeV/c): `ana591_2026p007` uses 0.15 GeV/c for
   K0S, Lambda and Lambda-bar, in data and efficiency.
 - **Daughter η cut.** In `ana591_2026p007` both V0 daughters must have |η| ≤ 1 (`ETADAU=1.0` in the set; `scripts/env.sh` exports it

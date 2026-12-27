@@ -10,8 +10,8 @@
 //   truth files: pairs_<tag>.root (event number -> simulated event), side{0,x}_<tag>.txt (generated V0 and daughters),
 //                vtx{0,x}_<tag>.txt (target data vertex; last column 1 = embedded)
 // Definition: eps(bin) = N(candidates passing the selection and matched to the generated V0 by both daughters, RECONSTRUCTED variable in the
-//   bin) / N(generated V0 with |z_vtx| <= 10 cm, |eta| <= 1, |y| <= 0.5, TRUE variable in the bin). A matched candidate counts whatever the
-//   true pT and y of its V0: migration across the pT and y edges is included (the generation is wider than the measurement: pT from 0.2
+//   bin) / N(generated V0 with |z_vtx| <= 10 cm, |y| <= 0.5, |eta| <= EMBEFF_DENETA [unset = 1; <= 0 = no eta requirement], TRUE variable in the bin). A matched candidate counts whatever the
+//   true pT and y of its V0: migration across the pT and y edges is included (the generation is wider than the measurement: pT from 0
 //   GeV/c, |y| < 1.1). env EMBEFF_TRUFID=1 gives the effemb3t.C definition instead (only V0s generated with pT 0.3-6, |eta| <= 1, |y| <= 0.5
 //   can be matched). Efficiencies are for V0s with true L_xy <= the generation limit, as before.
 // numw_*: as num_* with the crossing requirement of the data in addition (kx = 1: both tracks in crossings 1-359; kx = 0: both in crossing 0).
@@ -36,7 +36,10 @@ void embeff(const char* list, int kx, const char* outf, const char* nssfmt = "")
   std::vector<int> th; { std::istringstream s(getenv("EMBEFF_CLS") ? getenv("EMBEFF_CLS") : "5 7 9 11 14 17"); int v; while (s >> v) th.push_back(v); }
   const std::vector<HistogramInfo> vars = {EE::PTA, BinInfo::final_eta_bins, BinInfo::final_rapidity_bins, BinInfo::final_phi_bins, BinInfo::final_decaytime_bins, BinInfo::final_decaylength_bins, BinInfo::final_nvtxtracks_bins, BinInfo::final_nsiclass_bins};
   const int NV = vars.size(); const int pdg[3] = {310, 3122, -3122}; const char* wn[3] = {"num", "numw", "den"}; const double ptlo = TF ? 0.3 : EE::PTA.bins.front();
-  printf("EMBEFF config: list %s kx %d (V0 at %s) candidates %s_* definition %s daughter |eta| cut %s daughter pT cut %s class edges", list, kx, kx ? "crossings 1-359" : "crossing 0", KP.c_str(), TF ? "effemb3t (EMBEFF_TRUFID=1)" : "with migration",
+  // [lfv0-deneta] |eta| requirement on the generated V0 of the denominator: env EMBEFF_DENETA (unset = 1.0; <= 0 = none, so that the efficiency
+  // corrects for the loss of the candidate cut |eta| <= 1 inside |y| <= 0.5: K0S below pT 0.25, Lambda below 0.55 GeV/c)
+  const double DE = TF || !getenv("EMBEFF_DENETA") || !*getenv("EMBEFF_DENETA") ? 1.0 : atof(getenv("EMBEFF_DENETA"));
+  printf("EMBEFF config: list %s kx %d (V0 at %s) candidates %s_* definition %s denominator V0 |eta| %s daughter |eta| cut %s daughter pT cut %s class edges", list, kx, kx ? "crossings 1-359" : "crossing 0", KP.c_str(), TF ? "effemb3t (EMBEFF_TRUFID=1)" : "with migration", DE > 0 ? Form("<= %.1f", DE) : "no cut",
          getenv("CV_ETADAU") ? getenv("CV_ETADAU") : "none", getenv("CV_PTDAU") ? getenv("CV_PTDAU") : "0.2 (default)"); for (int v : th) printf(" %d", v); printf("\n");
   TFile* fo = new TFile(outf, "RECREATE"); TH1D* H[3][3][8][2]; TH2D* H2[2][3][8]; TH2D* HD[3];
   for (int s = 0; s < 3; s++) { for (int v = 0; v < NV; v++) { std::string vn = std::string("") + vars[v].name; const auto& b = vars[v].bins; const auto& pb = vars[0].bins;
@@ -70,7 +73,7 @@ void embeff(const char* list, int kx, const char* outf, const char* nssfmt = "")
       for (const auto& v : sit->second) { if (fabs(v[5]) > 10.) continue; int s = -1; for (int k = 0; k < 3; k++) if ((int) v[1] == pdg[k]) s = k; if (s < 0) continue;
         TLorentzVector L; L.SetXYZM(v[6], v[7], v[8], s ? 1.115683 : 0.497611); EE::Tru t; t.sp = s; t.pt = L.Pt(); t.eta = L.Eta(); t.phi = L.Phi(); t.y = L.Rapidity(); t.lxy = v[13]; t.tau = v[12];
         for (int k = 0; k < 2; k++) { int o = 15 + 4 * k; double px = v[o + 1], py = v[o + 2], pz = v[o + 3], pt = std::hypot(px, py); int pid = (int) v[o]; t.q[k] = (pid == 211 || pid == 2212) ? 1 : -1; t.dpt[k] = pt; t.deta[k] = asinh(pz / pt); t.dphi[k] = atan2(py, px); }
-        t.fid = t.pt >= ptlo && t.pt <= 6. && fabs(t.eta) <= 1. && fabs(t.y) <= 0.5; if (TF && !t.fid) continue; vt.push_back(t); if (!t.fid) continue;
+        t.fid = t.pt >= ptlo && t.pt <= 6. && (DE <= 0 || fabs(t.eta) <= DE) && fabs(t.y) <= 0.5; if (TF && !t.fid) continue; vt.push_back(t); if (!t.fid) continue;
         nden[s]++; double xv[8] = {t.pt, t.eta, t.y, t.phi, t.tau, t.lxy, evx(seq, 0), evx(seq, 1)};
         for (int v2 = 0; v2 < NV; v2++) { H[2][s][v2][0]->Fill(xv[v2]); H[2][s][v2][1]->Fill(xv[v2]); if (v2) H2[1][s][v2]->Fill(xv[0], xv[v2]); } } }
     // candidates
