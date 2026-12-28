@@ -32,6 +32,15 @@
 #include <TTree.h>
 #include <map>
 #include <set>
+// [emb-truth] Every embedded hit that reaches TRKR_HITSET: merged keys -> (simulation input 0 / 1, simulation keys). Filled
+// when EMBTRUTHFILE is set, read by EmbTruth.h.
+struct EmbTruthRec
+{
+  int src;
+  TrkrDefs::hitsetkey shk;
+  TrkrDefs::hitkey sk;
+};
+inline std::map<std::pair<TrkrDefs::hitsetkey, TrkrDefs::hitkey>, std::vector<EmbTruthRec>> g_embtruth;
 class EmbMerge3 : public SubsysReco
 {
  public:
@@ -43,6 +52,7 @@ class EmbMerge3 : public SubsysReco
   int Init(PHCompositeNode*) override
   {
     m_tpcshift = getenv("EMBTPCSHIFT") ? atoi(getenv("EMBTPCSHIFT")) : 10;
+    m_truth = getenv("EMBTRUTHFILE") != nullptr;  // [emb-truth]
     m_tpcped = getenv("EMBTPCPED") ? atof(getenv("EMBTPCPED")) : 74.4;
     std::cout << "EMBMERGE2 TPC sim pedestal " << m_tpcped << " ADC, ZS " << m_zs[0] << " " << m_zs[1] << " " << m_zs[2]
               << ", TPC time-bin shift " << m_tpcshift << std::endl;
@@ -184,6 +194,7 @@ class EmbMerge3 : public SubsysReco
           }
           ds->addHitSpecificKey(hk, nh);
         }
+        if (m_truth) g_embtruth[{kd, hk}].push_back({c != 0 ? 1 : 0, k, hr.first->first});  // [emb-truth]
         add[id == TrkrDefs::mvtxId ? 0 : id == TrkrDefs::inttId ? 1 : id == TrkrDefs::tpcId ? 2 : 3]++;
       }
     }
@@ -191,6 +202,7 @@ class EmbMerge3 : public SubsysReco
   int process_event(PHCompositeNode* top) override
   {
     auto* se = Fun4AllServer::instance();
+    g_embtruth.clear();  // [emb-truth]
     auto* s0 = se->topNode("TOPSIM");
     auto* s2 = se->topNode("TOPSIM2");
     auto* sh0 = s0 ? findNode::getClass<TrkrHitSetContainer>(s0, "TRKR_HITSET") : nullptr;
@@ -330,6 +342,7 @@ class EmbMerge3 : public SubsysReco
   TFile* m_f = nullptr;
   TTree* m_t = nullptr;
   int m_seq = 0, m_isim = 0, m_n = 0, m_tpcshift = 10;
+  bool m_truth = false;  // [emb-truth]
   double m_tpcped = 74.4;
   double m_zs[3] = {10, 20, 20};
   long m_ntpcin = 0, m_ntpcout = 0;

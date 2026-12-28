@@ -13,7 +13,10 @@
 //   data vertex
 // (num = matched track, numq = matched track passing the quality cuts), and the tree "gen" (one entry per generated
 //   particle).
-// args: embedded DST, side file, pairs file, vertex file, output, generated pT range, generated y range
+// args: embedded DST, side file, pairs file, vertex file, output, generated pT range, generated y range; optional
+//   [emb-truth]: truth table of EMBTRUTH=1 (reco/EmbTruth.h) and its simulation input (0 = crossing 0, 1 = crossing
+//   1..359). With it the "gen" tree also holds, per generated particle, the fitted track with most clusters of the
+//   particle (branches tid ... crpt), and a TRKEFFC line is printed.
 R__LOAD_LIBRARY(libg4dst.so)
 #include <trackbase/TrkrDefs.h>
 #include <trackbase_historic/SvtxTrack.h>
@@ -34,8 +37,59 @@ TrackSeed* trkseed(SvtxTrack* t, TrackSeedContainer* c, bool tpc)
   return c && id < c->size() ? c->get(id) : nullptr;
 }
 void trkeff(const char* embf, const char* sidef, const char* pairf, const char* vtxf, const char* outf, double ptmin,
-            double ptmax, double ymin, double ymax)
+            double ptmax, double ymin, double ymax, const char* truf = "", int src = 0)
 {
+  // [emb-truth] optional cluster-based truth table of simulation input src
+  struct TruP
+  {
+    int trkid, pid;
+    float px, py, pz;
+    int n[3];
+  };
+  std::map<int, std::vector<TruP>> trup;  // seq -> primaries
+  std::map<int, std::map<int, std::set<ULong64_t>>>
+      truc;  // seq -> G4 track id -> keys of the clusters with one of its hits
+  bool havetru = false;
+  if (truf && truf[0])
+  {
+    TFile* tf = TFile::Open(truf);
+    TTree* tp = tf ? (TTree*) tf->Get("ptruth") : nullptr;
+    TTree* tc = tf ? (TTree*) tf->Get("ctruth") : nullptr;
+    if (tp && tc)
+    {
+      havetru = true;
+      int sq, sr, id, pd, nm, ni, nt;
+      float px, py, pz;
+      ULong64_t ck;
+      tp->SetBranchAddress("seq", &sq);
+      tp->SetBranchAddress("src", &sr);
+      tp->SetBranchAddress("trkid", &id);
+      tp->SetBranchAddress("pid", &pd);
+      tp->SetBranchAddress("px", &px);
+      tp->SetBranchAddress("py", &py);
+      tp->SetBranchAddress("pz", &pz);
+      tp->SetBranchAddress("nm", &nm);
+      tp->SetBranchAddress("ni", &ni);
+      tp->SetBranchAddress("nt", &nt);
+      for (Long64_t i = 0; i < tp->GetEntries(); i++)
+      {
+        tp->GetEntry(i);
+        if (sr == src) trup[sq].push_back({id, pd, px, py, pz, {nm, ni, nt}});
+      }
+      tc->SetBranchAddress("seq", &sq);
+      tc->SetBranchAddress("src", &sr);
+      tc->SetBranchAddress("trkid", &id);
+      tc->SetBranchAddress("ckey", &ck);
+      for (Long64_t i = 0; i < tc->GetEntries(); i++)
+      {
+        tc->GetEntry(i);
+        if (sr == src) truc[sq][id].insert(ck);
+      }
+    }
+    else
+      printf("TRKEFFC cannot read the truth table %s\n", truf);
+    if (tf) tf->Close();
+  }
   std::map<int, int> pm;
   {
     TFile* pf = TFile::Open(pairf);
@@ -116,6 +170,27 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
   G->Branch("nintt", &nintt);
   G->Branch("ntpc", &ntpc);
   G->Branch("crossing", &xing);
+  // [emb-truth] tid = G4 track id (0: not in the table); pnm, pni, pnt = clusters with a hit of the particle in the event;
+  // the fitted track with most of them: cn (= cnm + cni + cnt) of its ctot clusters, csame = it is the track of the
+  // kinematic match, cq = it has the charge of the particle, crpt = its pT
+  int tid, pnm, pni, pnt, cn, cnm, cni, cnt, ctot, csame, cq;
+  float crpt;
+  if (havetru)
+  {
+    G->Branch("tid", &tid);
+    G->Branch("pnm", &pnm);
+    G->Branch("pni", &pni);
+    G->Branch("pnt", &pnt);
+    G->Branch("cn", &cn);
+    G->Branch("cnm", &cnm);
+    G->Branch("cni", &cni);
+    G->Branch("cnt", &cnt);
+    G->Branch("ctot", &ctot);
+    G->Branch("csame", &csame);
+    G->Branch("cq", &cq);
+    G->Branch("crpt", &crpt);
+  }
+  long ncf = 0, nc1 = 0, ncmaj = 0, nc20 = 0, ncsame = 0;
   TFile* f = TFile::Open(embf);
   TTree* T = f ? (TTree*) f->Get("T") : nullptr;
   if (!T)
@@ -249,6 +324,79 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
           }
         q = (nmvtx >= 1 && nintt >= 1 && ntpc >= 20) ? 1 : 0;
       }
+      tid = 0;
+      pnm = pni = pnt = -1;
+      cn = cnm = cni = cnt = ctot = csame = cq = 0;
+      crpt = -99;
+      if (havetru)
+      {  // [emb-truth] the G4 primary with this momentum, then the fitted track with most of its clusters
+        const TruP* tp = nullptr;
+        double bdp = 0.01;
+        auto pe = trup.find(seq);
+        if (pe != trup.end())
+          for (const auto& u : pe->second)
+          {
+            const double dp =
+                std::sqrt(std::pow(u.px - v[6], 2) + std::pow(u.py - v[7], 2) + std::pow(u.pz - v[8], 2)) / P.P();
+            if (u.pid == pid && dp < bdp)
+            {
+              bdp = dp;
+              tp = &u;
+            }
+          }
+        if (tp)
+        {
+          ncf++;
+          tid = tp->trkid;
+          pnm = tp->n[0];
+          pni = tp->n[1];
+          pnt = tp->n[2];
+          const std::set<ULong64_t>* ck = nullptr;
+          auto ce = truc.find(seq);
+          if (ce != truc.end())
+          {
+            auto ct = ce->second.find(tid);
+            if (ct != ce->second.end()) ck = &ct->second;
+          }
+          SvtxTrack* cb = nullptr;
+          if (ck)
+            for (auto& [k, t] : *(SvtxTrackMap*) ot)
+            {
+              if (!t) continue;
+              int n[3] = {0, 0, 0}, tot = 0;
+              for (TrackSeed* s :
+                   {trkseed(t, (TrackSeedContainer*) osi, false), trkseed(t, (TrackSeedContainer*) otp, true)})
+                if (s)
+                  for (auto c = s->begin_cluster_keys(); c != s->end_cluster_keys(); ++c)
+                  {
+                    tot++;
+                    if (!ck->count(*c)) continue;
+                    const int id = TrkrDefs::getTrkrId(*c);
+                    n[id == TrkrDefs::mvtxId ? 0 : id == TrkrDefs::inttId ? 1 : 2]++;
+                  }
+              const int nn = n[0] + n[1] + n[2];
+              if (nn > cn)
+              {
+                cn = nn;
+                cnm = n[0];
+                cni = n[1];
+                cnt = n[2];
+                ctot = tot;
+                cb = t;
+              }
+            }
+          if (cb)
+          {
+            crpt = cb->get_pt();
+            cq = cb->get_charge() == qt ? 1 : 0;
+            csame = cb == best ? 1 : 0;
+            nc1++;
+            if (2 * cn > ctot) ncmaj++;
+            if (cnt >= 20) nc20++;
+            if (csame) ncsame++;
+          }
+        }
+      }
       G->Fill();
       nden++;
       nnum += matched;
@@ -272,6 +420,10 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
     printf(
         "TRKEFFN %s: %ld of %ld matched tracks without seed pointer and seed id, cluster counts from the nearest seed\n",
         sidef, ndir, nnum);
+  if (havetru)
+    printf(
+        "TRKEFFC %s: generated %ld | in the truth table %ld | a track with >= 1 of its clusters %ld | with more than half of the track's clusters %ld | with >= 20 of its TPC clusters %ld | kinematic match %ld, the same track %ld\n",
+        sidef, nden, ncf, nc1, ncmaj, nc20, nnum, ncsame);
   f->Close();
   fo->cd();
   fo->Write();

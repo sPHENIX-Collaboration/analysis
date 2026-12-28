@@ -35,7 +35,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 | `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, V0 cuts and binning |
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `KsGen.h`), hit-shift classes |
-| `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
+| `reco/` | pass 2: hit merging `EmbMerge3.h`, cluster truth table `EmbTruth.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
 | `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
 | `tables/` | drift-velocity and merge-shift lines of runs prepared in the clone (not tracked). The tables of the prepared runs and the silicon and TPC hit-shift tables are on shared disk (`SHAREDIR`) |
@@ -246,6 +246,7 @@ a different file can be passed as the 5th job argument.
 | `PY_SIG_CARD` | the card of the species | PYTHIA8 card of `pythia_sig` |
 | `PY_PLACE` | `vertex` | where the PYTHIA event is put |
 | `EMBNODATA`, `EMBDATAONLY` | off | reference samples (simulation only, data only) |
+| `EMBTRUTH` | off | truth association of the embedded particles by clusters, see [Truth association by clusters](#truth-association-by-clusters) |
 | `REL_RECO`, `DBTAG` | `ana.591`, 2026p007 | release and CDB tag of pass 2, see [Reconstruction release and CDB tag](#reconstruction-release-and-cdb-tag-pass-2) |
 | `TPCDEAD` | `own` | dead-pad list, see [Per-run inputs](#per-run-inputs-for-ana591--2026p007) |
 
@@ -400,6 +401,57 @@ The keys in detail:
     vertex, so an efficiency made with `EMBTIER2=1` is that of a different reconstruction. Without
     it the job writes a warning into the chunk log. The data-only output was not compared with the
     production tracks of the same events.
+
+### Truth association by clusters
+
+`EMBTRUTH=1` (config; default off) adds the association of the official truth evaluation, fitted
+track → seed → cluster → hit → Geant4 hit → particle, next to the kinematic match of
+`ana/trkeff.C`. It runs with the ana591_2026p007 macro set and the single-particle species (π±, K±,
+p, p̄ with `XING_X=particle`); the job stops (rc 2) otherwise. With the key off nothing changes.
+
+- **Pass 1** keeps `TRKR_HITTRUTHASSOC` and the MVTX, INTT and TPC Geant4 hits in the simulation
+  files (3–5% larger).
+- **Merge** (`reco/EmbMerge3.h`): every embedded hit that reaches the data hit container is recorded
+  with the simulation hit it came from. The merge changes the hit keys (MVTX strobe, INTT time
+  bucket, TPC time bin), drops masked hits and adds to existing data hits, so the keys of the
+  simulation cannot be used after it.
+- **Pass 2** (`reco/EmbTruth.h`, after the clustering of the seeding macro) writes
+  `truth_<tag>.root`, about 70 kB per 200-event chunk:
+  - `ctruth`: one entry per cluster and particle with a hit in it. `seq` = data event, `src` = 0
+    (crossing-0 particle) or 1 (crossings 1–359), `trkid` = Geant4 track id (positive: primary,
+    negative: secondary), `ckey` = cluster key, `det` = 0 MVTX, 1 INTT, 2 TPC.
+  - `ptruth`: one entry per embedded primary: momentum, hits kept by the merge (`hm`, `hi`, `ht`)
+    and clusters with one of its hits (`nm`, `ni`, `nt`).
+- **Efficiency** (`ana/trkeff.C`): for each generated particle, the fitted track with most of its
+  clusters, counted on the silicon and the TPC seed of the track.
+  - New branches of the `gen` tree: `tid`; `pnm`, `pni`, `pnt` (clusters of the particle in the
+    event); `cn` = `cnm` + `cni` + `cnt` (its clusters on that track); `ctot` (all clusters of that
+    track); `csame` (1 = the track of the kinematic match); `cq`; `crpt`.
+  - The chunk log gets a `TRKEFFC` line. The `TRKEFF` line, the histograms and the other branches
+    are those of a job without the key.
+
+Check on run 81566 (8 π± chunks of 200 events, 2026-12-28). Cluster match = more than half of the
+track's clusters come from the particle.
+
+| | generated | kinematic match | cluster match | both | kinematic only | cluster only |
+|---|---|---|---|---|---|---|
+| crossing 0 | 369 | 298 (0.808) | 328 (0.889) | 298 | 0 | 30 |
+| crossings 1–359 | 1,203 | 932 (0.775) | 979 (0.814) | 928 | 4 | 51 |
+
+- The two matches name the same track for all but one of the pions matched both ways.
+- Of the tracks with at least one cluster of the pion, 326 of 342 (crossing 0) and 961 of 1,044
+  take more than 90% of their clusters from it.
+- 67 of the 81 cluster-only tracks have a pT off by more than 15%: the kinematic match misses
+  mis-measured tracks, mostly at high pT (above 4 GeV/c at crossing 0 it finds 102 of 140 pions,
+  the cluster match 120).
+- 143 of 1,530 pions have no TPC cluster. 76 of them never reach the TPC (no Geant4 hit there). The
+  other 67 reach it, but none of their hits ends in a cluster; 29 of these are at the central
+  membrane (pions that cross it inside the TPC: 18 of 62). Not understood.
+- 1.5% of the embedded hits have no Geant4 hit: TPC noise hits of the simulation that pass the zero
+  suppression of the merge.
+
+Not covered: V0, charm and PYTHIA species (the efficiency macros of those species do not read the
+table) and the other two macro sets.
 
 ## Reconstruction release and CDB tag (pass 2)
 
@@ -659,7 +711,7 @@ in a fresh export of the package, for run 79566 on 2026-12-25.
    - *Matched efficiency*, summed over the chunks (`[0]` = crossing 0, `[x]` = crossings 1–359):
 
      ```bash
-     grep -h "TRKEFF" out/<run>/*/log_*.txt | awk '{for(i=1;i<=NF;i++){if($i=="(|z|<10)")g[$1]+=$(i+1); if($i=="track")m[$1]+=$(i+1)}}
+     grep -h "TRKEFF " out/<run>/*/log_*.txt | awk '{for(i=1;i<=NF;i++){if($i=="(|z|<10)")g[$1]+=$(i+1); if($i=="track")m[$1]+=$(i+1)}}
        END {for (x in g) printf "%s generated %d matched %d (%.3f)\n", x, g[x], m[x], m[x]/g[x]}'
      ```
 
@@ -778,6 +830,8 @@ Into every event it embeds two particles of the chunk's species:
      - **Tree:** `gen`, one entry per generated particle, with the match, reco kinematics, cluster
        counts and track crossing.
      - **Denominator:** |z_vtx| < 10 cm.
+     - **With `EMBTRUTH=1`:** also the fitted track with most clusters of the particle, see
+       [Truth association by clusters](#truth-association-by-clusters).
    - **K0S, Λ, Λ̄: V0 efficiency.**
      - **KFParticle** (`REL_ANA`): `ana/kfp/Fun4All_HF_Polyseed.C` + `HF_selections_Oct26.C` (data
        macros, no momentum-scale correction), writing `kfp_pipi_*` and `kfp_ppi_*`.

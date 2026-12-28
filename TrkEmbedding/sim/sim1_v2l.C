@@ -239,6 +239,8 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
   se->registerInputManager(new Fun4AllDummyInputManager("JADE"));
   auto* o = new Fun4AllDstOutputManager("SIMOUT", out);
   for (const char* n : {"Sync", "EventHeader", "G4TruthInfo", "TRKR_HITSET"}) o->AddNode(n);
+  if (getenv("EMBTRUTH"))  // [emb-truth] hit -> G4 hit association and the tracker G4 hits, for reco/EmbTruth.h
+    for (const char* n : {"TRKR_HITTRUTHASSOC", "G4HIT_MVTX", "G4HIT_INTT", "G4HIT_TPC"}) o->AddNode(n);
   se->registerOutputManager(o);
   se->run(nEvents);
   se->End();

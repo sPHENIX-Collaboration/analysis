@@ -80,6 +80,7 @@
 #include <TROOT.h>
 #include <fun4all/Fun4AllNoSyncDstInputManager.h>  // [emb]
 #include "EmbMerge3.h"  // [emb]
+#include "EmbTruth.h"  // [emb-truth]
 #include "HitOcc.h"  // [emb]
 
 #include <format>
@@ -272,6 +273,7 @@ void poly_emb591(
 
   se->registerSubsystem(new TpcPolyTrackSeedConverter());           // converts TPC_POLYTRACKS to TpcTrackSeed
   se->registerSubsystem(new TpcPolyClusterTrkrClusterConverter());  // converts TPC_POLYCLUSTERS to TRKR_CLUSTER
+  if (getenv("SIMDST") && getenv("EMBTRUTHFILE")) se->registerSubsystem(new EmbTruth(getenv("EMBTRUTHFILE")));  // [emb-truth] clusters with a hit of an embedded particle
 
   
   Tpc_LaserEventIdentifying();

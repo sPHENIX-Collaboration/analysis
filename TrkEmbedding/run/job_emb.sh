@@ -506,6 +506,25 @@ esac
   echo "EMBJOB EMBNODATA=$EMBNODATA: simulation only (all data hits removed after the merge; data crossing, strobe and dead masks kept)" >>$LOG
 }
 [ -n "$EMBDATAONLY" ] && echo "EMBJOB EMBDATAONLY=$EMBDATAONLY: data only (no pass 1, no embedded hits, no efficiency step)" >>$LOG
+# EMBTRUTH=1: truth association of the embedded particles by clusters (reco/EmbTruth.h, ana/trkeff.C) [emb-truth]
+TRU=""
+case "${EMBTRUTH:-0}" in
+  0) unset EMBTRUTH ;;
+  1)
+    if [ $PM != poly_emb591 ] || [ $KIND != trk ] || [ -n "$PYM" ] || [ -n "$EMBDATAONLY" ]; then
+      echo "EMBJOB STOP: EMBTRUTH=1 needs the ana591_2026p007 macro set and a single-particle species (pi, K, p with XING_X=particle), without EMBDATAONLY" >>$LOG
+      st=2
+    else
+      export EMBTRUTH
+      TRU=$(lio_out $OD/truth_$TAG.root)
+      echo "EMBJOB EMBTRUTH=1: truth association by clusters (truth_$TAG.root, TRKEFFC lines)" >>$LOG
+    fi
+    ;;
+  *)
+    echo "EMBJOB STOP: EMBTRUTH must be 0 or 1 (got '$EMBTRUTH')" >>$LOG
+    st=2
+    ;;
+esac
 [ "${EMBTIER2:-0}" = 0 ] && unset EMBTIER2
 [ -n "$EMBTIER2" ] && {
   export EMBTIER2
@@ -556,7 +575,7 @@ if [ $st = 0 ] && { [ -z "$TF" ] || [ "$VTXSRC" != prod ]; }; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO >/dev/null 2>&1
     mkdir p0
     cd p0
-    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h .
+    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h .
     unset SIMDST SIMDST2
     t1=$(date +%s)
     s1=-
@@ -672,8 +691,9 @@ if [ $st = 0 ]; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO >/dev/null 2>&1
     mkdir p2
     cd p2
-    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h .
+    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h .
     export SIMDST=$S0 SIMDST2=$SX EMBTPCSHIFT=$SH EMBPAIRS=$PAIRS EMBSKIP=$SKIP EMBXINGFILE=$VX EMBX0FILE=$V0 EMBTPCDEAD=$MASK
+    [ -n "$EMBTRUTH" ] && export EMBTRUTHFILE=$TRU # [emb-truth]
     t1=$(date +%s)
     [ -n "$PYM" ] && export SIMDST=$SX EMBX0FILE=$WK/nox0.txt
     [ -n "$EMBDATAONLY" ] && {
@@ -692,6 +712,7 @@ if [ $st = 0 ]; then
     grep -h "EMBMERGE\|EMBPROD\|EMBSKIP\|ConfigurePTCorrectedField\|final kEff" log_poly.txt | grep -v "EMBMERGE. ev " | head -12 | cut -c1-220
     grep -h -m1 "EMBJOBC vertex finder" log_jobc.txt
     grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt | sort | uniq -c | head -4 | cut -c1-200
+    [ -n "$EMBTRUTH" ] && grep -h "^EMBTRUTH events" log_poly.txt # [emb-truth]
   ) >>$LOG 2>&1
   [ -s $EMB ] || {
     echo "EMBJOB STOP: no embedded output" >>$LOG
@@ -753,7 +774,7 @@ if [ $st = 0 ] && [ $KIND = trk ] && [ -z "$EMBDATAONLY" ]; then
         SDF=$SDX
         VF=$VX
       }
-      root -l -b -q "trkeff.C(\"$EMB\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\",$PT0,$PT1,$Y0,$Y1)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[$k] /"
+      root -l -b -q "trkeff.C(\"$EMB\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\",$PT0,$PT1,$Y0,$Y1,\"$TRU\",$([ $k = x ] && echo 1 || echo 0))" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[$k] /"
     done
   ) >>$LOG 2>&1
 fi
