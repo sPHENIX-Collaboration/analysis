@@ -764,8 +764,15 @@ Into every event it embeds two particles of the chunk's species:
    - **π±, K±, p, p̄: single-track efficiency** (`ana/trkeff.C`, `REL_ANA`).
      - **Match:** a generated particle is matched to the closest fitted track (`SvtxTrackMap`) with
        the same charge, |Δφ| < 0.03, |Δη| < 0.03 and |pT/pT_true − 1| < 0.15.
-     - **Quality:** MVTX ≥ 1, INTT ≥ 1 and TPC ≥ 20 clusters, counted on the track's silicon and TPC
-       seeds.
+     - **Quality:** MVTX ≥ 1, INTT ≥ 1 and TPC ≥ 20 clusters, counted on the silicon seed and the
+       TPC seed the track was made of (the seed ids of the fitted track, `trkseed()` in the macro).
+       - Until 2026-12-28 the counts came from the combined seed closest to the track in direction.
+         That is the track's own TPC seed for 87% and its own silicon seed for 34% of the tracks
+         (92,406 fitted tracks with pT > 0.5 GeV/c of run 81566), so the "+ quality" efficiency
+         came out too low. Same 8 π± chunks with the old and the new counting: 0.715 → 0.748 at
+         crossing 0 (264 → 276 of 369) and 0.711 → 0.739 at crossings 1–359 (855 → 889 of 1,203);
+         the matched tracks are the same.
+       - The "+ quality" numbers quoted elsewhere in this README were made with the old counting.
      - **Histograms** (true variables): `den_`, `num_` (matched) and `numq_` (matched + quality) vs
        pT, η, y and φ. The `_vtx` versions contain only particles placed at a found data vertex.
      - **Tree:** `gen`, one entry per generated particle, with the match, reco kinematics, cluster

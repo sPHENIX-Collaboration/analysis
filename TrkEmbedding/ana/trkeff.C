@@ -5,8 +5,8 @@
 //   at a found data vertex).
 // Reco: fitted tracks of the embedded DST (SvtxTrackMap). A generated particle is matched to the closest track (in
 // eta-phi) with the same charge, |dphi| < 0.03, |deta| < 0.03, |pT/pT_true - 1| < 0.15. Track quality (data selection
-// of V0 daughters): MVTX >= 1, INTT >= 1, TPC >= 20 clusters, counted on the track's combined seed (silicon + TPC seed
-// of SvtxTrackSeedContainer matched to the track in eta-phi).
+// of V0 daughters): MVTX >= 1, INTT >= 1, TPC >= 20 clusters, counted on the silicon and the TPC seed the track was made
+// of (trkseed() below). Only for a track without seed pointers and seed ids: the combined seed closest in eta-phi.
 // Denominator: pi+-, K+-, p, pbar with |z_vtx| < 10 cm inside the given pT and y range (for single-particle embedding =
 //   the generated range).
 // Output: histograms den_/num_/numq_ vs pT, eta, y, phi (true variables), with suffix _vtx for particles at a found
@@ -25,6 +25,14 @@ R__LOAD_LIBRARY(libg4dst.so)
 #include <map>
 #include <set>
 #include <sstream>
+// [emb-seedid] Seed a fitted track was made of: the seed pointer or, for the slim tracks of the production macros
+// (TRACKING::use_slim_tracks, SvtxTrack_v5), the seed id = index in the TPC / silicon seed container. nullptr: neither.
+TrackSeed* trkseed(SvtxTrack* t, TrackSeedContainer* c, bool tpc)
+{
+  if (TrackSeed* s = tpc ? t->get_tpc_seed() : t->get_silicon_seed()) return s;
+  const unsigned id = tpc ? t->get_tpc_seed_id() : t->get_silicon_seed_id();
+  return c && id < c->size() ? c->get(id) : nullptr;
+}
 void trkeff(const char* embf, const char* sidef, const char* pairf, const char* vtxf, const char* outf, double ptmin,
             double ptmax, double ymin, double ymax)
 {
@@ -123,7 +131,7 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
   T->SetBranchAddress("DST#SVTX#SvtxTrackSeedContainer", &os);
   T->SetBranchAddress("DST#SVTX#TpcTrackSeedContainer", &otp);
   T->SetBranchAddress("DST#SVTX#SiliconTrackSeedContainer", &osi);
-  long nden = 0, nnum = 0, nq = 0, nev = 0, nnot = 0;
+  long nden = 0, nnum = 0, nq = 0, nev = 0, nnot = 0, ndir = 0;
   for (Long64_t ie = 0; ie < T->GetEntries(); ie++)
   {
     T->GetEntry(ie);
@@ -185,13 +193,31 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
         reta = best->get_eta();
         rphi = best->get_phi();
         xing = best->get_crossing();
-        // cluster counts from the combined seed closest to the fitted track (one per TPC seed)
+        // cluster counts from the seeds the track was made of [emb-seedid]
         auto* SS = (TrackSeedContainer*) os;
         auto* TP = (TrackSeedContainer*) otp;
         auto* SI = (TrackSeedContainer*) osi;
+        if (TrackSeed* ts = trkseed(best, TP, true))
+        {
+          nmvtx = nintt = ntpc = 0;
+          if (TrackSeed* ss = trkseed(best, SI, false))
+            for (auto c = ss->begin_cluster_keys(); c != ss->end_cluster_keys(); ++c)
+            {
+              int id = TrkrDefs::getTrkrId(*c);
+              if (id == TrkrDefs::mvtxId)
+                nmvtx++;
+              else if (id == TrkrDefs::inttId)
+                nintt++;
+            }
+          for (auto c = ts->begin_cluster_keys(); c != ts->end_cluster_keys(); ++c)
+            if (TrkrDefs::getTrkrId(*c) == TrkrDefs::tpcId) ntpc++;
+        }
+        else
+          ndir++;
+        // track without seed pointer and seed id: the combined seed closest to the fitted track (one per TPC seed)
         double sd = 1e9;
         std::set<unsigned> used;
-        if (SS && TP)
+        if (ntpc < 0 && SS && TP)
           for (unsigned key = 0; key < SS->size(); key++)
           {
             auto* sv = SS->get(key);
@@ -242,6 +268,10 @@ void trkeff(const char* embf, const char* sidef, const char* pairf, const char* 
       "TRKEFF %s: DST events %ld | generated (|z|<10) %ld | matched track %ld (%.4f) | + quality MVTX>=1 INTT>=1 TPC>=20 %ld (%.4f)\n",
       sidef, nev, nden, nnum, nden ? double(nnum) / nden : 0., nq, nden ? double(nq) / nden : 0.);
   printf("TRKEFF %s: not embedded (no target vertex, skipped) %ld\n", sidef, nnot);
+  if (ndir)
+    printf(
+        "TRKEFFN %s: %ld of %ld matched tracks without seed pointer and seed id, cluster counts from the nearest seed\n",
+        sidef, ndir, nnum);
   f->Close();
   fo->cd();
   fo->Write();
