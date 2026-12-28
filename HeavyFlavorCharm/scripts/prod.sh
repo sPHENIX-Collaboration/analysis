@@ -1,6 +1,6 @@
 #!/bin/bash
 # HeavyFlavorCharm Condor steps: the parts of the analysis that read many files, one job per file or per file list.
-# usage: scripts/prod.sh <kind> <prep|test|submit|collect> <tag> [line of jobs.txt for "test"]
+# usage: scripts/prod.sh <kind> <prep|test|submit|local|collect> <tag> [line of jobs.txt for "test"]
 #   kinds   d0slim, dstslim, ksmslim   slim trees of the D0 -> K pi, D* -> D0 pi and K0S-mass probes, one job per candidate file of $DATA_DIR
 #           vtxcount    vertices per event of each run from a sample of track-DST segments (dvtxcnt.C; 50 segments per job)
 #           vtxsample   vertices per segment and vertex-pair distances in the 200-segment sample of each run (dvtxsplit.C mode 0; one job per run)
@@ -9,13 +9,15 @@
 #                    script and the submit file; checks the submit file with "condor_submit -dry-run". Submits nothing.
 #           test     runs one job on this node into test/<time>/ and compares its text output with the earlier analysis ($PROD_REF_<kind>), if set
 #           submit   condor_submit (HFC_DRYRUN=1 prints the command only); the cluster is written to cluster.txt
+#           local    instead of submit: runs every job on this node, one after the other (for a production with one candidate file per run,
+#                    where a slim job takes seconds); the job outputs are written where Condor would write them, so "collect" is the same
 #           collect  checks that every job has its output and makes the product: slim.txt (list of slim trees), vcnt_runs.txt (VCNT lines per run),
 #                    runs.txt and dvs_s.txt (runs with a sample, their DVS lines), dvc_all.txt (all lookups)
 # The products are inputs of the analysis stages: name them in the result set (D0_SLIM, DST_SLIM, KSM_SLIM, VCNT_RUNS, KS_SEGLIST_DIR, DVC_ALL).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
 kind=$1; step=$2; tag=$3
 case $kind in
-  d0slim) CH=D0; PRE=d0; LINE=D0S; MAC=d0slim; MEM=3072MB;;
+  d0slim) CH=D0; PRE=d0; LINE=D0S; MAC=${D0_SLIM_MAC:-d0slim}; MEM=3072MB;;   # D0_SLIM_MAC of the set: another slim macro (d0slim2: nHits leaves)
   dstslim) CH=Dstar; PRE=dst; LINE=DSS; MAC=dstslim; MEM=3072MB;;
   ksmslim) CH=Ks; PRE=ksm; LINE=KSM; MAC=ksmslim; MEM=3072MB;;
   vtxcount) MAC=dvtxcnt; MEM=2048MB;;
@@ -70,6 +72,7 @@ prep)
         echo "PROD candidates $(wc -l < $VTX_CAND), with more than one vertex in the crossing $(cat lists/c_*.txt | wc -l), runs $(wc -l < jobs.txt)";;
     esac
     cp $HFC_TOP/prod/job.sh job.sh; chmod +x job.sh; cp $HFC_TOP/prod/prod.job .; echo $HFC_REL > release.txt
+    if [ -n "$CH" ] && [ "$MAC" != "$kind" ]; then echo $MAC > macro.txt; echo "PROD macro of the jobs: $MAC (macro.txt)"; fi
     echo "PROD job script md5 $(md5sum job.sh | cut -c1-12) | jobs $(wc -l < jobs.txt) | memory request $MEM"
     condor_submit -dry-run condor/dryrun.txt KIND=$kind JOBDIR=$A MEM=$MEM prod.job > condor/dryrun.out 2>&1
     echo "PROD submit-file check (nothing submitted): $(tail -1 condor/dryrun.out | cut -c1-100) | job ads $(grep -c '^Args\|^Arguments' condor/dryrun.txt 2> /dev/null)"
@@ -91,6 +94,13 @@ test)
     else echo "PROD test output $(basename $f): lines $(wc -l < $f), DIFFERS from $g ($(diff $f $g | grep -c '^[<>]') lines)"; fi
   done >> $T/test.log
   echo "PROD $kind test DONE $(date)" >> $T/test.log; cat $T/test.log;;
+local)
+  [ -s $A/jobs.txt ] && [ ! -e $A/cluster.txt ] && [ ! -e $A/local.log ] || { echo "PROD STOP: no job list, or already submitted or run ($A)"; exit 1; }
+  cd $A; echo "PROD $kind local start $(date) host $(hostname -s): $(wc -l < jobs.txt) jobs on this node" > local.log; i=0
+  while read a b; do
+    sc=$(mktemp -d); _CONDOR_SCRATCH_DIR=$sc nice -n 10 bash $A/job.sh $kind $A $A $a $b > condor/job_$i.out 2> condor/job_$i.err < /dev/null; rm -rf $sc; i=$(( i + 1 ))
+  done < jobs.txt
+  echo "PROD $kind local DONE $(date): jobs run $i, with a job line $(cat condor/job_*.out | grep -c '^HFCJOB')" >> local.log; cat local.log;;
 submit)
   [ -s $A/jobs.txt ] && [ ! -e $A/cluster.txt ] || { echo "PROD STOP: no job list, or already submitted ($A/cluster.txt)"; exit 1; }
   cmd="condor_submit KIND=$kind JOBDIR=$A MEM=$MEM $A/prod.job"
@@ -120,5 +130,5 @@ collect)
     esac
   } > collect.log 2>&1
   cat collect.log;;
-*) echo "PROD STOP: step must be prep, test, submit or collect"; exit 1;;
+*) echo "PROD STOP: step must be prep, test, submit, local or collect"; exit 1;;
 esac

@@ -80,3 +80,10 @@ stages read a sample through `scripts/emb.sh view`; set `note_p7f` (README, "Emb
 - In the set `note_p7` the vertex lookups `$DVC_ALL` are those of the earlier analysis (made in two passes, the second for the sixth merge part).
 - `macros/c6.h` holds the path of the momentum-scale maps of the 2026p006 production (not used by `dp9f.C`).
 - `dpfree.sh` selects the run lines of the per-run table with `grep '^8'` (run numbers 8xxxx); a set with runs 79xxx needs another rule.
+
+## Second production (set `v2`)
+
+Not part of the acceptance test (no reference). `scripts/data.sh` makes the link directory; `macros/d0slim2.C` is `d0slim.C` with the `_nHits`
+leaves and gives the slim tree of `d0slim.C` on a file of the first production; `macros/d0fit2.C` is `d0fit.C` plus the cut set A5 and gives the
+lines of `d0fit.C` for the sets A to F. `scripts/probes.sh` fits the probes named in `PROBES` with the D0 macro `D0_FIT_MAC`; the defaults are
+those of the note.

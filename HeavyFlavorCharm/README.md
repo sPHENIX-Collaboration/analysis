@@ -21,6 +21,7 @@ outputs the analysis note was made with.
 | K0S variable distributions and hit counts | `scripts/ksvars.sh` | yes | 32 variables, two rapidity cuts, four samples, two runs |
 | D0, D*, K0S-mass probes: fits | `scripts/probes.sh` | yes | from slim trees |
 | Condor steps: slim trees of the probes; vertex counts, segment samples and vertex lookups from the track DSTs | `scripts/prod.sh` | yes | see [Condor steps](#condor-steps) |
+| Data of a production with one file per run (X. Dong's second production) | `scripts/data.sh`, set `v2` | no reference: new data | link directory under the file names of the first production; see [Configuration](#configuration) |
 | K0S embedding efficiencies | `scripts/embks.sh` | yes | chunk bookkeeping, efficiency per class and bin, ratio of the runs, vertex efficiency |
 | Single-D± embedding | `scripts/embdp.sh` | yes | chunk bookkeeping, D± efficiency, momentum bias of the daughters and its table, track quality, mass peaks against data |
 | PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
@@ -71,6 +72,10 @@ bash scripts/prod.sh d0slim test t1      # one job on this node; its text output
 bash scripts/prod.sh d0slim submit t1    # condor_submit (HFC_DRYRUN=1: print the command only)
 bash scripts/prod.sh d0slim collect t1   # after the jobs: completeness check and the product
 ```
+
+`bash scripts/prod.sh <kind> local <tag>` takes the place of `submit` where the jobs are short: it runs them on the login node, one after the
+other (the slim jobs of a production with one candidate file per run take seconds each). The slim macro of `d0slim` is `D0_SLIM_MAC` of the set
+(default `d0slim.C`).
 
 The job directory is `$HFC_OUT/<set>/prod_<kind>_<tag>/`; the jobs run its own copy of `prod/job.sh` and its own compiled macro. Memory
 requests are those of the earlier analysis (3072 MB for the slim jobs, 2048 MB for the DST jobs).
@@ -156,6 +161,14 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
 - Result set `note_p7g`: `note_p7f` with the stage `embdp` on the single-D± sample of `scripts/emb.sh` and with its momentum-bias tables in
   the mass step of `embpy` (tag `EMB_DPANA`, default `b1`; run `embdp`, then `embpy`). The other stages do not depend on the bias tables and are
   those of `note_p7f`.
+- Result set `v2`: the data of X. Dong's second production (`charm591_v2/output/v2all/merged`, one file per run and channel) with the Condor
+  products from the track DSTs and the embedding of `note_p7g`. `DATA_TAG=<d> scripts/data.sh <d>` links the merged runs under the file names of
+  the first production (the per-event file is `KFP_EventInfoLite`); then the stages with the tag `V2_TAG`. No acceptance list. Known so far
+  (16 of the 30 runs, 2026-12-28): the D± candidates of the first production are all in it with identical values, and it has more events in
+  five runs, whose additional candidates need vertex lookups (`prod.sh vtxlookup`) before `dpsplit` ends; the K0S and Λ files hold only the
+  events with `eventNumber % 10 = 0` and no skim, so the K0S stages of this set are not usable as they are; the D0 channel is cut at daughter
+  pT 0.5 GeV/c, so the D0 probe uses `d0slim2.C` / `d0fit2.C` (`D0_SLIM_MAC`, `D0_FIT_MAC`, cut set A5) and is the only probe of the set
+  (`PROBES="d0"`). The stage `tables` is not for this set.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.

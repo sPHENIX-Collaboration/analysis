@@ -11,8 +11,8 @@ S=${_CONDOR_SCRATCH_DIR:-$(mktemp -d)}; cd $S || exit 1; cp $J/lib/* .; mkdir -p
 case $kind in
   d0slim|dstslim|ksmslim)
     case $kind in d0slim) ch=D0; p=d0; t=D0S;; dstslim) ch=Dstar; p=dst; t=DSS;; ksmslim) ch=Ks; p=ksm; t=KSM;; esac
-    n=$(basename $a .root); n=${n#KFP_${ch}_run000}
-    root -l -b -q -e "gSystem->Load(\"${kind}_C.so\"); $kind(\"$a\",\"${p}_$n.root\")" > job.log 2>&1
+    n=$(basename $a .root); n=${n#KFP_${ch}_run000}; m=$kind; [ -s $J/macro.txt ] && m=$(cat $J/macro.txt)   # macro.txt: another slim macro of the set
+    root -l -b -q -e "gSystem->Load(\"${m}_C.so\"); $m(\"$a\",\"${p}_$n.root\")" > job.log 2>&1
     grep "^$t" job.log > $O/logs/${p}_$n.txt; grep -i -m3 "error\|break" job.log >> $O/logs/${p}_$n.txt
     cp ${p}_$n.root $O/out/; echo "HFCJOB $kind $n count lines $(grep -c "^$t run" $O/logs/${p}_$n.txt)";;
   vtxcount)
