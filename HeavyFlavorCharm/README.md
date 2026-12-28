@@ -20,7 +20,7 @@ outputs the analysis note was made with.
 | K0S data against embedding, bin by bin | `scripts/kscmp.sh` | yes | peak, share of the signal per bin, ratio of the runs |
 | K0S variable distributions and hit counts | `scripts/ksvars.sh` | yes | 32 variables, two rapidity cuts, four samples, two runs |
 | D0, D*, K0S-mass probes: fits | `scripts/probes.sh` | yes | from slim trees |
-| Condor steps: slim trees of the probes; vertex counts, segment samples and vertex lookups from the track DSTs | `scripts/prod.sh` | scripts yes; one job of each tested, full pass not run | see [Condor steps](#condor-steps) |
+| Condor steps: slim trees of the probes; vertex counts, segment samples and vertex lookups from the track DSTs | `scripts/prod.sh` | yes | see [Condor steps](#condor-steps) |
 | K0S embedding efficiencies | `scripts/embks.sh` | yes | chunk bookkeeping, efficiency per class and bin, ratio of the runs, vertex efficiency |
 | PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
 | Vertices per embedded collision | `scripts/vpc.sh` | yes | converts a ratio per generated collision into one per reconstructed vertex |
@@ -90,7 +90,8 @@ Limits of the present macros: the K0S comparison macros are written for the two 
 ## Acceptance test
 
 `scripts/accept.sh [set]` runs the analysis stages into new directories and compares each result file with its checksum in
-`config/accept_<set>.md5`. For `note_p7` these are the checksums of the files in the `logs/` directory of the analysis note (for the
+`config/accept_<set>.md5`. The Condor steps are tested with the set `note_p7c`: a full pass of the six kinds (622 jobs, 5.5 h of wall time
+in total), then `scripts/accept.sh note_p7c "dpyield dpsplit ksrate probes kscmp ksvars"`. For `note_p7` the references are the checksums of the files in the `logs/` directory of the analysis note (for the
 summaries of the embedding stages without their date lines). The log
 `$HFC_OUT/<set>/accept_<tag>.txt` ends with `ACCEPT PASSED: n of n result files identical to the reference` or `ACCEPT FAILED: ...`.
 

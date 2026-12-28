@@ -36,8 +36,11 @@ fits with `dp8.C`, and the printed cross-checks of `kscgo.sh` against `ksrate2.C
 | `vtxsample` | `dvtxsplit.C` (mode 0), `trk.C` | `code/mkdvs.sh`, `dvsjob.sh` | `output/dvs/out/s_<run>.txt` |
 | `vtxlookup` | `dvtxsplit.C` (mode 1), `trk.C` | `code/mkdvs.sh`, `dvsjob.sh` | `output/dvs/out/c_<run>.txt` |
 
-A slim tree is a ROOT file and is not compared byte by byte; its count line is. The full Condor pass of a kind has no acceptance test yet
-(it would be: `collect`, then the analysis stage that reads the product, against the same references).
+A slim tree is a ROOT file and is not compared byte by byte; its count line is. Acceptance of a full pass: `collect` of the six kinds in the
+set `note_p7c`, then the analysis stages that read the products (`dpyield`, `dpsplit`, `ksrate`, `probes`, `kscmp`, `ksvars`) against the
+references of `note_p7`. Pass of 2026-12-27 (tag `c1`): all 622 job outputs equal those of the earlier analysis, except the lookup list of
+run 80878, which holds the 12 candidates of the sixth merge part that the earlier analysis looked up in a second pass; 24 of 24 result files
+identical.
 
 ## Stages not yet in the package (collected macros in the note's `scripts/` directory)
 
