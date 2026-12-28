@@ -25,6 +25,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
    - [Diagnostic macros](#diagnostic-macros)
 6. [What one chunk does](#what-one-chunk-does)
 7. [Open charm](#open-charm)
+   - [Samples of the heavy-flavour analyses](#samples-of-the-heavy-flavour-analyses)
 8. [Input files that are not in the CDB](#input-files-that-are-not-in-the-cdb)
 
 ## Directory layout
@@ -33,7 +34,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 |---|---|
 | `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, V0 cuts and binning |
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
-| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`), hit-shift classes |
+| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `KsGen.h`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
 | `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
@@ -242,6 +243,8 @@ a different file can be passed as the 5th job argument.
 | `VTXMINTRK` | 2 | minimum track count of a target vertex |
 | `XING_X` | `particle` | what is embedded at crossings 1–359 |
 | `PY_CARD` | `Detroit_Tony` | PYTHIA8 card of the PYTHIA modes |
+| `PY_SIG_CARD` | the card of the species | PYTHIA8 card of `pythia_sig` |
+| `PY_PLACE` | `vertex` | where the PYTHIA event is put |
 | `EMBNODATA`, `EMBDATAONLY` | off | reference samples (simulation only, data only) |
 | `REL_RECO`, `DBTAG` | `ana.591`, 2026p007 | release and CDB tag of pass 2, see [Reconstruction release and CDB tag](#reconstruction-release-and-cdb-tag-pass-2) |
 | `TPCDEAD` | `own` | dead-pad list, see [Per-run inputs](#per-run-inputs-for-ana591--2026p007) |
@@ -253,6 +256,9 @@ The keys in detail:
 - **`SPECIES`:** the particles to embed. Choices:
   `pi+ pi- K+ K- Kshort proton antiproton Lambda Lambda_bar`, and the charm modes
   `Dplus D0 Dstar Ds Dplus_phipi Lc` (see [Open charm](#open-charm)).
+  - `Kshort_hf` is the K0S of the heavy-flavour analyses, with its own generator, candidate
+    selection and matching (see
+    [Samples of the heavy-flavour analyses](#samples-of-the-heavy-flavour-analyses)).
   - With several species listed, each chunk embeds one of them. The species rotates with
     `(segment + chunk) % N` over the list.
   - Default: `"Kshort Lambda Lambda_bar"`.
@@ -322,7 +328,10 @@ The keys in detail:
   - `particle` (default): one particle of the chunk's species, as at crossing 0.
   - `pythia_mb`: a PYTHIA8 inelastic p+p event at 200 GeV.
   - `pythia_v0`: a PYTHIA8 event with at least one trigger particle.
-  - In both PYTHIA modes, strange hadrons are left to Geant4 to decay.
+  - In `pythia_mb` and `pythia_v0`, strange hadrons are left to Geant4 to decay.
+  - `pythia_sig`: a PYTHIA8 event that contains the chunk's species (`Dplus` or `Kshort_hf`),
+    decayed by PYTHIA. It is the one PYTHIA mode that uses `SPECIES`; see
+    [Samples of the heavy-flavour analyses](#samples-of-the-heavy-flavour-analyses).
 - **`PY_CARD`:** the PYTHIA8 card for `pythia_*`.
   - `Detroit_Tony` (default): `config/pythia8_MB_Detroit_Tony_K0decay.cfg`, the Detroit tune.
   - `CR2ALICE`: `config/pythia8_MB_CR2ALICE_Zhenyu_K0decay.cfg`, Monash with the ALICE QCD-based
@@ -337,6 +346,18 @@ The keys in detail:
   set). Default: K0S, Λ, Λ̄, pT > 0.5 GeV/c, |y| < 1.1, no η cut.
 - **`PY_TRK_PTMIN`, `PY_TRK_PTMAX`, `PY_TRK_YMAX`:** the range of charged primaries counted in the
   PYTHIA single-track efficiency. Default 0.2–6 GeV/c, |y| < 1.1.
+- **`PY_SIG_CARD`:** the card of `pythia_sig`, a file in `config/` or an absolute path. Default:
+  the card of the species, `pythia8_MB_Detroit_Dpm_Kpipi.cfg` (`Dplus`) or
+  `pythia8_MB_Detroit_K0S_pipi.cfg` (`Kshort_hf`). A card given here is added to the chunk tag.
+  `PY_CARD` is not used in this mode.
+- **`PY_PLACE`:** where the PYTHIA event of any `pythia_*` mode is put.
+  - `vertex` (default): at a data vertex of the event in crossings 1–359, picked as for a
+    particle (`VTXPICK`, `VTXMINTRK`).
+  - `extra`: as an additional collision (`ana/vtxdumppy.C`). The crossing is drawn uniformly
+    among the filled bunches in 1–359, the position is that of a random data vertex of the
+    segment with at least 6 tracks (of any event). Crossing and position do not depend on the
+    vertices of the event; `VTXPICK` and `VTXMINTRK` are not used. The pick is fixed per event.
+  - With `XING_X=particle` the job stops (rc 2) for `extra`.
 
 ### Reference samples
 
@@ -848,6 +869,56 @@ crossing 0 and one at crossings 1–359.
   candidates made with the patched library the release efficiency is higher by the preselection loss
   above (1 of 177 matched D in the 8 chunks). `EMBSEED=<n>` in the config fixes the pass-1 seed
   (diagnostic; the default seed depends on run, segment and chunk).
+
+### Samples of the heavy-flavour analyses
+
+Three options make the K0S and PYTHIA samples of the heavy-flavour chain
+(`HeavyFlavor/pp/ana591_p007/code/ks` and `code/py`) with this package. None of them changes a
+sample that does not set it.
+
+- **Species `Kshort_hf`:** one K0S → π⁺π⁻ per target vertex, as for the other species one at
+  crossing 0 and one at crossings 1–359.
+  - **Generator** (`sim/KsGen.h`, class `KsDecayGen`): flat in pT (`PTMIN`..`PTMAX`) and rapidity
+    (|y| < `YMAX`; the job stops unless `YMIN = -YMAX`), isotropic decay, exponential decay time
+    (cτ 2.6844 cm). The decay length is NOT truncated and `LXY` is not used; this is the difference
+    to the species `Kshort`. Typical setting: `PTMIN_Kshort_hf=0.4`, `PTMAX_Kshort_hf=3.2`.
+  - **Candidates:** channel `Ks` of `ana/kfp/Fun4All_charm_KFP.C` with the release KFParticle. The
+    selection is the K0S one of the heavy-flavour data production (`makeKshort` of X. Dong's
+    macro, "prod" cut set): track pT > 0.1 GeV/c, TPC ≥ 20, no silicon requirement,
+    track-to-vertex DCA > 0.05 cm, pair DCA < 0.5 cm, vertex χ²/ndf < 20, DIRA > 0.9, mass
+    0.40–0.60 GeV/c², vertex volume < 0.1 cm³.
+  - **Truth matching:** `ana/effKs.C`, which is `effD2.C` with the φ of a daughter compared at
+    three points (the decay point and the closest approach of its helix to the production vertex
+    for either sense of rotation), because a K0S decays centimetres from the vertex.
+  - **Outputs:** `kfp_Ks_<tag>.root`, `dmatch_<tag>.root`, `side0_` / `sidex_<tag>.txt`; the log
+    lines are those of the charm species.
+- **`XING_X=pythia_sig`:** one PYTHIA8 p+p event with the chunk's species at crossings 1–359,
+  nothing at crossing 0.
+  - `SPECIES` must be `Dplus` or `Kshort_hf`; with another species the job stops (rc 2).
+  - **Trigger:** a D± (or a K0S) with pT > `PY_TRIG_PTMIN` and |y| < `PY_TRIG_YMAX`.
+    `PY_TRIG_PIDS` and `PY_TRIG_ETAMAX` are not used.
+  - **Card** (`PY_SIG_CARD`): by default `config/pythia8_MB_Detroit_Dpm_Kpipi.cfg` (Detroit tune,
+    D± forced into Kππ) or `config/pythia8_MB_Detroit_K0S_pipi.cfg` (Detroit tune, K0S decayed by
+    PYTHIA into π⁺π⁻). PYTHIA decays the signal particle, not Geant4.
+  - **Truth** from the PYTHIA event record (`sim/PyDTruth.h`, `PyKsTruth` of `sim/KsGen.h`):
+    `sidex_<tag>.txt` with one signal particle per event in the layout of the single-particle side
+    files, and `truthx_<tag>.txt` with the charged final-state particles of the event (π, K, p,
+    e, μ with pT > 0.1 GeV/c and |η| < 1.5) and one summary line per event.
+  - **Analysis:** candidates and truth matching of the species, as above or as in
+    [Open charm](#open-charm). The V0 and single-track efficiencies of the other PYTHIA modes are
+    not made.
+  - Chunk tag `wPYsig<species><run>_s<seg>_c<chunk>`.
+- **`PY_PLACE=extra`:** the PYTHIA event as an additional collision, see
+  [PYTHIA mode](#pythia-mode). The heavy-flavour samples use it together with `pythia_sig`.
+
+**Test.** 25-event chunks of run 81556, segment 109, made with the pass-1 seeds of the
+heavy-flavour chunks (`EMBSEED`), against those chunks (250 events): single K0S, PYTHIA K0S with
+`PY_PLACE=extra` (pT > 0.5 GeV/c), PYTHIA D± with `PY_PLACE=extra` (pT > 1.5 GeV/c). In all three
+the truth files of the 25 events and the target lists are identical, and the candidates of those
+25 events are the same in both chunks: 170, 185 and 1, each with the same mass and pT. The
+heavy-flavour chunks used a patched KFParticle library; the package uses the release.
+5-event chunks of `Dplus` and of `pythia_v0` gave the same logs and text outputs before and after
+the additions. No sample has been produced with these options yet.
 
 ## Input files that are not in the CDB
 

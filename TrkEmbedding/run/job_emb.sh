@@ -17,6 +17,10 @@
 # PYTHIA8 p+p event (200 GeV; inelastic, or with at least one trigger particle) at the crossing-1..359 vertex. Analysis:
 # KFParticle, V0 efficiency (effemb3t.C) and single-track efficiency of the charged primaries (trkeff.C), truth from the
 # Geant4 truth of the event (g4side.C).
+# [emb-hf] samples of the heavy-flavour analyses: species Kshort_hf (K0S -> pi+ pi-, decay length not truncated, Ks
+#   channel of the charm candidate macro, effKs.C); XING_X = pythia_sig (a PYTHIA8 event with the chunk's species,
+#   Dplus or Kshort_hf, decayed by PYTHIA; truth from the event record; analysis as for the species); PY_PLACE = extra
+#   (the PYTHIA event of any PYTHIA mode as an additional collision instead of at a data vertex of the event).
 # Steps: [vertex pre-pass if no production tracks] -> vertex dump (REL_ANA) -> pass 1 x2 (sim1_v2l.C, REL_SIM, run
 # CDB/readout, static TPC distortion map, silicon hit shift) -> pass 2 (poly + EmbMerge3.h: TPC dead pads + INTT dead
 # half-ladders masked; jobc; REL_RECO, macros of the matching data production, reco/prod_<release>_<tag>) -> analysis
@@ -160,6 +164,16 @@ case "$SPN" in
     KCH=Dstar
     ETRK="D0_track_1_,D0_track_2_,track_3_"
     ;; # D*+- -> D0 pi+- (prompt), D0 -> K-+ pi+-
+  # [emb-hf] K0S of the heavy-flavour analyses: decay length not truncated (sim/KsGen.h), candidates with the Ks channel
+  #   of Fun4All_charm_KFP.C (cuts of the HF data production), truth matching with effKs.C
+  Kshort_hf)
+    PID=310
+    KEY=Kshort_hf
+    KIND=charm
+    DMODE=ks
+    KCH=Ks
+    ETRK="track_1_,track_2_"
+    ;; # K0S -> pi+ pi- (isotropic)
   *)
     echo "EMBJOB STOP: unknown species '$SPN' in $CFG"
     exit 2
@@ -176,7 +190,7 @@ Y0=$(o YMIN)
 Y1=$(o YMAX)
 LXY=${LXY:-4.5}
 XX=${XING_X:-particle}
-case "$XX" in particle) PYM="" ;; pythia_mb) PYM=MB ;; pythia_v0) PYM=V0 ;; *)
+case "$XX" in particle) PYM="" ;; pythia_mb) PYM=MB ;; pythia_v0) PYM=V0 ;; pythia_sig) PYM=SIG ;; *)
   echo "EMBJOB STOP: unknown XING_X '$XX' in $CFG"
   exit 2
   ;;
@@ -199,11 +213,37 @@ CR2ALICE)
   PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9)
   ;;
 esac
+# [emb-hf] XING_X=pythia_sig: a PYTHIA8 event that contains the chunk's species (Dplus or Kshort_hf), decayed by PYTHIA
+#   as the card says; truth from the event record (sim/PyDTruth.h, sim/KsGen.h), analysis as for the species. The card
+#   is PY_SIG_CARD (default: the card of the species in config/), not PY_CARD.
+PYSIG=""
+if [ "$PYM" = SIG ]; then
+  case "$SPN" in
+    Dplus)
+      PYSIG=DP
+      PYTP="411 -411"
+      PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_Dpm_Kpipi.cfg}
+      ;;
+    Kshort_hf)
+      PYSIG=KS
+      PYTP="310"
+      PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_K0S_pipi.cfg}
+      ;;
+    *)
+      echo "EMBJOB STOP: XING_X=pythia_sig needs SPECIES Dplus or Kshort_hf (got '$SPN' in $CFG)"
+      exit 2
+      ;;
+  esac
+  PYCK=""
+  [ -n "$PY_SIG_CARD" ] && PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9)
+  case "$PYC" in /*) PYCF=$PYC ;; *) PYCF=$T/config/$PYC ;; esac
+fi
 [ -n "$PYM" ] && [ ! -s "$PYCF" ] && {
   echo "EMBJOB STOP: PYTHIA card '$PYC' not found ($PYCF)"
   exit 2
 }
-[ -n "$PYM" ] && {
+[ "$PYM" = SIG ] && KEY=PYsig$KEY$PYCK # [emb-hf] species, kind and analysis stay those of the chunk's species
+[ -n "$PYM" ] && [ "$PYM" != SIG ] && {
   KEY=PY$(echo $PYM | tr A-Z a-z)$PYCK
   SPN=none
   PID=0
@@ -369,20 +409,22 @@ SEED=$((300000 + (RUN % 1000) * 1000000 + SEG * 10 + CH))
 WK=${_CONDOR_SCRATCH_DIR:-/tmp/yz_emb_$$}/work
 mkdir -p $WK
 cd $WK
-cp $T/ana/vtxdump2.C .
+cp $T/ana/vtxdump2.C $T/ana/vtxdumppy.C .
 LOG=$(lio_out $OD/log_$TAG.txt)
 V0=$(lio_out $OD/vtx0_$TAG.txt)
 VX=$(lio_out $OD/vtxx_$TAG.txt)
 PAIRS=$(lio_out $OD/pairs_$TAG.root)
 SD0=$(lio_out $OD/side0_$TAG.txt)
 SDX=$(lio_out $OD/sidex_$TAG.txt)
+[ "$PYM" = SIG ] && TRX=$(lio_out $OD/truthx_$TAG.txt) # [emb-hf] charged final-state particles of the PYTHIA signal events
 E0=$(lio_out $OD/eff0_$TAG.root)
 EX=$(lio_out $OD/effx_$TAG.root)
 S0=$(lio_out $OD/sim0_$TAG.root)
 SX=$(lio_out $OD/simx_$TAG.root)
 EMB=$(lio_out $OD/emb_$TAG.root)
 echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SPN (pid $PID, $KIND) pT $PT0-$PT1 y $Y0..$Y1$([ $KIND = v0 ] && echo " L_xy<=$LXY") | shift $SH seed $SEED host $(hostname)" >$LOG
-[ -n "$PYM" ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$([ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >>$LOG
+[ "$PYM" = SIG ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF) | signal $SPN (pids $PYTP) pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}, decayed by PYTHIA, truth from the event record" >>$LOG
+[ -n "$PYM" ] && [ "$PYM" != SIG ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$([ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >>$LOG
 echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $([ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >>$LOG
 echo "EMBJOB TPC time-bin shift $SH ($SHSRC)" >>$LOG
 t0=$(date +%s)
@@ -426,6 +468,25 @@ case "$VTXMINTRK" in [2-9] | [1-9][0-9]) export EMBVTXMINTRK=$VTXMINTRK ;; *)
   st=2
   ;;
 esac
+# [emb-hf] PY_PLACE: where the PYTHIA event of XING_X=pythia_* is put. vertex (default) = at a data vertex of the event
+#   in crossings 1-359 (ana/vtxdump2.C). extra = as an additional collision (ana/vtxdumppy.C): a filled crossing 1-359
+#   drawn at random, at the position of a random data vertex of the segment with at least 6 tracks.
+PY_PLACE=${PY_PLACE:-vertex}
+VDM=vtxdump2
+case "$PY_PLACE" in
+  vertex) ;;
+  extra)
+    [ -n "$PYM" ] && VDM=vtxdumppy || {
+      echo "EMBJOB STOP: PY_PLACE=extra needs a PYTHIA mode (XING_X=pythia_mb, pythia_v0 or pythia_sig), got XING_X=$XX" >>$LOG
+      st=2
+    }
+    ;;
+  *)
+    echo "EMBJOB STOP: PY_PLACE must be vertex or extra (got '$PY_PLACE')" >>$LOG
+    st=2
+    ;;
+esac
+[ $VDM = vtxdumppy ] && echo "EMBJOB PY_PLACE=extra: PYTHIA event as an additional collision (random filled crossing 1-359, position of a random data vertex of the segment with >= 6 tracks; VTXPICK and VTXMINTRK not used)" >>$LOG
 # VTXRECO: vertex finder of the track-fit pass of pass 2 (simple = PHSimpleVertexFinder, ivf = Acts iterative vertex
 # finder). Default: the finder that made the target vertices; the job stops if the two differ.
 VTGT=simple
@@ -530,7 +591,7 @@ fi
 echo "EMBJOB data vertices from $TF | VTXSRC=$VTXSRC, $VFIND | pass 2 vertex finder (VTXRECO=$VTXRECO): $([ "$VTXRECO" = ivf ] && echo PHActsIterativeVertexFinder || echo PHSimpleVertexFinder)" >>$LOG
 [ $st = 0 ] && (
   source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
-  root -l -b -q "vtxdump2.C(\"$IN\",\"$TF\",\"$V0\",\"$VX\")" 2>&1 | grep "VTXDUMP2\| error"
+  root -l -b -q "$VDM.C(\"$IN\",\"$TF\",\"$V0\",\"$VX\")" 2>&1 | grep "${VDM^^}\| error" # [emb-hf] vtxdump2.C, or vtxdumppy.C for PY_PLACE=extra
 ) >>$LOG 2>&1
 tail -n +$((SKIP + 1)) $V0 | head -$N >v0_chunk.txt
 tail -n +$((SKIP + 1)) $VX | head -$N >vx_chunk.txt
@@ -551,7 +612,7 @@ for k in $SIMK; do
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM >/dev/null 2>&1
     mkdir s$k
     cd s$k
-    cp $T/sim/sim1_v2l.C $T/sim/V0DecayGen.h $T/sim/DDecayGen3.h $T/sim/SiG4Shift.h $T/sim/TpcG4Shift.h $T/sim/G4Setup_sPHENIX.C $T/sim/VtxSetter.h .
+    cp $T/sim/sim1_v2l.C $T/sim/V0DecayGen.h $T/sim/DDecayGen3.h $T/sim/KsGen.h $T/sim/PyDTruth.h $T/sim/SiG4Shift.h $T/sim/TpcG4Shift.h $T/sim/G4Setup_sPHENIX.C $T/sim/VtxSetter.h .
     export SIMRUN=$RUN SIMDIST=1 SIMVTXFILE=$WK/v${k}_chunk.txt SIMDISTFILE=$DIST SIMONLY=$PID SIMPTMIN=$PT0 SIMPTMAX=$PT1 SIMYMIN=$Y0 SIMYMAX=$Y1 SIMV0LXY=$LXY
     OUT=$S0
     SD=$SEED
@@ -569,12 +630,14 @@ for k in $SIMK; do
     if [ -n "$PYM" ]; then
       export SIMPYTHIA=$PYM SIMPYCARD=$PYCF SIMPYTRIG_PIDS="${PY_TRIG_PIDS:-310 3122 -3122}" SIMPYTRIG_PTMIN=${PY_TRIG_PTMIN:-0.5} SIMPYTRIG_YMAX=${PY_TRIG_YMAX:-1.1}
       [ -n "$PY_TRIG_ETAMAX" ] && export SIMPYTRIG_ETAMAX=$PY_TRIG_ETAMAX
+      [ -n "$PYSIG" ] && export SIMPYTHIA=$PYSIG SIMPYTRUTH=$TRX # [emb-hf] trigger on the species, truth from the PYTHIA record
     fi
     root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" >log_sim.txt 2>&1
     rc=$?
     echo $rc >$WK/rc_sim$k
     echo "PASS1 $k rc $rc wall $(($(date +%s) - t1)) s release $REL_SIM"
     grep -m7 "V0DECAYGEN\|DDECAYGEN3\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 static" log_sim.txt | cut -c1-220
+    grep -a "PYDTRUTH events\|PYKSTRUTH events\|KSDECAYGEN events\|SIM1 single" log_sim.txt | tail -2 | cut -c1-420 # [emb-hf]
     grep -m3 "error:\|Break" log_sim.txt
     if [ $rc != 0 ]; then # crash diagnostics: last event processed and the stack trace
       echo "PASS1 $k FAILED: last event lines:"
@@ -595,6 +658,10 @@ done
   echo "EMBJOB STOP: no sim output" >>$LOG
   st=4
 }; }
+[ $st = 0 ] && [ -n "$PYSIG" ] && { [ -s $SDX ] && [ -s $TRX ] || {
+  echo "EMBJOB STOP: no truth output of the PYTHIA signal events" >>$LOG
+  st=4
+}; } # [emb-hf]
 
 # ==================================================================================================
 # 9. Pass 2: merge with the data hits and reconstruction
@@ -696,6 +763,11 @@ fi
 # ==================================================================================================
 # [emb-charm] open charm: candidates with the release KFParticle (ana/kfp/Fun4All_charm_KFP.C, cuts of the HF data
 #   production), truth matching with effD2.C
+# [emb-hf] species Kshort_hf: channel Ks of the same macro, truth matching with effKs.C (= effD2.C with the daughter
+#   phi also compared at the closest approach to the production vertex). With XING_X=pythia_sig there is no crossing-0
+#   truth file and every generated particle is at crossings 1-359.
+EM=effD2
+[ "$KCH" = Ks ] && EM=effKs
 if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
   KC=$(lio_out $OD/kfp_${KCH}_$TAG.root)
   DM=$(lio_out $OD/dmatch_$TAG.root)
@@ -703,7 +775,7 @@ if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
     mkdir kc
     cd kc
-    cp $T/ana/kfp/Fun4All_charm_KFP.C $T/ana/kfp/dstar_skim.C $T/ana/effD2.C .
+    cp $T/ana/kfp/Fun4All_charm_KFP.C $T/ana/kfp/dstar_skim.C $T/ana/effD2.C $T/ana/effKs.C .
     KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root
     ln -s $EMB $KIN
     t1=$(date +%s)
@@ -714,7 +786,7 @@ if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
     grep -q "^All done" kfp.txt || echo "KFP no All done"
     fd=$(ls $WK/kout/KFP_${KCH}_*.root 2>/dev/null | head -1)
     [ -n "$fd" ] && cp $fd $KC
-    EFFD_TRK="$ETRK" root -l -b -q "effD2.C+(\"$KC\",\"$SD0\",\"$SDX\",\"$PAIRS\",\"$V0\",\"$VX\",\"$DM\")" 2>&1 | grep "EFFD\| error"
+    EFFD_TRK="$ETRK" root -l -b -q "$EM.C+(\"$KC\",\"$SD0\",\"$SDX\",\"$PAIRS\",\"$V0\",\"$VX\",\"$DM\")" 2>&1 | grep "EFFD\| error"
   ) >>$LOG 2>&1
   rm -rf $WK/kout
   [ -s $KC ] && [ -s $DM ] || {
@@ -726,7 +798,7 @@ fi
 # ==================================================================================================
 # 13. Analysis, PYTHIA mode
 # ==================================================================================================
-if [ $st = 0 ] && [ -n "$PYM" ] && [ -z "$EMBDATAONLY" ]; then
+if [ $st = 0 ] && [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ -z "$EMBDATAONLY" ]; then # [emb-hf] pythia_sig: analysis of the species (block 12)
   KP=$(lio_out $OD/kfp_pipi_$TAG.root)
   KL=$(lio_out $OD/kfp_ppi_$TAG.root)
   GV=$(lio_out $OD/sidev0x_$TAG.txt)

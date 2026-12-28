@@ -1,5 +1,6 @@
 // [emb-charm] KFParticle reconstruction of embedded open-charm decays with the RELEASE KFParticle_sPHENIX (no private library):
 //   Dplus : [D+ -> K^- pi^+ pi^+]cc      Ds : [D_s+ -> {phi -> K^+ K^-} pi^+]cc      Lc : [Lambda_c+ -> proton^+ K^- pi^+]cc
+//   Ks    : K_S0 -> pi^+ pi^- (Ks channel of the same data production; makeKshort copied unchanged)   [emb-hf]
 //   D0    : [D0 -> K^- pi^+]cc           Dstar : [D*+ -> {D0 -> K^- pi^+} pi^+]cc (+ Delta M branches and skim, dstar_skim.C)
 // Settings and default cuts are those of the heavy-flavour data production macro (X. Dong's Fun4All_run3pp_KFP.C, "prod" cut set,
 // functions kfpCommon / makeD0 / CharmCuts / makeCharm3 / DstarCuts / makeDstar, copied unchanged): daughters and primary vertex from the same crossing, no PID,
@@ -93,6 +94,29 @@ void kfpCommon(KFParticle_sPHENIX *kfp, const std::string &outfile, bool xMatch)
   kfp->setMotherPT(0);
 
   kfp->setOutputName(outfile);
+}
+
+KFParticle_sPHENIX *makeKshort(const std::string &name, const std::string &outfile, bool xMatch)
+{
+  auto *kfp = new KFParticle_sPHENIX(name);
+  kfp->setDecayDescriptor("K_S0 -> pi^+ pi^-");
+  kfpCommon(kfp, outfile, xMatch);
+  kfp->setMinimumTrackPT(0.1);
+  kfp->setMinMVTXhits(0);
+  kfp->setMinINTThits(0);
+  kfp->setMinTPChits(20);
+  kfp->setMaximumDaughterDCA(0.5);  // cm
+  kfp->setMaximumVertexchi2nDOF(20);
+  kfp->setMinDIRA(0.8);
+  kfp->setMinimumMass(0.40);
+  kfp->setMaximumMass(0.60);
+  kfp->setMaximumMotherVertexVolume(0.1);
+  if (KFPrun3pp::prod)
+  {
+    kfp->setMinimumTrackPV_DCA(0.05);  // cm
+    kfp->setMinDIRA(0.9);
+  }
+  return kfp;
 }
 
 KFParticle_sPHENIX *makeD0(const std::string &name, const std::string &outfile, bool xMatch)
@@ -384,6 +408,7 @@ void Fun4All_charm_KFP(const int nEvents = -1, const std::string &input = "input
   {
     if (ch.empty()) continue;
     if (ch == "D0") se->registerSubsystem(makeD0("D0_reco", outname(ch), true));
+    else if (ch == "Ks") se->registerSubsystem(makeKshort("Ks_reco", outname(ch), true));
     else if (ch == "Dstar") se->registerSubsystem(makeDstar(outname(ch)));
     else se->registerSubsystem(makeCharm3(ch, outname(ch)));   // Dplus, Ds, Lc; stops on an unknown channel
     outputs.push_back(outname(ch));

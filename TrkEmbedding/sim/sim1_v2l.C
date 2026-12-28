@@ -1,4 +1,8 @@
 #include <sstream>
+// [emb-hf] SIMDPLUS with SIMDMODE=ks: one K0S -> pi+ pi- per event, decay length not truncated (KsGen.h KsDecayGen).
+//   SIMPYTHIA=DP / KS: PYTHIA8 event with a D+- / K0S (pT > SIMPYTRIG_PTMIN, |y| < SIMPYTRIG_YMAX) decayed by PYTHIA
+//   (card SIMPYCARD), truth side file SIMV0SIDE and truth file SIMPYTRUTH from the event record (PyDTruth.h, KsGen.h
+//   PyKsTruth). From the heavy-flavour chain (sim1_emb9.C, sim1_ks.C).
 // [emb-v2l] sim1_2v.C + SIMRUN (run number for CDB/readout, default 79516) + SIMV0LXY: hand-decayed V0 with L_xy <=
 //   SIMV0LXY cm (V0DecayGen.h, truth side file SIMV0SIDE)
 // [emb-2v] copy of sim1_shift.C with SIMONLY=<pid> (one V0 per event)
@@ -15,10 +19,13 @@
 #include "VtxSetter.h"
 #include "V0DecayGen.h"
 #include "DDecayGen3.h"  // [emb-charm]  // [emb-v2l]
+#include "PyDTruth.h"    // [emb-hf] truth of PYTHIA D+- events
+#include "KsGen.h"       // [emb-hf] KsDecayGen, PyKsTruth
 #include "SiG4Shift.h"   // [emb-shift] hit shift
 #include "TpcG4Shift.h"  // [emb-align] TPC hit shift for an aligned-TPC reconstruction tag
 #include <phpythia8/PHPy8ParticleTrigger.h>
 R__LOAD_LIBRARY(libPHPythia8.so)
+R__LOAD_LIBRARY(libphhepmc.so)  // [emb-hf] event record for PyDTruth / PyKsTruth
 R__LOAD_LIBRARY(libfun4all.so)
 R__LOAD_LIBRARY(libffamodules.so)
 void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
@@ -82,11 +89,44 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
       INPUTGENERATOR::Pythia8[0]->register_trigger(t);
       INPUTGENERATOR::Pythia8[0]->set_trigger_OR();
     }
+    if (py == "DP" || py == "KS")
+    {  // [emb-hf] XING_X=pythia_sig: events with a D+- (DP) or a K0S (KS); the card lets PYTHIA decay it (K pi pi, pi+ pi-)
+      const double tpt = getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : (py == "DP" ? 1.5 : 0.5),
+                   ty = getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1;
+      auto* t = new PHPy8ParticleTrigger(py == "DP" ? "Dtrigger" : "Kstrigger");
+      t->SetPtLow(tpt);
+      t->SetYHighLow(ty, -ty);
+      t->SetStableParticleOnly(false);
+      if (py == "DP")
+      {
+        t->AddParticles(411);
+        t->AddParticles(-411);
+      }
+      else
+      {
+        t->AddParticles(310);
+      }
+      INPUTGENERATOR::Pythia8[0]->register_trigger(t);
+      INPUTGENERATOR::Pythia8[0]->set_trigger_OR();
+      std::cout << "SIM1 PYTHIA8 " << (py == "DP" ? "D+-" : "K0S") << " trigger pT>" << tpt << " |y|<" << ty
+                << std::endl;
+    }
     if (getenv("SIMVTXFILE"))
       se->registerSubsystem(new VtxSetterPy(INPUTGENERATOR::Pythia8[0], getenv("SIMVTXFILE")));
     else
       Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
     std::cout << "SIM1 PYTHIA8 " << py << " card " << PYTHIA8::config_file[0] << std::endl;
+  }
+  else if (getenv("SIMDPLUS") && getenv("SIMDMODE") && std::string(getenv("SIMDMODE")) == "ks")
+  {  // [emb-hf] species Kshort_hf: one K0S -> pi+ pi- per event, pT flat in SIMPTMIN..SIMPTMAX, |y| < SIMYMAX
+    Input::SIMPLE = false;
+    Input::VERBOSITY = 0;
+    InputInit();
+    std::cout << "SIM1 single K0S -> pi+ pi-" << std::endl;
+    se->registerSubsystem(new KsDecayGen(
+        getenv("SIMVTXFILE") ? getenv("SIMVTXFILE") : "", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "ksside.txt",
+        getenv("SIMPTMIN") ? atof(getenv("SIMPTMIN")) : 0.4, getenv("SIMPTMAX") ? atof(getenv("SIMPTMAX")) : 3.2,
+        getenv("SIMYMAX") ? atof(getenv("SIMYMAX")) : 1.1, seed));
   }
   else if (getenv("SIMDPLUS"))
   {  // [emb-charm] open-charm decay (DDecayGen3, mode SIMDMODE): pT flat in SIMPTMIN..SIMPTMAX, |y| < SIMYMAX
@@ -144,6 +184,16 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
           new VtxSetter(gen, getenv("SIMVTXFILE")));  // [emb-prod] data-event vertices; must run before the generator
   }
   InputRegister();
+  if (py == "DP")  // [emb-hf] truth of the PYTHIA signal events; must run after the generator
+    se->registerSubsystem(new PyDTruth(getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",
+                                       getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "dtruth.txt",
+                                       getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 1.5,
+                                       getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1));
+  if (py == "KS")
+    se->registerSubsystem(new PyKsTruth(getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "ksside.txt",
+                                        getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "kstruth.txt",
+                                        getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5,
+                                        getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1));
   Enable::PIPE = true;
   Enable::MVTX = true;
   Enable::INTT = true;
