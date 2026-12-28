@@ -8,8 +8,11 @@ source "$(dirname "$0")/env.sh"; S=$1; shift
 [ -n "$S" ] && [ -d "$SETDIR/emb/$S" ] || { echo "usage: embeff.sh SAMPLE [0|x ...]   (no directory $SETDIR/emb/$S)"; exit 2; }
 lfv0_root; W=$(PID7EFF_H= lfv0_work embeff) || exit 1;   # no PID table needed here
 cd $W; mkdir -p $SETDIR/eff; L=$SETDIR/eff/${S}_chunks.txt
-find $SETDIR/emb/$S -mindepth 1 -maxdepth 1 -type d | sort > $L
-lfv0_prov embeff "sample $S chunks $(wc -l < $L) CV_ETADAU=${CV_ETADAU:-unset} CV_PTDAU=${CV_PTDAU:-unset}"; st=0
+# chunk list: env EMBEFF_LIST = file with one chunk directory per line (e.g. the chunks of a production list that ended with rc 0);
+# unset = every directory of the sample
+if [ -n "$EMBEFF_LIST" ]; then [ -s "$EMBEFF_LIST" ] || { echo "embeff.sh: no list $EMBEFF_LIST"; exit 2; }; sort "$EMBEFF_LIST" > $L.new && mv $L.new $L
+else find $SETDIR/emb/$S -mindepth 1 -maxdepth 1 -type d | sort > $L; fi
+lfv0_prov embeff "sample $S chunks $(wc -l < $L) list ${EMBEFF_LIST:-all-directories} CV_ETADAU=${CV_ETADAU:-unset} CV_PTDAU=${CV_PTDAU:-unset}"; st=0
 for k in ${*:-0 x}; do
   [ $k = x ] && q=1 || q=0
   env -u CV_PID7 $RS root -l -b -q "embeff.C+(\"$L\",$q,\"$SETDIR/eff/${S}_$k.root\",\"$SETDIR/data/run_{R8}/nss/nss_table_{R8}_{S5}.root\")" < /dev/null > $G/embeff_${S}_$k.txt 2> $G/embeff_${S}_$k.err; r=$?
