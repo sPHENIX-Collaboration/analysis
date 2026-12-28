@@ -166,7 +166,9 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
   the first production (the per-event file is `KFP_EventInfoLite`); then the stages with the tag `V2_TAG`. No acceptance list. Known so far
   (16 of the 30 runs, 2026-12-28): the D± candidates of the first production are all in it with identical values, and it has more events in
   five runs, whose additional candidates need vertex lookups (`prod.sh vtxlookup`) before `dpsplit` ends; the K0S and Λ files hold only the
-  events with `eventNumber % 10 = 0` and no skim, so the K0S stages of this set are not usable as they are; the D0 channel is cut at daughter
+  events with `eventNumber % 10 = 0` and no skim, i.e. a tenth of the K0S candidates of the first production, so they are linked apart
+  (`links_prescaled/`, keys `DATA_PRESCALED`, `KS_HITS_DIR`; for hit counts only) and the K0S stages are not run in this set: the K0S results
+  are those of the first production (sets `note_p7c`, `note_p7f`); the D0 channel is cut at daughter
   pT 0.5 GeV/c, so the D0 probe uses `d0slim2.C` / `d0fit2.C` (`D0_SLIM_MAC`, `D0_FIT_MAC`, cut set A5) and is the only probe of the set
   (`PROBES="d0"`). The stage `tables` is not for this set.
 
