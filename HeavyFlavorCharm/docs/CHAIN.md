@@ -56,7 +56,9 @@ last `TrkEmbedding` commit into the job directory by the submit step, at the mom
 
 A sample is not byte-identical to its reference: the candidates are made with the release KFParticle and the file names differ. What is checked is
 chunk by chunk with the same pass-1 seed: truth files, target lists and the candidates of the same events (`scripts/emb.sh test`,
-`macros/embcand.C`). State of 2026-12-27: single test chunks agree (README, "Embedding samples"); no sample has been made.
+`macros/embcand.C`), and for a whole sample with `scripts/emb.sh compare` (`macros/embcands.C`). State of 2026-12-28: the four samples are made
+(set `note_p7e`, tag `t1227`); the K0S samples hold the candidates of the note's samples, the D± samples those and 27 / 449 more. The analysis
+stages read a sample through `scripts/emb.sh view`; set `note_p7f` (README, "Embedding samples").
 
 ## Stages not yet in the package (collected macros in the note's `scripts/` directory)
 

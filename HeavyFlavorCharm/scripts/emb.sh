@@ -1,6 +1,6 @@
 #!/bin/bash
 # HeavyFlavorCharm embedding samples: Condor chunks of the TrkEmbedding package (its run/job_emb.sh, unchanged) with a configuration of this package.
-# usage: scripts/emb.sh <sample> <prep|test|submit|collect> <tag> [line of jobs.txt for "test"] [events for "test"]
+# usage: scripts/emb.sh <sample> <prep|test|submit|collect|compare|view> <tag> [line of jobs.txt for "test"] [events for "test"]
 #   samples dplus    one D+- -> K pi pi at the crossing-0 vertex and one at a vertex of crossings 1-359 of each data event
 #           pydplus  a PYTHIA8 event with a D+- -> K pi pi (pT > 1.5 GeV/c, |y| < 1.1) as an additional collision
 #           ks       one K0S -> pi+ pi- at each of the two vertices, decay length not truncated
@@ -15,6 +15,11 @@
 #                    submit.log), then condor_submit with that copy. HFC_DRYRUN=1 prints what would be done; no copy, nothing submitted.
 #                    The cluster is written to cluster.txt.
 #           collect  chunks.txt (directories of the chunks that ended with rc 0), missing.txt (chunks to make again) and the totals
+#           compare  the candidates of every chunk against those of the same chunk of the earlier sample (EMB_SRC_<sample>): same event,
+#                    mass and pT (macros/embcands.C); result compare.log
+#           view     $HFC_OUT/$HFC_SET/embview_<tag>/<sample>/run<run>/<name><run>_s<segment>_c<chunk>/: the finished chunks under the directory
+#                    and file names of the earlier samples (links; name = dplus, ks or pyks), which the analysis stages embks, embpy, kscmp and
+#                    ksvars read. The log of a chunk is copied with the line starts of the earlier job scripts ("EMB6JOB END", "P EFFD").
 # The chunks are those named in the result set: EMB_SRC_<sample> (directories of an earlier sample; the same run, segment and chunk numbers are
 # made) or EMB_LIST_<sample> (a file with lines "run segment chunk"); EMB_NEV events per chunk. EMBTOP = the TrkEmbedding package (default: the one
 # next to this package). The jobs read only the copy pkg/ made by the submit step, i.e. the package as it was committed when they were
@@ -140,5 +145,37 @@ collect)
     [ -s missing.txt ] && echo "EMB $S collect STOP: $(wc -l < missing.txt) chunks missing (missing.txt)" || echo "EMB $S collect DONE: $A/chunks.txt"
   } > collect.log 2>&1
   cat collect.log;;
-*) echo "EMB STOP: step must be prep, test, submit or collect"; exit 1;;
+compare)
+  [ -s $A/chunks.txt ] && [ -s $A/jobs_src.txt ] || { echo "EMB STOP: needs chunks.txt (collect) and an earlier sample (EMB_SRC_$S at prep)"; exit 1; }
+  cd $A; : > compare_list.txt
+  while read r s c d; do
+    n=$(ls chunks/*$(ctag $r $s $c)/kfp_*.root 2> /dev/null | head -1); o=$(ls $d/*$(ctag $r $s $c)/kfp*_*.root 2> /dev/null | head -1)
+    echo "${n:+$A/}${n:--} ${o:--}" >> compare_list.txt
+  done < jobs_src.txt
+  { echo "EMB $S compare $(date): chunk pairs $(wc -l < compare_list.txt), without a candidate file here $(grep -c '^- ' compare_list.txt), in the earlier sample $(grep -c ' -$' compare_list.txt)"
+    root -l -b -q "$HFC_MAC/embcands.C(\"compare_list.txt\")" 2>&1 | grep "EMBCANDS"
+    echo "EMB $S compare DONE $(date)"; } > compare.log 2>&1
+  cat compare.log;;
+view)
+  [ -s $A/chunks.txt ] || { echo "EMB STOP: run collect first ($A/chunks.txt)"; exit 1; }
+  case $S in ks | pyks) px=$S;; *) px=dplus;; esac
+  V=$HFC_OUT/$HFC_SET/embview_$tag/$S
+  [ ! -e $V ] || { echo "EMB STOP: $V exists"; exit 1; }
+  mkdir -p $V; nd=0; nl=0
+  while read d; do
+    t=$(basename $d)
+    [[ $t =~ ([0-9]{5})(_s[0-9]+_c[0-9]+)$ ]] || { echo "EMB STOP: chunk name $t"; exit 1; }
+    r=${BASH_REMATCH[1]}; o=$px$r${BASH_REMATCH[2]}; D=$V/run$r/$o; mkdir -p $D; nd=$((nd + 1))
+    for f in $d/*_$t.*; do
+      b=$(basename $f); k=${b%%_$t.*}; e=${b##*.}
+      case $k in
+        log) sed 's/^EMBJOB END /EMB6JOB END /; s/^EMBJOB STOP/EMB6JOB STOP/; s/^EFFD /P EFFD /' $f > $D/log_$o.txt;;
+        dmatch) ln -s $f $D/dmatchP_$o.root; nl=$((nl + 1));;
+        kfp_*) ln -s $f $D/kfpP_${px}_$o.root; nl=$((nl + 1));;
+        *) ln -s $f $D/${k}_$o.$e; nl=$((nl + 1));;
+      esac
+    done
+  done < $A/chunks.txt
+  echo "EMB $S view $(date): $nd chunk directories ($(cd $V && ls -d run* | tr '\n' ' ')), $nl links, logs $(ls $V/run*/*/log_*.txt | wc -l) | $V" | tee $V/view.log;;
+*) echo "EMB STOP: step must be prep, test, submit, collect, compare or view"; exit 1;;
 esac

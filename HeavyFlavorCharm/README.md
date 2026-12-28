@@ -95,6 +95,8 @@ bash scripts/emb.sh ks prep t1       # new directory, configuration, chunk list;
 bash scripts/emb.sh ks test t1       # one chunk of 5 events on this node (about 15 minutes), compared with the same events of the earlier chunk
 bash scripts/emb.sh ks submit t1     # frozen copy of TrkEmbedding into the job directory, then condor_submit (HFC_DRYRUN=1: print only)
 bash scripts/emb.sh ks collect t1    # after the jobs: chunks.txt (finished chunks), missing.txt, totals
+bash scripts/emb.sh ks compare t1    # candidates of every chunk against the same chunk of the earlier sample (compare.log)
+bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier samples, for the analysis stages
 ```
 
 - **Chunks.** The result set names them: `EMB_SRC_<sample>` (chunk directories of an earlier sample; the same run, segment and chunk numbers are
@@ -114,8 +116,22 @@ bash scripts/emb.sh ks collect t1    # after the jobs: chunks.txt (finished chun
   files of the 5 events and the target lists are identical to the earlier chunks for all four; the candidates of those events are the same
   (`ks` 10, `pyks` 7; `dplus` and `pydplus` none on either side). 25-event chunks of run 81556 with the same configurations: see the
   `TrkEmbedding` README.
-- **Not yet done:** the stages `embks`, `embpy` and `vpc` read the chunk names of the earlier samples (`<mode><run>_s<segment>_c<chunk>` with
-  `kfpP_` and `dmatchP_` files); they have to be adapted before they can read a sample of `scripts/emb.sh`.
+- **Analysis stages on these samples.** The stages `embks`, `embpy`, `kscmp` and `ksvars` and their macros read the chunk names of the earlier
+  samples (`<name><run>_s<segment>_c<chunk>/` with `kfpP_<name>_` and `dmatchP_` files, logs with `EMB6JOB END` and `P EFFD` lines). `view` makes
+  `$HFC_OUT/<set>/embview_<tag>/<sample>/run<run>/` with the finished chunks under those names (links to the files; the log is copied with those
+  line starts), so the stages and macros are used unchanged. The result set `note_p7f` points the stages to the view of tag `t1227`.
+- **Samples of 2026-12-28** (set `note_p7e`, tag `t1227`; 1,180 chunks, all ended with rc 0; 5,281 h of wall time, 257 GB) against the samples
+  of the note, chunk by chunk with the same seeds (`compare`):
+  - `ks` and `pyks`: the same candidates, 178,395 and 183,598, none only in one of the two samples.
+  - `dplus` and `pydplus`: every candidate of the note's samples is there (1,818 and 14,395), plus 27 and 449 more. The note's samples were made
+    with a patched KFParticle library with a preselection; these with the release.
+- **Stages on the samples of 2026-12-28** (set `note_p7f`, tag `a1`) against the outputs the note was made with:
+  - identical files: `kscmp` (2 of 2), `ksvars` (9 of 9), `vpc` (1 of 1), `embks` `pyeff_<run>.txt` (2 of 2) and `kseff_<sample>_<run>.txt` (4 of
+    4). `embks/summary.txt` differs in its four bookkeeping lines (wall times, map names).
+  - `embpy`: generated D± with a matched candidate 2,917 instead of 2,905 (run 81556) and 3,052 instead of 3,044 (run 80908), i.e. efficiencies
+    0.0292 and 0.0305 instead of 0.0290 and 0.0304 for all generated. After the analysis cuts the same candidates are selected (1,302 and 1,149;
+    with the one-vertex class 1,013 and 792), and the mass tables of these two selection levels are those of the note. With the production cuts
+    alone the peak positions and widths move by less than their errors.
 
 ## Configuration
 
@@ -128,6 +144,9 @@ bash scripts/emb.sh ks collect t1    # after the jobs: chunks.txt (finished chun
   default `c1`); it must give the results of `note_p7`.
 - Result set `note_p7e`: `note_p7c` plus the definition of the four embedding samples for `scripts/emb.sh` (`EMB_SRC_<sample>`, `EMB_NEV`). The
   analysis stages of this set still read the embedding samples of `note_p7`.
+- Result set `note_p7f`: `note_p7e` with the stages `embks`, `embpy`, `vpc`, `kscmp` and `ksvars` on the embedding samples of `scripts/emb.sh`
+  (tag `EMB_TAG`, default `t1227`). Run them in this order with the tag `EMB_ANA` (default `a1`): the later ones read the outputs of the earlier
+  ones. The momentum-bias tables of `embpy` (`PY_BIAS_LO`, `PY_BIAS_HI`) are still those of the note.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.
@@ -154,4 +173,4 @@ summaries of the embedding stages without their date lines). The log
 - The summaries of `embks.sh` and `embpy.sh` hold result lines only; start and end times are in the stage logs.
 - The embedding samples are made by the `TrkEmbedding` package with configurations of this package (`scripts/emb.sh`) instead of the job scripts
   `job_emb8s1222.sh`, `job_emb9pyb.sh` and `job_emb9ks.sh`; candidates with the release KFParticle instead of the patched library (`KFP_PRESEL`).
-- `macros/embcand.C` is new (candidates of two chunks compared in an event range).
+- `macros/embcand.C` and `macros/embcands.C` are new (candidates of two chunks compared in an event range; of a list of chunk pairs).
