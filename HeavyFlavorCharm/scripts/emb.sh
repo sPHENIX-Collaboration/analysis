@@ -6,16 +6,19 @@
 #           ks       one K0S -> pi+ pi- at each of the two vertices, decay length not truncated
 #           pyks     a PYTHIA8 event with a K0S -> pi+ pi- (pT > 0.5 GeV/c, |y| < 1.1) as an additional collision
 #           (configurations prod/emb/<sample>.cfg)
-#   steps   prep     new directory $HFC_OUT/$HFC_SET/emb_<sample>_<tag>/ with a copy of the TrkEmbedding package as committed (pkg/), the
-#                    configuration, the chunk list jobs.txt and the submit file; checks the pass-1 seeds against the earlier chunks and the
-#                    submit file with "condor_submit -dry-run". Submits nothing.
-#           test     runs one chunk on this node (default: line 1 of jobs.txt, 5 events) into test/<time>/ and compares its truth files,
-#                    target lists and candidates with the same events of the earlier chunk, if there is one
-#           submit   condor_submit (HFC_DRYRUN=1 prints the command only); the cluster is written to cluster.txt
+#   steps   prep     new directory $HFC_OUT/$HFC_SET/emb_<sample>_<tag>/ with the configuration, the chunk list jobs.txt and the submit file;
+#                    checks the pass-1 seeds against the earlier chunks and the submit file with "condor_submit -dry-run". Submits nothing.
+#           test     runs one chunk on this node (default: line 1 of jobs.txt, 5 events) into test/<time>/, with a copy of the TrkEmbedding
+#                    package made for the test (test/<time>/pkg/), and compares its truth files, target lists and candidates with the same
+#                    events of the earlier chunk, if there is one
+#           submit   copies the TrkEmbedding package as committed at that moment into the job directory (pkg/; commit in pkg_commit.txt and
+#                    submit.log), then condor_submit with that copy. HFC_DRYRUN=1 prints what would be done; no copy, nothing submitted.
+#                    The cluster is written to cluster.txt.
 #           collect  chunks.txt (directories of the chunks that ended with rc 0), missing.txt (chunks to make again) and the totals
 # The chunks are those named in the result set: EMB_SRC_<sample> (directories of an earlier sample; the same run, segment and chunk numbers are
 # made) or EMB_LIST_<sample> (a file with lines "run segment chunk"); EMB_NEV events per chunk. EMBTOP = the TrkEmbedding package (default: the one
-# next to this package). The jobs read the copy pkg/ only, so the TrkEmbedding checkout is free while they run.
+# next to this package). The jobs read only the copy pkg/ made by the submit step, i.e. the package as it was committed when they were
+# submitted: later commits do not reach them, and the TrkEmbedding checkout is free while they run. Uncommitted changes are not in the copy.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
 S=$1; step=$2; tag=$3
 case $S in
@@ -27,22 +30,31 @@ esac
 A=$HFC_OUT/$HFC_SET/emb_${S}_$tag; NEV=${EMB_NEV:-250}
 EMBTOP=${EMBTOP:-$HFC_TOP/../TrkEmbedding}
 ctag() { echo "${1}_s$(printf %05d $2)_c$3"; }   # end of a chunk name
+# emb_freeze <dir>: exports the last commit of the TrkEmbedding package into <dir>/pkg, writes <dir>/pkg_commit.txt and prints the package
+# directory of the copy.
+emb_freeze() {
+  local gt gp
+  gt=$(git -C $EMBTOP rev-parse --show-toplevel 2> /dev/null) || { echo "EMB STOP: $EMBTOP is not in a git checkout (the copy of the package is made from its last commit)" >&2; return 1; }
+  gp=$(git -C $EMBTOP rev-parse --show-prefix); gp=${gp%/}
+  [ ! -e $1/pkg ] || { echo "EMB STOP: $1/pkg exists" >&2; return 1; }
+  mkdir $1/pkg && git -C $gt archive HEAD ${gp:-.} | tar -x -C $1/pkg
+  [ -x $1/pkg/$gp/run/job_emb.sh ] || { echo "EMB STOP: no executable run/job_emb.sh in the copy $1/pkg" >&2; return 1; }
+  echo "EMB TrkEmbedding copy made $(date '+%F %H:%M:%S'): commit $(git -C $gt rev-parse --short HEAD) of $EMBTOP (last commit of the package: $(git -C $gt log -1 --format='%h %cd' --date=format:'%F %H:%M' -- ${gp:-.})), uncommitted entries there (not in the copy) $(git -C $gt status --short ${gp:-.} | wc -l)" > $1/pkg_commit.txt
+  echo $1/pkg/$gp
+}
 
 case $step in
 prep)
   [ -s $EMBTOP/run/job_emb.sh ] || { echo "EMB STOP: no TrkEmbedding package at EMBTOP=$EMBTOP"; exit 1; }
-  GT=$(git -C $EMBTOP rev-parse --show-toplevel 2> /dev/null) || { echo "EMB STOP: $EMBTOP is not in a git checkout (the copy of the package is made from its last commit)"; exit 1; }
-  GP=$(git -C $EMBTOP rev-parse --show-prefix); GP=${GP%/}
+  git -C $EMBTOP rev-parse --show-toplevel > /dev/null 2>&1 || { echo "EMB STOP: $EMBTOP is not in a git checkout (the copy of the package is made from its last commit)"; exit 1; }
   eval "SRC=\$EMB_SRC_$S; LST=\$EMB_LIST_$S"
   [ -n "$SRC" ] || [ -s "$LST" ] || { echo "EMB STOP: the set $HFC_SET names neither EMB_SRC_$S nor a file EMB_LIST_$S"; exit 1; }
   A=$(hfc_newdir emb_$S $tag) || exit 1
-  cd $A; mkdir pkg chunks condor test
+  cd $A; mkdir chunks condor test
   {
     echo "EMB $S prep start $(date) host $(hostname -s) set $HFC_SET package $HFC_TOP"
-    git -C $GT archive HEAD ${GP:-.} | tar -x -C pkg
-    echo "EMB TrkEmbedding copy: commit $(git -C $GT rev-parse --short HEAD) of $EMBTOP ($(git -C $GT log -1 --format=%cd --date=format:'%F %H:%M' -- ${GP:-.})), uncommitted entries there (not in the copy) $(git -C $GT status --short ${GP:-.} | wc -l)"
-    ET=$A/pkg/$GP; echo $ET > embtop.txt
-    [ -x $ET/run/job_emb.sh ] || { echo "EMB STOP: $ET/run/job_emb.sh is not executable"; exit 1; }
+    ET=$EMBTOP   # for the checks of this step only; the jobs get the copy made by the submit step
+    echo "EMB TrkEmbedding package $EMBTOP, now at commit $(git -C $EMBTOP rev-parse --short HEAD); the jobs will run the copy that \"submit\" makes of its last commit then"
     cp $HFC_TOP/prod/emb/$S.cfg $HFC_TOP/prod/emb.job . || { echo "EMB STOP: configuration"; exit 1; }
     echo "EMB configuration md5 $(md5sum $S.cfg | cut -c1-12): $(grep -v '^#\|^source\|^if \|^EMBOUT' $S.cfg | sed 's/ *#.*//' | tr '\n' ' ')"
     if [ -n "$SRC" ]; then
@@ -71,11 +83,11 @@ prep)
   } > prep.log 2>&1
   cat prep.log;;
 test)
-  [ -s $A/jobs.txt ] && [ -s $A/embtop.txt ] || { echo "EMB STOP: run prep first ($A)"; exit 1; }
-  cd $A; ET=$(cat embtop.txt); TD=$A/test/$(date +%H%M%S); mkdir -p $TD; SC=/tmp/${USER}_hfcemb_$$; mkdir -p $SC
+  [ -s $A/jobs.txt ] || { echo "EMB STOP: run prep first ($A)"; exit 1; }
+  cd $A; TD=$A/test/$(date +%H%M%S); mkdir -p $TD; ET=$(emb_freeze $TD) || exit 1; SC=/tmp/${USER}_hfcemb_$$; mkdir -p $SC
   set -- $(sed -n "${4:-1}p" jobs.txt) ${5:-5}; r=$1; s=$2; c=$3; ne=$4
   [ -n "$c" ] || { echo "EMB STOP: no such line in jobs.txt"; exit 1; }
-  t0=$(date +%s); echo "EMB $S test start $(date) host $(hostname -s): run $r segment $s chunk $c, $ne events" > $TD/test.log
+  t0=$(date +%s); echo "EMB $S test start $(date) host $(hostname -s): run $r segment $s chunk $c, $ne events" > $TD/test.log; cat $TD/pkg_commit.txt >> $TD/test.log
   env -i HOME=$HOME USER=$USER PATH=/usr/bin:/bin EMBTOP=$ET HFC_EMBOUT=$TD _CONDOR_SCRATCH_DIR=$SC bash $ET/run/job_emb.sh $r $s $c $ne $A/$S.cfg > $TD/job.out 2>&1
   rc=$?; rm -rf $SC
   {
@@ -105,8 +117,15 @@ test)
   cat $TD/test.log;;
 submit)
   [ -s $A/jobs.txt ] && [ ! -e $A/cluster.txt ] || { echo "EMB STOP: no job list, or already submitted ($A/cluster.txt)"; exit 1; }
-  cmd="condor_submit SAMPLE=$S JOBDIR=$A EMBTOP=$(cat $A/embtop.txt) NEV=$NEV MEM=$MEM $A/emb.job"
-  if [ -n "$HFC_DRYRUN" ]; then echo "EMB dry run: $cmd"; else echo "EMB submit $(date): $cmd" > $A/submit.log; $cmd 2>&1 | tee -a $A/submit.log | tee $A/cluster.txt | tail -1; fi;;
+  if [ -n "$HFC_DRYRUN" ]; then
+    echo "EMB dry run (no copy made, nothing submitted): copy of TrkEmbedding commit $(git -C $EMBTOP rev-parse --short HEAD 2> /dev/null) into $A/pkg, then condor_submit SAMPLE=$S JOBDIR=$A EMBTOP=<the copy> NEV=$NEV MEM=$MEM $A/emb.job"
+  else
+    ET=$(emb_freeze $A) || exit 1
+    echo $ET > $A/embtop.txt; cmd="condor_submit SAMPLE=$S JOBDIR=$A EMBTOP=$ET NEV=$NEV MEM=$MEM $A/emb.job"
+    { cat $A/pkg_commit.txt; echo "EMB submit $(date): $cmd"; } > $A/submit.log; cat $A/pkg_commit.txt
+    $cmd 2>&1 | tee -a $A/submit.log | tee $A/cluster.txt | tail -1
+    grep -q "submitted to cluster" $A/cluster.txt || echo "EMB STOP: condor_submit did not report a cluster (see $A/submit.log); prepare a new tag to submit again"
+  fi;;
 collect)
   [ -s $A/jobs.txt ] || { echo "EMB STOP: run prep first ($A)"; exit 1; }
   cd $A

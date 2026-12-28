@@ -45,7 +45,7 @@ identical.
 ## Embedding samples (`scripts/emb.sh`, `prod/emb/`, `prod/emb.job`)
 
 One job = one chunk of `TrkEmbedding` `run/job_emb.sh` with the configuration of the sample; the package copy the jobs read is exported from the
-last `TrkEmbedding` commit into the job directory.
+last `TrkEmbedding` commit into the job directory by the submit step, at the moment of submission (`pkg/`, `pkg_commit.txt`).
 
 | Sample | `TrkEmbedding` options | Replaces (earlier analysis) | Reference sample (note) |
 |---|---|---|---|

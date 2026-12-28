@@ -91,9 +91,9 @@ The options behind them (species `Kshort_hf`, `XING_X=pythia_sig`, `PY_PLACE=ext
 
 ```bash
 export HFC_SET=note_p7e
-bash scripts/emb.sh ks prep t1       # new directory, copy of TrkEmbedding, configuration, chunk list; seed and submit-file checks; nothing submitted
+bash scripts/emb.sh ks prep t1       # new directory, configuration, chunk list; seed and submit-file checks; nothing submitted
 bash scripts/emb.sh ks test t1       # one chunk of 5 events on this node (about 15 minutes), compared with the same events of the earlier chunk
-bash scripts/emb.sh ks submit t1     # condor_submit (HFC_DRYRUN=1: print the command only)
+bash scripts/emb.sh ks submit t1     # frozen copy of TrkEmbedding into the job directory, then condor_submit (HFC_DRYRUN=1: print only)
 bash scripts/emb.sh ks collect t1    # after the jobs: chunks.txt (finished chunks), missing.txt, totals
 ```
 
@@ -102,9 +102,12 @@ bash scripts/emb.sh ks collect t1    # after the jobs: chunks.txt (finished chun
   of the note's samples: 60 (`dplus`; runs 81556, 80908, 81566), 800 (`pydplus`; 81556, 80908), 160 (`ks`) and 160 (`pyks`), 250 events each.
 - **Seeds.** The configurations set the pass-1 seed convention of the earlier analysis (`EMBSEED`), so a chunk holds the same generated events
   as the earlier chunk of the same run, segment and chunk number. `prep` checks this against the logs of the earlier chunks.
-- **Package copy.** `prep` exports the last commit of `TrkEmbedding` (`EMBTOP`, default: the package next to this one) into the job directory
-  (`pkg/`); the jobs read only that copy, and the commit is written to `prep.log`. Uncommitted changes of `TrkEmbedding` are not in the copy.
-- **Job directory** `$HFC_OUT/<set>/emb_<sample>_<tag>/`: `pkg/`, `<sample>.cfg`, `emb.job`, `jobs.txt`, `chunks/<chunk>/` (the outputs of
+- **Frozen package copy.** `submit` exports the last commit of `TrkEmbedding` (`EMBTOP`, default: the package next to this one) into the job
+  directory (`pkg/`) at the moment of submission and submits the jobs with that copy. The jobs read nothing else of `TrkEmbedding`: commits made
+  after the submission do not reach them, and the checkout is free while they run. The commit and the time of the copy are in `pkg_commit.txt`
+  and `submit.log`. Uncommitted changes of `TrkEmbedding` are not in the copy; their number is printed. `test` makes its own copy in
+  `test/<time>/pkg/`; `prep` only reads the package for its checks. A job directory is submitted once: to submit again, prepare a new tag.
+- **Job directory** `$HFC_OUT/<set>/emb_<sample>_<tag>/`: `pkg/` and `pkg_commit.txt` (from `submit`), `<sample>.cfg`, `emb.job`, `jobs.txt`, `chunks/<chunk>/` (the outputs of
   `TrkEmbedding`: `kfp_<channel>_<chunk>.root`, `dmatch_`, `side0_` / `sidex_`, `truthx_`, `vtx0_` / `vtxx_`, `emb_`, `log_`), `condor/`, `test/`.
 - **Memory requests** are those of the earlier analysis: 8192 MB (`dplus`, `pydplus`), 5120 MB (`ks`, `pyks`).
 - **Tests of 2026-12-27** (no sample has been made yet). One 5-event chunk per sample of run 80908 through `scripts/emb.sh test`: the truth
