@@ -1,0 +1,17 @@
+# Per-event trees of PYTHIA-embedding chunks (prod/pyev/job_pyev.sh, macro prod/x0/pyev.C): one job = n chunks of a chunk list. Submit with
+#   scripts/prod_submit.sh pyev <queue list> CHUNKS=<chunk list> TAG=<name>
+#   (queue list lines: first n = lines of the chunk list done by the job; chunk list lines: output-file sid chunk-directory)
+# Short jobs that only read finished chunks: an evicted job starts again from its first chunk (no PeriodicHold).
+Universe           = vanilla
+Executable         = $(PKG)/prod/pyev/job_pyev.sh
+Arguments          = $(CHUNKS) $(first) $(n)
+environment        = "LFV0_PKG=$(PKG) LFV0_SET=$(SET)"
+Output             = $(LOGDIR)/pyev_$(TAG)_$(first).out
+Error              = $(LOGDIR)/pyev_$(TAG)_$(first).err
+Log                = /tmp/log_$ENV(USER)/lfv0_pyev.log
+request_memory     = $(MEM:3GB)
+request_cpus       = 1
+request_disk       = $(DISK:2GB)
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+Queue first, n from $(LST)

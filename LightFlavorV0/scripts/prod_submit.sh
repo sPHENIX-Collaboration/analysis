@@ -1,16 +1,18 @@
 #!/bin/bash
-# Submit one production stage to Condor: prod_submit.sh data|emb|x0 LIST [KEY=VALUE ...]
+# Submit one production stage to Condor: prod_submit.sh data|emb|x0|pyev LIST [KEY=VALUE ...]
 #   data: LIST from prod/data/mklist.sh            emb: LIST "run segment chunk" + SAMPLE=<prod/emb/<sample>.cfg>
 #   x0:   LIST "segment card mask run"             extra KEY=VALUE go to the job file (NEV=, MEM=, DISK=)
+#   pyev: LIST "first n" (lines of the chunk list done by one job) + CHUNKS=<list "output-file sid chunk-directory"> TAG=<name>
 # Condor logs: $SETDIR/condor/<stage>/ ; the submission is recorded in logs/provenance.txt and logs/submit.txt.
 # LFV0_DRYRUN=1 prints the condor_submit command without submitting (and without making the TrkEmbedding snapshot of the emb stage).
 ST=$1; LST=$2; shift 2
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-[ -s "$LFV0_PKG/prod/$ST.job" ] && [ -s "$LST" ] || { echo "usage: prod_submit.sh data|emb|x0 LIST [KEY=VALUE ...]"; exit 2; }
+[ -s "$LFV0_PKG/prod/$ST.job" ] && [ -s "$LST" ] || { echo "usage: prod_submit.sh data|emb|x0|pyev LIST [KEY=VALUE ...]"; exit 2; }
 LST=$(readlink -f $LST); C=$SETDIR/condor/$ST; mkdir -p $C /tmp/log_$USER
 [ $ST = emb ] && { case " $* " in *" SAMPLE="*) ;; *) echo "prod_submit.sh emb: SAMPLE=<sample> needed"; exit 2;; esac; [ -s "$EMBTOP/run/job_emb.sh" ] || { echo "no TrkEmbedding package at EMBTOP=$EMBTOP"; exit 2; }; }
 [ $ST = data ] && { [ -s $NSSINST/lib/libNSiSeedTable.so ] || { echo "no NSiSeedTable library in $NSSINST: run scripts/build_nss.sh"; exit 2; }; }
-case $ST in data) X=$LFV0_PKG/prod/data/job_data.sh;; x0) X=$LFV0_PKG/prod/x0/job_x0.sh;; emb) X=$EMBTOP/run/job_emb.sh;; esac
+[ $ST = pyev ] && { case " $* " in *" CHUNKS="*) ;; *) echo "prod_submit.sh pyev: CHUNKS=<chunk list> TAG=<name> needed"; exit 2;; esac; case " $* " in *" TAG="*) ;; *) echo "prod_submit.sh pyev: CHUNKS=<chunk list> TAG=<name> needed"; exit 2;; esac; }
+case $ST in data) X=$LFV0_PKG/prod/data/job_data.sh;; x0) X=$LFV0_PKG/prod/x0/job_x0.sh;; emb) X=$EMBTOP/run/job_emb.sh;; pyev) X=$LFV0_PKG/prod/pyev/job_pyev.sh;; esac
 [ -x "$X" ] || { echo "prod_submit.sh: $X is not executable"; exit 2; }
 # Embedding jobs run a frozen copy of TrkEmbedding (scripts/emb_snapshot.sh, in $SETDIR/condor/emb/snap), made here: a job reads its
 # script, macros and headers step by step, so a change of the package under running or waiting jobs would mix two versions.
