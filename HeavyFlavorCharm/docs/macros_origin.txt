@@ -39,3 +39,4 @@ ksmfit.C e5d4d4eff5c4 notes/dplus_note/scripts/p7
 dvtxcnt.C 9ea56b26b311 notes/dplus_note/scripts/p7
 dvtxsplit.C 768ac5ec6f8e notes/dplus_note/scripts/p7
 trk.C - written for the package (replaces rundvtxcnt.C of the earlier analysis)
+embcand.C - written for the package (candidates of two embedding chunks compared in an event range; scripts/emb.sh test)

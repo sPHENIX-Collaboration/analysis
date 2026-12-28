@@ -42,12 +42,27 @@ references of `note_p7`. Pass of 2026-12-27 (tag `c1`): all 622 job outputs equa
 run 80878, which holds the 12 candidates of the sixth merge part that the earlier analysis looked up in a second pass; 24 of 24 result files
 identical.
 
+## Embedding samples (`scripts/emb.sh`, `prod/emb/`, `prod/emb.job`)
+
+One job = one chunk of `TrkEmbedding` `run/job_emb.sh` with the configuration of the sample; the package copy the jobs read is exported from the
+last `TrkEmbedding` commit into the job directory.
+
+| Sample | `TrkEmbedding` options | Replaces (earlier analysis) | Reference sample (note) |
+|---|---|---|---|
+| `dplus` | `SPECIES="Dplus"`, `XING_X=particle` | `code/emb6/job_emb8s1222.sh` | `output/emb8v8t_dplus/run{81556,80908,81566}` |
+| `pydplus` | `SPECIES="Dplus"`, `XING_X=pythia_sig`, `PY_PLACE=extra`, `PY_TRIG_PTMIN=1.5` | `code/py/job_emb9pyb.sh` | `output/emb9py_dplus/run{81556,81556b,80908,80908b}` |
+| `ks` | `SPECIES="Kshort_hf"`, `XING_X=particle` | `code/ks/job_emb9ks.sh` (mode `ks`) | `output/emb10ks/ks/run{81556,80908}` |
+| `pyks` | `SPECIES="Kshort_hf"`, `XING_X=pythia_sig`, `PY_PLACE=extra`, `PY_TRIG_PTMIN=0.5` | `code/ks/job_emb9ks.sh` (mode `pyks`) | `output/emb10ks/pyks/run{81556,80908}` |
+
+A sample is not byte-identical to its reference: the candidates are made with the release KFParticle and the file names differ. What is checked is
+chunk by chunk with the same pass-1 seed: truth files, target lists and the candidates of the same events (`scripts/emb.sh test`,
+`macros/embcand.C`). State of 2026-12-27: single test chunks agree (README, "Embedding samples"); no sample has been made.
+
 ## Stages not yet in the package (collected macros in the note's `scripts/` directory)
 
 | Stage | Where the earlier code is |
 |---|---|
 | Single-D± embedding efficiencies and mass peaks, low-pT and vertex-finder tests | `scripts/p7/` (`embana.sh`, `embmass*.C`, `bphi*.C`, `trkdiag*.C`), `scripts/p7b/` (`ivf/`, `lowptgo.sh`) |
-| Embedding samples | job scripts of the earlier analysis; to become `TrkEmbedding` configurations |
 | Numbers and tables | `scripts/mk_p7*.py` |
 
 ## Known items

@@ -1,0 +1,16 @@
+# HeavyFlavorCharm embedding samples: one job = one chunk of TrkEmbedding (run/job_emb.sh, unchanged) with the configuration <sample>.cfg of
+# the job directory. Submitted by "scripts/emb.sh <sample> submit <tag>", which sets SAMPLE, JOBDIR, EMBTOP (the copy of TrkEmbedding in the
+# job directory), NEV and MEM. Job list lines: run segment chunk.
+Universe       = vanilla
+Executable     = $(EMBTOP)/run/job_emb.sh
+Arguments      = $(run) $(seg) $(ch) $(NEV) $(JOBDIR)/$(SAMPLE).cfg
+environment    = "EMBTOP=$(EMBTOP) HFC_EMBOUT=$(JOBDIR)/chunks"
+Output         = $(JOBDIR)/condor/$(run)_$(seg)_$(ch).out
+Error          = $(JOBDIR)/condor/$(run)_$(seg)_$(ch).err
+Log            = /tmp/$ENV(USER)_hfc_emb_$(SAMPLE).log
+request_memory = $(MEM)
+request_cpus   = 1
+request_disk   = $(DISK:4GB)
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+Queue run, seg, ch from $(JOBDIR)/jobs.txt

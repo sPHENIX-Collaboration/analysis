@@ -25,7 +25,7 @@ outputs the analysis note was made with.
 | PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
 | Vertices per embedded collision | `scripts/vpc.sh` | yes | converts a ratio per generated collision into one per reconstructed vertex |
 | Single-D± embedding efficiencies and mass peaks | – | not yet | |
-| Embedding samples | – | not yet | will be `TrkEmbedding` configurations in `prod/emb/` |
+| Embedding samples | `scripts/emb.sh` | yes (Condor step; tested on single chunks, no sample made yet) | the four samples of the note as `TrkEmbedding` configurations (`prod/emb/`) |
 | Numbers and tables of the note | – | not yet | `python/` |
 
 `docs/CHAIN.md` lists, for every stage, the macros, the script of the earlier analysis it replaces and the reference outputs.
@@ -36,7 +36,7 @@ outputs the analysis note was made with.
 |---|---|
 | `config/` | `hfc.cfg` (defaults: output root, result set, release), `sets/<set>.cfg` (inputs of a result set), `accept_<set>.md5` (reference checksums of the acceptance test) |
 | `scripts/` | one script per stage, `run_analysis.sh` (all analysis stages), `accept.sh` (acceptance test), `env.sh` (sourced by all) |
-| `prod/` | `job.sh` (the job of every Condor step) and `prod.job` (submit description) |
+| `prod/` | `job.sh` (the job of every Condor step) and `prod.job` (submit description); `emb/<sample>.cfg` (`TrkEmbedding` configurations of the embedding samples) and `emb.job` |
 | `macros/` | ROOT macros and headers; copies of the macros of the earlier analysis (origin and checksums in `docs/macros_origin.txt`) |
 | `docs/` | `CHAIN.md` (stages, macros, references), `macros_origin.txt` |
 
@@ -74,6 +74,46 @@ bash scripts/prod.sh d0slim collect t1   # after the jobs: completeness check an
 The job directory is `$HFC_OUT/<set>/prod_<kind>_<tag>/`; the jobs run its own copy of `prod/job.sh` and its own compiled macro. Memory
 requests are those of the earlier analysis (3072 MB for the slim jobs, 2048 MB for the DST jobs).
 
+## Embedding samples
+
+The embedding samples are made by the `TrkEmbedding` package of this repository (its `run/job_emb.sh`, unchanged) with one configuration of this
+package per sample, on HTCondor, with `scripts/emb.sh`:
+
+| Sample | Configuration | Content | Replaces (earlier analysis) |
+|---|---|---|---|
+| `dplus` | `prod/emb/dplus.cfg` | one D± → Kππ at the crossing-0 vertex and one at a vertex of crossings 1–359 of each data event; flat in pT (0–10 GeV/c), \|y\| < 1.1 | `emb8v8t_dplus` |
+| `pydplus` | `prod/emb/pydplus.cfg` | a PYTHIA8 event with a D± → Kππ (pT > 1.5 GeV/c, \|y\| < 1.1) per data event, as an additional collision | `emb9py_dplus` |
+| `ks` | `prod/emb/ks.cfg` | one K0S → π⁺π⁻ at each of the two vertices; flat in pT (0.4–3.2 GeV/c), \|y\| < 1.1; decay length not truncated | `emb10ks/ks` |
+| `pyks` | `prod/emb/pyks.cfg` | a PYTHIA8 event with a K0S → π⁺π⁻ (pT > 0.5 GeV/c, \|y\| < 1.1) per data event, as an additional collision | `emb10ks/pyks` |
+
+The options behind them (species `Kshort_hf`, `XING_X=pythia_sig`, `PY_PLACE=extra`) are described in the `TrkEmbedding` README, section
+"Samples of the heavy-flavour analyses". All four use release ana.591 with CDB tag 2026p007 and the release KFParticle.
+
+```bash
+export HFC_SET=note_p7e
+bash scripts/emb.sh ks prep t1       # new directory, copy of TrkEmbedding, configuration, chunk list; seed and submit-file checks; nothing submitted
+bash scripts/emb.sh ks test t1       # one chunk of 5 events on this node (about 15 minutes), compared with the same events of the earlier chunk
+bash scripts/emb.sh ks submit t1     # condor_submit (HFC_DRYRUN=1: print the command only)
+bash scripts/emb.sh ks collect t1    # after the jobs: chunks.txt (finished chunks), missing.txt, totals
+```
+
+- **Chunks.** The result set names them: `EMB_SRC_<sample>` (chunk directories of an earlier sample; the same run, segment and chunk numbers are
+  made) or `EMB_LIST_<sample>` (a file with lines `run segment chunk`), and `EMB_NEV` events per chunk. In the set `note_p7e` these are the chunks
+  of the note's samples: 60 (`dplus`; runs 81556, 80908, 81566), 800 (`pydplus`; 81556, 80908), 160 (`ks`) and 160 (`pyks`), 250 events each.
+- **Seeds.** The configurations set the pass-1 seed convention of the earlier analysis (`EMBSEED`), so a chunk holds the same generated events
+  as the earlier chunk of the same run, segment and chunk number. `prep` checks this against the logs of the earlier chunks.
+- **Package copy.** `prep` exports the last commit of `TrkEmbedding` (`EMBTOP`, default: the package next to this one) into the job directory
+  (`pkg/`); the jobs read only that copy, and the commit is written to `prep.log`. Uncommitted changes of `TrkEmbedding` are not in the copy.
+- **Job directory** `$HFC_OUT/<set>/emb_<sample>_<tag>/`: `pkg/`, `<sample>.cfg`, `emb.job`, `jobs.txt`, `chunks/<chunk>/` (the outputs of
+  `TrkEmbedding`: `kfp_<channel>_<chunk>.root`, `dmatch_`, `side0_` / `sidex_`, `truthx_`, `vtx0_` / `vtxx_`, `emb_`, `log_`), `condor/`, `test/`.
+- **Memory requests** are those of the earlier analysis: 8192 MB (`dplus`, `pydplus`), 5120 MB (`ks`, `pyks`).
+- **Tests of 2026-12-27** (no sample has been made yet). One 5-event chunk per sample of run 80908 through `scripts/emb.sh test`: the truth
+  files of the 5 events and the target lists are identical to the earlier chunks for all four; the candidates of those events are the same
+  (`ks` 10, `pyks` 7; `dplus` and `pydplus` none on either side). 25-event chunks of run 81556 with the same configurations: see the
+  `TrkEmbedding` README.
+- **Not yet done:** the stages `embks`, `embpy` and `vpc` read the chunk names of the earlier samples (`<mode><run>_s<segment>_c<chunk>` with
+  `kfpP_` and `dmatchP_` files); they have to be adapted before they can read a sample of `scripts/emb.sh`.
+
 ## Configuration
 
 - `config/hfc.cfg`: `HFC_OUT` (output root), `HFC_SET` (result set), `HFC_REL` (release). A value set in the environment wins.
@@ -83,6 +123,8 @@ requests are those of the earlier analysis (3072 MB for the slim jobs, 2048 MB f
   2026-12-25/26 made with the earlier heavy-flavour job scripts).
 - Result set `note_p7c`: `note_p7` with the six Condor products taken from `scripts/prod.sh` passes of this package (tag `PROD_TAG`,
   default `c1`); it must give the results of `note_p7`.
+- Result set `note_p7e`: `note_p7c` plus the definition of the four embedding samples for `scripts/emb.sh` (`EMB_SRC_<sample>`, `EMB_NEV`). The
+  analysis stages of this set still read the embedding samples of `note_p7`.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.
@@ -107,3 +149,6 @@ summaries of the embedding stages without their date lines). The log
   lookup in one job per run) is two kinds.
 - `macros/vpc.C`: the directory with the input files is taken from the environment variable `HFC_VPC_TOP` (one line). No other macro is changed.
 - The summaries of `embks.sh` and `embpy.sh` hold result lines only; start and end times are in the stage logs.
+- The embedding samples are made by the `TrkEmbedding` package with configurations of this package (`scripts/emb.sh`) instead of the job scripts
+  `job_emb8s1222.sh`, `job_emb9pyb.sh` and `job_emb9ks.sh`; candidates with the release KFParticle instead of the patched library (`KFP_PRESEL`).
+- `macros/embcand.C` is new (candidates of two chunks compared in an event range).
