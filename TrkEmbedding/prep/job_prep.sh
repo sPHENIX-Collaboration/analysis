@@ -87,7 +87,7 @@ if [ $MODE = occ ] || [ $MODE = init ]; then
   OCC=x
   [ $MODE = occ ] && OCC=$(lio_out $T/masks/occ_${RUN}_$S5.txt)
   LOG=$(lio_out $L/initrun_${RUN}_$S5.txt)
-  cp $PMF $T/reco/EmbMerge3.h $T/reco/HitOcc.h .
+  cp $PMF $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h .
   source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO >/dev/null 2>&1
   s1=0
   touch log_occ.txt
