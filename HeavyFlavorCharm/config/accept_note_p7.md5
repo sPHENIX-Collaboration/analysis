@@ -40,3 +40,41 @@ d72072820bb840583e5708994f08ebed dpyield dp9c/dp9c.txt
 af507f9b537043893c5f8f16b2c82a60 probes d0/d0fit.txt
 a4c1a9ecdcf6718d3ac186a60dec0ff1 probes dst/dstfit.txt
 065493b03ddc35e4389f2dcb2da2b597 probes ksm/ksmfit.txt
+# Single-D+- embedding (stage embdp): embana_sv.txt, embsv_bphi.txt and embsv_mass<k>_sel<s>.txt in logs/p7 of the note (in the mass files the
+# directories of the bias tables removed: the stage writes their file names) and the bias tables output/emb8v8t_dplus/ana3/bpt_<run>.txt, ana/bpt.txt.
+3ea84559e174b05806cb38fdfccf94de embdp embana.txt
+6b544e0190dc4e635a55168ca0716285 embdp bphi.txt
+2f0759b81eb18a0c4d2e3c162d9784b6 embdp bpt_81566.txt
+67393f48dfbf8828b18ebffe6ac561b8 embdp bpt_81556.txt
+004dcf1562c056fe48a1d0e6ca075458 embdp bpt_80908.txt
+3d1c878bd71d579f258387116bc528a5 embdp embmass3_sel0.txt
+d2a6d015b4ef156a381fc91b75db9745 embdp embmass3_sel1.txt
+7ab16bfb8eec2c5a8e085f57354bd5f9 embdp embmass4_sel0.txt
+c342c7f365c58e60242b1f0c9c855064 embdp embmass4_sel1.txt
+# Numbers and tables (stage tables): analysis_note/tables/numbers_p7*.tex and tab_p7*.tex of the note (build of 2026-12-27).
+652a0266328553a445ea39ea259977b5 tables analysis_note/tables/numbers_p7b.tex
+eef803cc4520654e9c9b959fa2772022 tables analysis_note/tables/numbers_p7c.tex
+41763c373fb6fea8896bd231ef97f84c tables analysis_note/tables/numbers_p7e.tex
+24b8aa608a0c184ab667602fb1a25c39 tables analysis_note/tables/numbers_p7rate.tex
+0442bbcb479cf798c8c111f95effb020 tables analysis_note/tables/tab_p7bivf.tex
+9009d1eb7f4bf71d74e95ac63924dfaa tables analysis_note/tables/tab_p7bks.tex
+7cab0fe2b0b459535eba34378b5aae50 tables analysis_note/tables/tab_p7bmass.tex
+d1611c5c1a549cf54ceac3a1d1a5d830 tables analysis_note/tables/tab_p7bpy.tex
+6bfc1528075e6442bfccd7d08068bbfe tables analysis_note/tables/tab_p7bsamples.tex
+4548aa69741190a3ad3fafdce891a50b tables analysis_note/tables/tab_p7bsum.tex
+81e6aabbc53a05f9bb3c542bb4e61fde tables analysis_note/tables/tab_p7cpeak.tex
+a855f4fe7727f37c7041535cc81f1def tables analysis_note/tables/tab_p7cratio.tex
+41e09e07e0e647ef72924de7aa222911 tables analysis_note/tables/tab_p7cshare.tex
+900ef684d0e4c2957a200f3a22b8b2c4 tables analysis_note/tables/tab_p7ehits.tex
+a3ba22926634104f78aacc81fa1afbf8 tables analysis_note/tables/tab_p7embcmp.tex
+a986562943e9fe065884ba35e0c8bf8e tables analysis_note/tables/tab_p7embnom.tex
+644495f800368127d601cfa234ed53a2 tables analysis_note/tables/tab_p7embold.tex
+eb9cdae756e0b6800acd8e107ab03ae9 tables analysis_note/tables/tab_p7emb.tex
+466a68116866c09fa64e54c479a79014 tables analysis_note/tables/tab_p7eruns.tex
+a335f86c3f72009805acd5e6bd7d5952 tables analysis_note/tables/tab_p7evarsb.tex
+5eb48125a7bb443096a7c2cd123386c5 tables analysis_note/tables/tab_p7evars.tex
+96acbe996dbbd5a6a25b58b57790ba1d tables analysis_note/tables/tab_p7groups.tex
+630b80ab5125a2f349e2a44af1b00ca8 tables analysis_note/tables/tab_p7ks.tex
+1f0868266cd3fad7e79e873a6d8087fa tables analysis_note/tables/tab_p7probes.tex
+a75da15b462fb8e0e23edac76ba6c552 tables analysis_note/tables/tab_p7runs.tex
+6e57133fc838f876b2e185c75bf2456e tables analysis_note/tables/tab_p7yield.tex

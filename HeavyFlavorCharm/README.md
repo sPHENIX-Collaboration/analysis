@@ -5,7 +5,7 @@ per reconstructed vertex against the collision rate, embedding of simulated D± 
 this repository), and data-against-embedding comparisons. It replaces the collection of scripts the analysis note was made with; laid out like
 `LightFlavorV0`.
 
-## Status (2026-12-27)
+## Status (2026-12-28)
 
 The package is being filled stage by stage. A stage is in the package once the acceptance test shows that it reproduces, byte for byte, the
 outputs the analysis note was made with.
@@ -22,11 +22,11 @@ outputs the analysis note was made with.
 | D0, D*, K0S-mass probes: fits | `scripts/probes.sh` | yes | from slim trees |
 | Condor steps: slim trees of the probes; vertex counts, segment samples and vertex lookups from the track DSTs | `scripts/prod.sh` | yes | see [Condor steps](#condor-steps) |
 | K0S embedding efficiencies | `scripts/embks.sh` | yes | chunk bookkeeping, efficiency per class and bin, ratio of the runs, vertex efficiency |
+| Single-D± embedding | `scripts/embdp.sh` | yes | chunk bookkeeping, D± efficiency, momentum bias of the daughters and its table, track quality, mass peaks against data |
 | PYTHIA D± embedding | `scripts/embpy.sh` | yes | D± efficiency, vertex / track efficiency, mass peaks against data |
 | Vertices per embedded collision | `scripts/vpc.sh` | yes | converts a ratio per generated collision into one per reconstructed vertex |
-| Single-D± embedding efficiencies and mass peaks | – | not yet | |
-| Embedding samples | `scripts/emb.sh` | yes (Condor step; tested on single chunks, no sample made yet) | the four samples of the note as `TrkEmbedding` configurations (`prod/emb/`) |
-| Numbers and tables of the note | – | not yet | `python/` |
+| Embedding samples | `scripts/emb.sh` | yes (Condor step; the four samples made 2026-12-28) | the four samples of the note as `TrkEmbedding` configurations (`prod/emb/`) |
+| Numbers and tables of the note | `scripts/tables.sh` | yes | the note's table scripts on the result files of the stages; see [Numbers and tables](#numbers-and-tables) |
 
 `docs/CHAIN.md` lists, for every stage, the macros, the script of the earlier analysis it replaces and the reference outputs.
 
@@ -34,17 +34,18 @@ outputs the analysis note was made with.
 
 | Directory | Content |
 |---|---|
-| `config/` | `hfc.cfg` (defaults: output root, result set, release), `sets/<set>.cfg` (inputs of a result set), `accept_<set>.md5` (reference checksums of the acceptance test) |
+| `config/` | `hfc.cfg` (defaults: output root, result set, release), `sets/<set>.cfg` (inputs of a result set), `accept_<set>.md5` (reference checksums of the acceptance test), `tables_map.txt` (stage result file → log file of the note, for `tables.sh`) |
 | `scripts/` | one script per stage, `run_analysis.sh` (all analysis stages), `accept.sh` (acceptance test), `env.sh` (sourced by all) |
 | `prod/` | `job.sh` (the job of every Condor step) and `prod.job` (submit description); `emb/<sample>.cfg` (`TrkEmbedding` configurations of the embedding samples) and `emb.job` |
 | `macros/` | ROOT macros and headers; copies of the macros of the earlier analysis (origin and checksums in `docs/macros_origin.txt`) |
+| `tables/` | the table scripts of the note (`mk_p7*.py`, unchanged copies) and `runmk.py` (runs one and lists the files it reads) |
 | `docs/` | `CHAIN.md` (stages, macros, references), `macros_origin.txt` |
 
 ## Quick start
 
 ```bash
 cd HeavyFlavorCharm
-bash scripts/accept.sh            # all analysis stages of the set note_p7 + comparison with the reference (about 50 minutes on a login node)
+bash scripts/accept.sh            # all analysis stages of the set note_p7 + comparison with the reference (about 60 minutes on a login node)
 bash scripts/accept.sh note_p7 "ksfree dpfree"   # only some stages
 bash scripts/ksvars.sh mytag      # one stage; output in $HFC_OUT/<set>/ksvars_mytag/
 HFC_SET=<set> bash scripts/run_analysis.sh mytag
@@ -125,7 +126,12 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
   - `ks` and `pyks`: the same candidates, 178,395 and 183,598, none only in one of the two samples.
   - `dplus` and `pydplus`: every candidate of the note's samples is there (1,818 and 14,395), plus 27 and 449 more. The note's samples were made
     with a patched KFParticle library with a preselection; these with the release.
-- **Stages on the samples of 2026-12-28** (set `note_p7f`, tag `a1`) against the outputs the note was made with:
+- **Stages on the samples of 2026-12-28** (set `note_p7f`, tag `a1`; `embdp` in set `note_p7g`, tag `b1`) against the outputs the note was made with:
+  - `embdp` (single D±): generated D± with a matched candidate 479, 365 and 468 of 10,000 in runs 81566, 81556 and 80908 (note: 477, 363, 465).
+    The tree of the matched daughter tracks gives the same momentum-bias tables, azimuthal fits, track-quality and matching lines (0 differing
+    lines). After the analysis cuts the same candidates are selected (276, 258, 209) and all mass-fit lines are those of the note; with the
+    production cuts alone peak positions and widths move by at most 0.4 of their errors. With these bias tables `embpy` gives the result lines
+    of `note_p7f`.
   - identical files: `kscmp` (2 of 2), `ksvars` (9 of 9), `vpc` (1 of 1), `embks` `pyeff_<run>.txt` (2 of 2) and `kseff_<sample>_<run>.txt` (4 of
     4). `embks/summary.txt` differs in its four bookkeeping lines (wall times, map names).
   - `embpy`: generated D± with a matched candidate 2,917 instead of 2,905 (run 81556) and 3,052 instead of 3,044 (run 80908), i.e. efficiencies
@@ -147,9 +153,30 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
 - Result set `note_p7f`: `note_p7e` with the stages `embks`, `embpy`, `vpc`, `kscmp` and `ksvars` on the embedding samples of `scripts/emb.sh`
   (tag `EMB_TAG`, default `t1227`). Run them in this order with the tag `EMB_ANA` (default `a1`): the later ones read the outputs of the earlier
   ones. The momentum-bias tables of `embpy` (`PY_BIAS_LO`, `PY_BIAS_HI`) are still those of the note.
+- Result set `note_p7g`: `note_p7f` with the stage `embdp` on the single-D± sample of `scripts/emb.sh` and with its momentum-bias tables in
+  the mass step of `embpy` (tag `EMB_DPANA`, default `b1`; run `embdp`, then `embpy`). The other stages do not depend on the bias tables and are
+  those of `note_p7f`.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.
+
+## Numbers and tables
+
+`scripts/tables.sh [tag]` makes the LaTeX number macros and tables of the rate sections of the note (`numbers_p7rate.tex`, `numbers_p7b.tex`,
+`numbers_p7c.tex`, `numbers_p7e.tex` and 22 `tab_p7*.tex`) with the note's own scripts, which are copied unchanged into `tables/`. The scripts read a
+`logs/` directory laid out like the note's; the stage builds it in its output directory: the files a stage of this package makes are the result
+files of the result set (`config/tables_map.txt`, 41 files), all others are links to the files of the note. `tables.log` lists, for every file the
+scripts open, where it comes from.
+
+- Set `note_p7` (acceptance): the 26 files are identical to those of the note. The scripts read 116 log files; 36 of them are made by the stages
+  of this package, 80 are the note's: driver logs with which the scripts check that a step ended, lists collected from the Condor steps (vertex
+  counts, slim-tree counts, merge parts), and studies that are not in the package (embedding in the earlier setups, the survey-position test of one run, low-pT embedding, vertex-finder test, K0S variable passes before the last
+  one, dead-channel map). `logs_read_note.txt` in the output directory names them.
+- The summaries of `embks` and `embpy` carry no end marker and error count (these are in the stage logs), but the table scripts ask for them:
+  `tables.sh` adds the two lines from the log of the stage (fourth column of `tables_map.txt`) and stops if the stage did not end with `DONE`.
+- For another result set the tables hold the numbers of that set where a stage of the package made the file, and the numbers of the note
+  elsewhere. `TAB_SRC_<stage>=<directory>` takes the files of a stage from another directory, `TAB_SRC_<stage>=note` keeps the note's.
+- Not in the package: the scripts of the sections before the rate study (`mktables.py`, `block_*.py` of the note) and the LaTeX build.
 
 ## Acceptance test
 
@@ -171,6 +198,8 @@ summaries of the embedding stages without their date lines). The log
   lookup in one job per run) is two kinds.
 - `macros/vpc.C`: the directory with the input files is taken from the environment variable `HFC_VPC_TOP` (one line). No other macro is changed.
 - The summaries of `embks.sh` and `embpy.sh` hold result lines only; start and end times are in the stage logs.
+- `embdp.sh` is the analysis part of the drivers `embana.sh`, `tiltgo.sh` and `tiltgo2.sh` for the three runs in one directory; the mass macros get
+  the bias tables and chunk lists by file name, so their output names no directory.
 - The embedding samples are made by the `TrkEmbedding` package with configurations of this package (`scripts/emb.sh`) instead of the job scripts
   `job_emb8s1222.sh`, `job_emb9pyb.sh` and `job_emb9ks.sh`; candidates with the release KFParticle instead of the patched library (`KFP_PRESEL`).
 - `macros/embcand.C` and `macros/embcands.C` are new (candidates of two chunks compared in an event range; of a list of chunk pairs).

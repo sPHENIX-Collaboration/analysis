@@ -1,0 +1,45 @@
+# HeavyFlavorCharm/config/tables_map.txt: which result file of a stage takes the place of which file in the logs/ directory of the analysis note
+# when the numbers and tables are made (scripts/tables.sh). Lines: <stage> <result file of the stage> <file below logs/ of the note> [<prefix>]
+# With a prefix the lines "<prefix> error lines <n>" and "<prefix> DONE <date>" are added from the log of the stage: the table scripts ask for
+# these markers, which the earlier drivers wrote into the summary itself.
+dpyield counts.txt p7/xin_counts_v3.txt
+dpyield files.txt p7/files.txt
+dpyield dp9/dp9.txt p7/dp9b.txt
+dpyield dp8lo/dp8.txt p7/dp8lo.txt
+dpyield dp8hi/dp8.txt p7/dp8hi.txt
+dpyield dp9c/dp9c.txt p7/dp9c.txt
+dpsplit dvsfit.txt p7/dvsfit.txt
+ksrate ksfit.txt p7/ksfit2.txt
+probes d0/d0fit.txt p7/d0fit.txt
+probes dst/dstfit.txt p7/dstfit.txt
+probes ksm/ksmfit.txt p7/ksmfit_mass.txt
+ksfree ksfree.txt p7c/ksfree.txt
+ksfree ksfit3_fixed.txt p7c/ksfit3_fixed.txt
+dpfree dp9f.txt p7d/dp9f.txt
+dpfree dp9f_fixed.txt p7d/dp9f_fixed.txt
+dpfree groups.txt p7d/groups.txt
+kscmp kscmp.txt p7c/kscmp.txt
+kscmp norm.txt p7c/norm.txt
+ksvars cmp_y05.txt p7h/cmp_y05.txt
+ksvars cmp_y05_alt.txt p7h/cmp_y05_alt.txt
+ksvars cmp_y10.txt p7h/cmp_y10.txt
+ksvars cmp_y10_alt.txt p7h/cmp_y10_alt.txt
+ksvars cmp_nocut.txt p7h/cmp_nocut.txt
+ksvars hit_y05.txt p7h/hit_y05.txt
+ksvars hit_y05_alt.txt p7h/hit_y05_alt.txt
+ksvars hit_y10.txt p7h/hit_y10.txt
+ksvars hit_y10_alt.txt p7h/hit_y10_alt.txt
+embks summary.txt p7b/ks_summary.txt KSALL
+embks pyeff_81556.txt p7b/ks_vtx_81556.txt KSVTX 81556
+embks pyeff_80908.txt p7b/ks_vtx_80908.txt KSVTX 80908
+embpy summary.txt p7b/py_summary.txt PYALL
+embpy mass/embmass4_sel0.txt p7b/py_mass4_sel0.txt
+embpy mass/embmass4_sel1.txt p7b/py_mass4_sel1.txt
+embpy mass/embmass4_sel2.txt p7b/py_mass4_sel2.txt
+vpc vpc.txt p7b/vpc.txt
+embdp embana.txt p7/embana_sv.txt
+embdp bphi.txt p7/embsv_bphi.txt
+embdp embmass3_sel0.txt p7/embsv_mass3_sel0.txt
+embdp embmass3_sel1.txt p7/embsv_mass3_sel1.txt
+embdp embmass4_sel0.txt p7/embsv_mass4_sel0.txt
+embdp embmass4_sel1.txt p7/embsv_mass4_sel1.txt

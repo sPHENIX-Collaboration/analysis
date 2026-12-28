@@ -17,8 +17,10 @@ Earlier analysis = the scripts in `HeavyFlavor/pp/ana591_p007/code` (work direct
 | `ksvars` | `kscb.h`, `kvb.h`, `kvb2.h`, `kvb4.h`, `kvd4.C`, `kve4.C`, `kvm4.C`, `kvf11.C`, `kvn2.C` | `code/ks/cmp/kvgo7.sh` + `kvgo8.sh` + `kvngo2.sh` | `logs/p7h/cmp_y05.txt`, `cmp_y05_alt.txt`, `cmp_y10.txt`, `cmp_y10_alt.txt`, `cmp_nocut.txt`, `hit_y05.txt`, `hit_y05_alt.txt`, `hit_y10.txt`, `hit_y10_alt.txt` |
 
 | `embks` | `kseff.C`, `pyeff.C` | `code/ks/ksall.sh` + `ksvtx.sh` | `logs/p7b/ks_summary.txt`, `ks_vtx_81556.txt`, `ks_vtx_80908.txt` (without their date lines) |
+| `embdp` | `effcmp.C`, `trkdiag4.C`, `biassplit2.C`, `tq.C`, `tsd4.C`, `bphi.C`, `bphi2.C`, `embmass3.C`, `embmass4.C` | analysis parts of `code/embana.sh`, `tiltgo.sh`, `tiltgo2.sh` | `logs/p7/embana_sv.txt`, `embsv_bphi.txt`, `embsv_mass3_sel{0,1}.txt`, `embsv_mass4_sel{0,1}.txt` (mass files without the directories of the bias tables); `bpt_<run>.txt` of the work directory |
 | `embpy` | `effcmp.C`, `pyeff.C`, `embmass4.C` | `code/py/pyall.sh` | `logs/p7b/py_summary.txt` (without its date lines), `py_mass4_sel0.txt`, `py_mass4_sel1.txt`, `py_mass4_sel2.txt` |
 | `vpc` | `vpc.C` | `scripts/p7vpc.sh` of the note | `logs/p7b/vpc.txt` (VPC lines) |
+| `tables` | `tables/mk_p7rate.py` (with `mk_p7dpf_block.py`, `mk_p7embcore.py`), `mk_p7b.py`, `mk_p7c.py`, `mk_p7e.py` | the same scripts in `scripts/` of the note | `analysis_note/tables/numbers_p7*.tex`, `tab_p7*.tex` (26 files) |
 
 `macros/lh.C` (are the hit-count leaves of a list of KFParticle files filled?) is a helper without a stage.
 
@@ -64,10 +66,15 @@ stages read a sample through `scripts/emb.sh view`; set `note_p7f` (README, "Emb
 
 | Stage | Where the earlier code is |
 |---|---|
-| Single-D± embedding efficiencies and mass peaks, low-pT and vertex-finder tests | `scripts/p7/` (`embana.sh`, `embmass*.C`, `bphi*.C`, `trkdiag*.C`), `scripts/p7b/` (`ivf/`, `lowptgo.sh`) |
-| Numbers and tables | `scripts/mk_p7*.py` |
+| Single-D± embedding in the earlier setups (`emb8v8`, nominal TPC position) and the survey-position test of run 80908 | `scripts/p7/` (`embana.sh`, `tiltgo.sh`, `embmass2.C`) |
+| Low-pT single-D± embedding and vertex-finder test | `scripts/p7b/` (`lowptgo.sh`, `ivf/`) |
+| Numbers and tables of the sections before the rate study | `scripts/mktables.py`, `block_*.py` |
 
 ## Known items
+
+- The `EMBJOBS` lines of `embdp` and `embpy` name the reference of the seed comparison `emb8v8` (the text of the earlier drivers); the sample
+  compared with is `EMB_DP_SEEDREF` of the set. For a sample read through `scripts/emb.sh view` their `maps` field is empty.
+- Set `note_p7`: `EMB_DP_SEEDREF` is the superseded sample `output/emb8v8_dplus` (only its chunk logs are read).
 
 - `macros/dvtxsplit.C` holds the path of the `ana591_2026p007_v001` track DSTs (function `dst`); `vtxcount` takes it from `DST_TRK_DIR` of the set.
 - In the set `note_p7` the vertex lookups `$DVC_ALL` are those of the earlier analysis (made in two passes, the second for the sixth merge part).

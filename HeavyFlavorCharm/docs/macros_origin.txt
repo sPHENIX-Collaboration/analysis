@@ -41,3 +41,17 @@ dvtxsplit.C 768ac5ec6f8e notes/dplus_note/scripts/p7
 trk.C - written for the package (replaces rundvtxcnt.C of the earlier analysis)
 embcand.C - written for the package (candidates of two embedding chunks compared in an event range; scripts/emb.sh test)
 embcands.C - written for the package (candidates of a list of chunk pairs compared; scripts/emb.sh compare)
+trkdiag4.C 792795d2e030 notes/dplus_note/scripts/p7
+biassplit2.C e70eae9957a8 notes/dplus_note/scripts/p7
+tq.C 2d0bb19fbcfb notes/dplus_note/scripts/p7
+tsd4.C 8fac67315bc8 notes/dplus_note/scripts/p7
+bphi.C 67ad99996ac3 notes/dplus_note/scripts/p7
+bphi2.C 102344a32991 notes/dplus_note/scripts/p7
+embmass3.C b43908bb7092 notes/dplus_note/scripts/p7
+tables/mk_p7rate.py 42c25b0533cc notes/dplus_note/scripts
+tables/mk_p7b.py 1a3f747aac69 notes/dplus_note/scripts
+tables/mk_p7c.py 056a2ef55f19 notes/dplus_note/scripts
+tables/mk_p7e.py fdc1d3a38444 notes/dplus_note/scripts
+tables/mk_p7dpf_block.py 42a5e9876c8c notes/dplus_note/scripts
+tables/mk_p7embcore.py 0cbe28594ade notes/dplus_note/scripts
+tables/runmk.py - written for the package (runs a table script and lists the files it opens; scripts/tables.sh)
