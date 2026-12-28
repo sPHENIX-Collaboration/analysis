@@ -34,7 +34,12 @@ read their inputs in place, write outputs and logs in the job's scratch director
 | crossing-0 simulation | `prod/x0/job_x0.sh` | one file of PYTHIA8 inelastic events, full simulation and reconstruction, per-event vertex tree | `x0/<card><mask>_<run>/`, `x0/pe/` |
 
 The embedding is done by the TrkEmbedding package of the same clone (`../TrkEmbedding`, or `EMBTOP`); this package only
-provides the configuration of each sample. The commit of TrkEmbedding is written to `logs/submit.txt` at submission.
+provides the configuration of each sample. At submission `scripts/prod_submit.sh emb` makes a frozen, read-only copy of
+TrkEmbedding (`scripts/emb_snapshot.sh`: the files tracked by git, in `$SETDIR/condor/emb/snap/TrkEmbedding_<commit>_<md5>`)
+and the jobs run that copy, so a later change of TrkEmbedding does not reach jobs that are running or waiting; one copy is
+shared by all submissions of the same content. TrkEmbedding must have no uncommitted change (`LFV0_SNAPDIRTY=1` copies the
+working tree anyway; `LFV0_EMBLIVE=1` runs the package in place). The commit and the copy are written to `logs/submit.txt`.
+The configurations `prod/emb/*.cfg` and `config/` of this package are read in place by each job when it starts.
 
 ```bash
 cd LightFlavorV0

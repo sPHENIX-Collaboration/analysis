@@ -1,5 +1,6 @@
 # Embedding stages: one job = one chunk of TrkEmbedding (run/job_emb.sh of the TrkEmbedding package, unchanged), with a
-# configuration of this package (prod/emb/<sample>.cfg). Submit with
+# configuration of this package (prod/emb/<sample>.cfg). EMBTOP is the frozen copy of TrkEmbedding that scripts/prod_submit.sh
+# makes at submission (scripts/emb_snapshot.sh), not the package in the clone. Submit with
 #   scripts/prod_submit.sh emb <list> SAMPLE=<sample> [NEV=200]        (list lines: run segment chunk, TrkEmbedding run/mklist.sh)
 Universe           = vanilla
 Executable         = $(EMBTOP)/run/job_emb.sh
