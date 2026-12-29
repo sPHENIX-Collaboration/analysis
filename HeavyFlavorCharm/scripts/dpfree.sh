@@ -17,7 +17,7 @@ for f in $DP_FILES $DP_COUNTS $DP_RUNTAB; do [ -s $f ] || { echo "DPFREE STOP: m
 cp $DP_FILES files.txt
 echo "DPFREE files $(wc -l < files.txt) runs $(grep -o 'run000[0-9]*' files.txt | sort -u | wc -l) parts $(grep -o '_p[0-9]*' files.txt | sort | uniq -c | tr '\n' ' ')"
 # run lines of the table start with the run number (all runs of the present sets are 8xxxx); third field = vertices per event
-grep '^8' $DP_RUNTAB | awk -F'|' '{split($3, a, " "); g = 3; if (a[1] < 17) g = 2; if (a[1] < 13) g = 1; if (a[1] < 10) g = 0; print $1 + 0, g}' > groups.txt
+grep '^[0-9]' $DP_RUNTAB | awk -F'|' '{split($3, a, " "); g = 3; if (a[1] < 17) g = 2; if (a[1] < 13) g = 1; if (a[1] < 10) g = 0; print $1 + 0, g}' > groups.txt
 echo "DPFREE groups: runs $(wc -l < groups.txt) | per group $(awk '{n[$2]++} END {for (g = 0; g < 4; g++) printf "g%d %d ", g, n[g]}' groups.txt)"
 hfc_compile dp9f || { echo "DPFREE STOP: compilation"; exit 1; }
 nice -n 10 root -l -b -q -e "gSystem->Load(\"dp9f_C.so\"); dp9f(\"files.txt\",\"$DP_COUNTS\",\"groups.txt\",\".\")" > dp9f.log 2>&1

@@ -173,6 +173,9 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
   are those of the first production (sets `note_p7c`, `note_p7f`); the D0 channel is cut at daughter
   pT 0.5 GeV/c, so the D0 probe uses `d0slim2.C` / `d0fit2.C` (`D0_SLIM_MAC`, `D0_FIT_MAC`, cut set A5); the D* probe uses `dstslim2.C`
   (`DST_SLIM_MAC`; right-sign candidates as in the first production); the K0S-mass probe is not run (`PROBES="d0 dst"`). The stage `tables` is not for this set.
+- Result set `v2x`: the merged runs of that production that are not among the 30 runs of the note, with their own vertex counts
+  (`prod.sh vtxcount`), the note's rule for high-rate runs applied to them, and vertex lookups for all candidates; order and caveats
+  (momentum-scale map of another period for the runs 79477-80015) in `config/sets/v2x.cfg`.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.
