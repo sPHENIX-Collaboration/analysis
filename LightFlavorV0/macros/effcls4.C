@@ -162,6 +162,8 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
   //   fitted to the class-summed ratios of both embedding samples pooled); per crossing set only the geometric mean G = sqrt(eps_L eps_Lb) is
   //   fitted (pol4 in ln pT); eps_L = G sqrt(R), eps_Lb = G / sqrt(R). Motivation: raw Lb/L agrees within 3% between crossing sets.
   const bool POOLR = SM && getenv("EFFCLS4_POOLR"); TF1* fR = nullptr; TFitResultPtr frR;
+  // [lfv0-rflat] env EFFCLS4_RFLAT=x: below pT = x the pooled ratio (and its band) is taken at pT = x
+  const double RFLAT = getenv("EFFCLS4_RFLAT") ? atof(getenv("EFFCLS4_RFLAT")) : 0; auto RFL = [RFLAT](double lx) { return RFLAT > 0 ? std::max(lx, log(RFLAT)) : lx; };
   auto effsum = [&](TH2* n2, TH2* d2, int ix, double& e, double& r) { double na = 0, da = 0, en = 0; for (int c = 0; c < NCL; c++) { int iy = n2->GetYaxis()->FindBin(c); na += n2->GetBinContent(ix, iy); da += d2->GetBinContent(ix, iy); en += pow(n2->GetBinError(ix, iy), 2); }
     if (!(na > 0 && da > 0 && en > 0)) return false; e = na / da; r = sqrt(std::max(1e-6, 1 - e) / (na * na / en)); return true; };
   if (POOLR) { TGraphErrors gR; int nR = 0; const auto& PP = EL;
@@ -172,7 +174,7 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
         printf("EFFCLS4 poolr point x%s pT %.2f-%.2f R %.4f +- %.4f\n", xg[k], lo, up, eL / eA, eL / eA * hypot(rL, rA)); }
       F->Close(); }
     fR = new TF1("fRpool", "pol2", log(PP.front()), log(PP.back())); frR = gR.Fit(fR, "QSN0");
-    printf("EFFCLS4 poolr eps_L/eps_Lb common shape pol2(ln pT) chi2/ndf %.1f/%d:", fR->GetChisquare(), fR->GetNDF()); for (double x : {0.65, 0.75, 0.85, 0.95, 1.1, 1.3, 1.5, 2.0, 2.5, 3.0, 4.0}) printf(" %.2f:%.4f", x, exp(fR->Eval(log(x)))); printf("\n"); }
+    printf("EFFCLS4 poolr eps_L/eps_Lb common shape pol2(ln pT) chi2/ndf %.1f/%d:", fR->GetChisquare(), fR->GetNDF()); for (double x : {0.65, 0.75, 0.85, 0.95, 1.1, 1.3, 1.5, 2.0, 2.5, 3.0, 4.0}) printf(" %.2f:%.4f", x, exp(fR->Eval(RFL(log(x))))); printf("\n"); }
   // [emb-toys] env EFFCLS4_TOYS=N (with SMOOTH): efficiency-fit parameters drawn N times from their covariance (pooled R shared by both crossing
   //   sets and both Lambda species in each toy); class-summed corrected yields recomputed per toy -> EFFTOY lines (rms per bin, integrals, ratios).
   //   env EFFCLS4_EFFSYS=1: the fit band is NOT added to the yield errors (errors = data statistics; embedding statistics from the toys).
@@ -204,9 +206,9 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
           double x = 0.5 * (lo + up); gl->SetPoint(ng, log(x), log(e)); gl->SetPointError(ng, 0, r); gq->SetPoint(ng, x, e); gq->SetPointError(ng, 0.5 * (up - lo), e * r); ng++; }
         TF1* fp = new TF1(Form("fsm%d%d", k, s), Form("pol%d", NPOL), log(P.front()), log(P.back())); TFitResultPtr fr = gl->Fit(fp, "QSN0");
         for (int b = 0; b < NB; b++) { double lx = log(0.5 * (P[b] + P[b + 1])), ci = 0; ES[b] = exp(fp->Eval(lx)); if (fr.Get()) fr->GetConfidenceIntervals(1, 1, 1, &lx, &ci, 0.683, false); ESR[b] = ci;
-          if (POOLR && s > 0) { double cr = 0; if (frR.Get()) frR->GetConfidenceIntervals(1, 1, 1, &lx, &cr, 0.683, false); double hr = exp(0.5 * fR->Eval(lx)); ES[b] *= (s == 1 ? hr : 1 / hr); ESR[b] = hypot(ci, 0.5 * cr); } }
+          if (POOLR && s > 0) { double cr = 0, lr = RFL(lx); if (frR.Get()) frR->GetConfidenceIntervals(1, 1, 1, &lr, &cr, 0.683, false); double hr = exp(0.5 * fR->Eval(lr)); ES[b] *= (s == 1 ? hr : 1 / hr); ESR[b] = hypot(ci, 0.5 * cr); } }
         TF.assign(NT, std::vector<double>(NB, 1.)); for (int t = 0; t < NT; t++) { std::vector<double> pt = draw(fr, NPOL + 1);
-          for (int b = 0; b < NB; b++) { double lx = log(0.5 * (P[b] + P[b + 1])); double e = exp(peval(pt, lx)); if (POOLR && s > 0) { double hr = exp(0.5 * peval(RT[t], lx)); e *= (s == 1 ? hr : 1 / hr); } TF[t][b] = e / ES[b]; } }
+          for (int b = 0; b < NB; b++) { double lx = log(0.5 * (P[b] + P[b + 1])); double e = exp(peval(pt, lx)); if (POOLR && s > 0) { double hr = exp(0.5 * peval(RT[t], RFL(lx))); e *= (s == 1 ? hr : 1 / hr); } TF[t][b] = e / ES[b]; } }
         printf("EFFCLS4 smooth %s x%s pol4(ln pT) chi2/ndf %.1f/%d; eff/fit:", SP[s], xg[k], fp->GetChisquare(), fp->GetNDF()); for (int b = 0; b < NB; b++) printf(" %.3f", E0[b] > 0 ? E0[b] / ES[b] : 0); printf("\n");
         cq->cd(k * 3 + s + 1); gPad->SetLeftMargin(0.13); gq->SetTitle(Form("%s %s;p_{T} [GeV/c];#varepsilon (class-summed)", SP[s], k ? "crossings 1-359" : "crossing 0")); gq->SetMarkerStyle(20); gq->Draw("AP");
         TF1* fd2 = new TF1(Form("fdr%d%d", k, s), [fp](double* x, double*) { return exp(fp->Eval(log(x[0]))); }, P.front(), P.back(), 0); fd2->SetLineColor(kRed); fd2->SetNpx(300); fd2->Draw("same");
