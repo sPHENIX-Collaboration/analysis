@@ -7,6 +7,7 @@
 #   k, l6   effcls4_fill (macros/effcls4.C; EFFCLS4_SEL=1 EFFCLS4_BINS=star; selection of macros/cutvars.h with the CV_* values of the
 #           set; NO dE/dx cut): signal and sideband counts per pT bin, class and crossing set, K0S (k) and Lambda / Lambda-bar (l6)
 #   nss     effcls4_nss: collisions and mean seed count per class        nb   nb12.C: crossing-0 events with GL1 scaled bit 12
+#   k_ptd<v>, l6_ptd<v>  k and l6 again at each daughter-pT variation of the set (PTDAU_VAR, e.g. "0.15 0.25"; made whenever k / l6 are)
 # The merged files are read in place; friends, fill histograms and the log are written in the job's scratch directory and copied at the
 # end (util/localio.sh):  $SETDIR/fill/{k,l6,nss,nb}/<name>_<run>_<first>.root ,  $SETDIR/fill/logs/fill_<run>_<first>.txt
 # The fills read the candidate files through a link tree in the scratch directory, so that macros/nss_friend.h finds the friends
@@ -34,7 +35,7 @@ sed -n "${FIRST},$((FIRST + N - 1))p" $JL > jobs.txt; RUN=$(awk '{print $1}' job
 [ -s jobs.txt ] && [ "$(echo "$RUN" | wc -l)" = 1 ] || { echo "FILLJOB STOP: lines $FIRST-$((FIRST + N - 1)) of $JL are empty or of more than one run"; exit 2; }
 R8=$(printf %08d $RUN); M=$SETDIR/data/run_$R8/merged; FR=${FILL_FRIENDS:-$M/friends}; GL1=$GL1DIR/gl1_$RUN.root; TAG=${RUN}_$(printf %05d $FIRST)
 LOG=$(lio_outd $FO/logs/fill_$TAG$SFX.txt); t0=$(date +%s)
-echo "FILLJOB run $RUN lines $FIRST-$((FIRST + N - 1)) what $WHAT release $REL_ANA host $(hostname) package $(git -C $LFV0_PKG rev-parse --short HEAD 2> /dev/null || head -1 $LFV0_PKG/FROZEN.txt 2> /dev/null) cuts: daughter |eta| ${CV_ETADAU:-off} daughter pT ${CV_PTDAU:-0.2} K0S from ${CV_PTKMIN:-0.3} Lambda from ${CV_PTLMIN:-0.6}" > $LOG
+echo "FILLJOB run $RUN lines $FIRST-$((FIRST + N - 1)) what $WHAT release $REL_ANA host $(hostname) package $(git -C $LFV0_PKG rev-parse --short HEAD 2> /dev/null || head -1 $LFV0_PKG/FROZEN.txt 2> /dev/null) cuts: daughter |eta| ${CV_ETADAU:-off} daughter pT ${CV_PTDAU:-0.2} (variations: ${FILL_PTDAUS-$PTDAU_VAR}) K0S from ${CV_PTKMIN:-0.3} Lambda from ${CV_PTLMIN:-0.6}" > $LOG
 [ -s "$GL1" ] && [ -s "$NSICLASSES" ] || { echo "FILLJOB STOP: no GL1 file $GL1 or no class file $NSICLASSES" >> $LOG; lio_flush; exit 2; }
 D=$WK/d/run_$R8/merged; mkdir -p $D/{pipi_reco,ppi_reco,friends/pipi_reco,friends/ppi_reco}; : > k.in; : > l.in; : > t.in; nok=0; nbad=0
 while read RR LIST JT; do J=j${JT##*_}; tb=$M/nss/nss_table_${R8}_$J.root; ok=1; msg=""; [ -s $tb ] || { ok=0; msg=" | no seed table"; }
@@ -61,6 +62,14 @@ fill() { local nm=$1 o t1 call r; o=$(lio_outd $2); rm -f $o; t1=$(date +%s); ca
 if [ $nbad = 0 ]; then
   has k && fill k $FO/k/fk_$TAG.root "effcls4_fill(\"k.in\",0,\"$GL1\",\"@O@\")" ".L effcls4.C+"
   has l6 && fill l6 $FO/l6/fl6_$TAG.root "effcls4_fill(\"l.in\",1,\"$GL1\",\"@O@\")" ".L effcls4.C+"
+  # [lfv0-ptdvar] the same K0S / Lambda fills at the daughter-pT variations of the set (PTDAU_VAR of the set config; env FILL_PTDAUS
+  # overrides, "" = none; user 12-29: 0.15 and 0.25 around 0.20; Lambda low edge PTLMIN_VAR (0.4) in the variation fills so 0.15 keeps 0.4-0.6) -> $FO/k_ptd<v>/fk_<tag>.root, $FO/l6_ptd<v>/fl6_<tag>.root (0.15 -> ptd015)
+  if has k || has l6; then PN=${CV_PTDAU-}; PL=${CV_PTLMIN-}
+    for pv in ${FILL_PTDAUS-$PTDAU_VAR}; do [[ $pv =~ ^0\.[0-9][0-9]$ ]] || { echo "FILL2 FAIL ptdvar value $pv (format 0.xx)" >> $LOG; st=4; continue; }
+      tg=ptd0${pv#0.}; export CV_PTDAU=$pv; [ -n "$PTLMIN_VAR" ] && export CV_PTLMIN=$PTLMIN_VAR; echo "FILLPTD $tg CV_PTDAU $CV_PTDAU (nominal ${PN:-unset}) CV_PTLMIN ${CV_PTLMIN:-unset}" >> $LOG
+      has k && fill k_$tg $FO/k_$tg/fk_$TAG.root "effcls4_fill(\"k.in\",0,\"$GL1\",\"@O@\")" ".L effcls4.C+"
+      has l6 && fill l6_$tg $FO/l6_$tg/fl6_$TAG.root "effcls4_fill(\"l.in\",1,\"$GL1\",\"@O@\")" ".L effcls4.C+"
+    done; if [ -n "$PN" ]; then export CV_PTDAU=$PN; else unset CV_PTDAU; fi; if [ -n "$PL" ]; then export CV_PTLMIN=$PL; else unset CV_PTLMIN; fi; fi
   has nss && fill nss $FO/nss/nss_$TAG.root "effcls4_nss(\"t.in\",\"$GL1\",\"@O@\")" ".L effcls4.C+"
   has nb && fill nb $FO/nb/nb_$TAG.root "nb12.C+(\"t.in\",\"$GL1\",\"@O@\")"
   has cvk && fill cvk $FO/cvk/cvk_$TAG.root "effcls4_cutv(\"k.in\",0,\"$GL1\",\"@O@\")" ".L in3fill.C+"
