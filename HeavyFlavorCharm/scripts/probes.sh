@@ -6,21 +6,22 @@
 #   ksm/ksmfit.txt  K0S mass-peak position and width against pT, pseudorapidity and azimuth (ksmfit.C)
 # Events per file from $DP_COUNTS, vertices per event of each run from $VCNT_RUNS. Cut sets and usability criteria are in the macros.
 # Keys of the set (optional): PROBES = the probes to fit (default "d0 dst ksm"); D0_FIT_MAC = the D0 fit macro (default d0fit; d0fit2 = with the
-# cut set A5, for a production whose D0 daughters are cut at pT 0.5 GeV/c).
+# cut set A5, for a production whose D0 daughters are cut at pT 0.5 GeV/c); DST_FIT_MAC = the D* fit macro (default dstfit; dstfit2 = high-rate
+# runs from the set). HFC_HI_RUNS is set to $HI_RUNS of the set for the macros that read it (d0fit2, dstfit2; d0fit and dstfit do not).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
 A=$(hfc_newdir probes "$1") || exit 1
 cd $A; exec > probes.log 2>&1
 echo "PROBES start $(date) host $(hostname -s) set $HFC_SET package $HFC_TOP"
-P=" ${PROBES:-d0 dst ksm} "; FM=${D0_FIT_MAC:-d0fit}; has() { [[ "$P" == *" $1 "* ]]; }
+P=" ${PROBES:-d0 dst ksm} "; FM=${D0_FIT_MAC:-d0fit}; FS=${DST_FIT_MAC:-dstfit}; export HFC_HI_RUNS="$HI_RUNS"; has() { [[ "$P" == *" $1 "* ]]; }
 mac=""; need="$DP_COUNTS $VCNT_RUNS"
-has d0 && { mac="$mac $FM"; need="$need $D0_SLIM"; }; has dst && { mac="$mac dstfit"; need="$need $DST_SLIM"; }; has ksm && { mac="$mac ksmfit"; need="$need $KSM_SLIM"; }
+has d0 && { mac="$mac $FM"; need="$need $D0_SLIM"; }; has dst && { mac="$mac $FS"; need="$need $DST_SLIM"; }; has ksm && { mac="$mac ksmfit"; need="$need $KSM_SLIM"; }
 hfc_copy c6.h c9.h $(for m in $mac; do echo $m.C; done) || { echo "PROBES STOP: a macro is missing"; exit 1; }
 for f in $need; do [ -s $f ] || { echo "PROBES STOP: missing $f"; exit 1; }; done
 hfc_compile $mac || { echo "PROBES STOP: compilation"; exit 1; }
 mkdir $P
-echo "PROBES probes:$P| slim trees:$(has d0 && echo " D0 $(wc -l < $D0_SLIM)")$(has dst && echo " D* $(wc -l < $DST_SLIM)")$(has ksm && echo " K0S $(wc -l < $KSM_SLIM)") | D0 fit macro $FM"
+echo "PROBES probes:$P| slim trees:$(has d0 && echo " D0 $(wc -l < $D0_SLIM)")$(has dst && echo " D* $(wc -l < $DST_SLIM)")$(has ksm && echo " K0S $(wc -l < $KSM_SLIM)") | D0 fit macro $FM, D* fit macro $FS | high-rate runs $HI_RUNS"
 has d0 && ( nice -n 10 root -l -b -q -e "gSystem->Load(\"${FM}_C.so\"); $FM(\"$D0_SLIM\",\"$DP_COUNTS\",\"$VCNT_RUNS\",\"d0\")" > d0/d0fit.log 2>&1 ) &
-has dst && ( nice -n 10 root -l -b -q -e "gSystem->Load(\"dstfit_C.so\"); dstfit(\"$DST_SLIM\",\"$DP_COUNTS\",\"$VCNT_RUNS\",\"dst\")" > dst/dstfit.log 2>&1 ) &
+has dst && ( nice -n 10 root -l -b -q -e "gSystem->Load(\"${FS}_C.so\"); $FS(\"$DST_SLIM\",\"$DP_COUNTS\",\"$VCNT_RUNS\",\"dst\")" > dst/dstfit.log 2>&1 ) &
 has ksm && ( nice -n 10 root -l -b -q -e "gSystem->Load(\"ksmfit_C.so\"); ksmfit(\"$KSM_SLIM\",\"ksm\")" > ksm/ksmfit.log 2>&1 ) &
 wait
 ok=1

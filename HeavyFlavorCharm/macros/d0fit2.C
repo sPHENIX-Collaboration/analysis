@@ -1,7 +1,8 @@
 // [hf-v2] d0fit2.C (2026-12-28): d0fit.C with one more cut set, A5 = set A with both daughters above pT 0.5 GeV/c (the cut of the D0 channel in
 // X. Dong's second production; there set A is cut at 0.5 by the production and equals A5), and with two more starting points of the all-run
 // fit: the result of another start is taken if its likelihood minimum is lower by more than 0.5 (line D0M). The fit of d0fit.C can end at the
-// limits of mean and width (seen for set C, one-vertex class). Fits with fixed mean and width are unchanged. Usage as d0fit.C.
+// limits of mean and width (seen for set C, one-vertex class); a fit that still ends at a limit is flagged (line D0L). Fits with fixed mean and
+// width are unchanged. High-rate runs: $HFC_HI_RUNS if set (probes.sh sets it to $HI_RUNS of the set), else the note's list. Usage as d0fit.C.
 // [hf-p007] d0fit.C (user 2026-12-22, D0 -> K pi rate probe): per-run D0 yield per vertex from the d0slim trees, as dp9.C does for D+-.
 // Cut sets on (v0 min |trk PV-DCA| cm, v1 DIRA, v2 L/sigma_L, v3 vtx chi2/ndf, v4 pair DCA cm, min daughter pT); D0 pT 1.5-10 GeV/c.
 // Classes: E0 = one vertex in the crossing (npv == 1; normalised per N_ev x nvx1), E1 = no npv requirement (per N_ev x nvx).
@@ -34,11 +35,13 @@ static FR fitit(TH1D* h, bool draw, double fmu = 0, double fs = 0) {
   if (draw) { h->SetMarkerStyle(20); h->SetMarkerSize(0.5); h->SetMinimum(0.7 * h->GetMinimum()); h->Draw("E"); TF1* g = (TF1*) f.Clone(); g->SetLineColor(kRed); g->Draw("same");
     TLatex t; t.SetNDC(); t.SetTextSize(0.05); t.DrawLatex(0.15, 0.85, Form("N = %.0f #pm %.0f", r.N, r.eN)); t.DrawLatex(0.15, 0.79, Form("#mu = %.1f, #sigma = %.1f MeV", 1000 * r.mu, 1000 * r.s)); t.DrawLatex(0.15, 0.73, Form("#chi^{2}/ndf = %.0f/%d", r.chi2, r.ndf)); }
   return r; }
+static std::set<int> hfc_hi() { std::set<int> s = {80878, 80879, 81556, 81558, 81575, 81576, 81577, 81600, 81601}; const char* e = getenv("HFC_HI_RUNS");   // [hf-v2x]
+  if (e) { s.clear(); std::istringstream ss(e); int r; while (ss >> r) s.insert(r); } return s; }   // high-rate runs: $HFC_HI_RUNS if set (probes.sh: $HI_RUNS), else the note's list
 struct CS { const char* n; double v0, v1, v2, v3, v4, mp; };
 static const int NS = 7; static const CS S[NS] = {{"A_Dpm-like", 0.010, 0.995, 10, 10, 0.015, 0.0}, {"A5_Dpm-like", 0.010, 0.995, 10, 10, 0.015, 0.5}, {"B", 0.008, 0.995, 5, 10, 0.010, 0.5}, {"C", 0.006, 0.990, 3, 10, 0.010, 0.6},
   {"D", 0.010, 0.998, 5, 10, 0.008, 0.7}, {"E", 0.012, 0.995, 8, 10, 0.010, 0.5}, {"F", 0.008, 0.998, 3, 5, 0.006, 0.8}};
 void d0fit2(const char* lst, const char* cnt, const char* vcnt, const char* od) {
-  const std::set<int> HI = {80878, 80879, 81556, 81558, 81575, 81576, 81577, 81600, 81601};
+  const std::set<int> HI = hfc_hi();
   std::map<int, double> ev; { std::ifstream in(cnt); std::string a, f, k; double n; while (in >> a >> f >> k >> n) { std::string rest; std::getline(in, rest); if (a != "XC" || f == "TOTAL") continue; ev[atoi(f.substr(17, 8).c_str())] += n; } }
   std::map<int, double> nv1, nv; { std::ifstream in(vcnt); std::string l; while (std::getline(in, l)) { if (l.rfind("VCNT", 0) != 0) continue; std::istringstream ss(l); std::string t, w; int r; ss >> t >> r; while (ss >> w) { if (w == "nvx/evt") ss >> nv[r]; else if (w == "nvx1/evt") ss >> nv1[r]; } } }
   TChain ch("d"); { std::ifstream in(lst); std::string f; while (in >> f) ch.Add(f.c_str()); }
@@ -58,6 +61,7 @@ void d0fit2(const char* lst, const char* cnt, const char* vcnt, const char* od) 
     out(Form("D0A set %s (PVDCA>%.3f DIRA>%.3f L/s>%.0f chi2<%.0f pairDCA<%.3f minpT>%.1f) class E%d | entries %.0f | N %.1f +- %.1f (%.1f sigma) | mu %.1f +- %.1f sigma %.1f +- %.1f MeV | chi2/ndf %.0f/%d\n", S[s].n, S[s].v0, S[s].v1, S[s].v2, S[s].v3, S[s].v4, S[s].mp, c,
              hall[s][c]->GetEntries(), A.N, A.eN, A.eN > 0 ? A.N / A.eN : 0, 1000 * A.mu, 1000 * A.emu, 1000 * A.s, 1000 * A.es, A.chi2, A.ndf));
     if (A.alt) out(Form("D0M set %s class E%d: all-run fit taken from start %d (minimum %.2f; the start of d0fit.C ends at %.2f)\n", S[s].n, c, A.alt, A.fc, A.fc0));
+    if (fabs(A.mu - 1.83) < 1e-4 || fabs(A.mu - 1.91) < 1e-4 || fabs(A.s - 0.008) < 1e-5 || fabs(A.s - 0.05) < 1e-5) out(Form("D0L set %s class E%d: the all-run fit ends at a limit of mean or width; the yields of this set and class are not usable\n", S[s].n, c));
     double dl = 0, dh = 0, sw[2] = {0, 0}, swx[2] = {0, 0}, chi[2] = {0, 0}; int nr[2] = {0, 0}; std::vector<std::array<double, 3>> pts;
     for (auto& [r, h] : H[s][c]) { const double vx = c == 0 ? nv1[r] : nv[r]; const double den = ev[r] * vx; if (den <= 0) { out(Form("D0R %s E%d %d NO denominator\n", S[s].n, c, r)); continue; }
       FR q = fitit(h, false, A.mu, A.s); const int g = HI.count(r) ? 1 : 0; (g ? dh : dl) += den; const double y = 1e8 * q.N / den, e = 1e8 * q.eN / den;

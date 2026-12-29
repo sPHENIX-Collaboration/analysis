@@ -79,6 +79,8 @@ stages read a sample through `scripts/emb.sh view`; set `note_p7f` (README, "Emb
 - `macros/dvtxsplit.C` holds the path of the `ana591_2026p007_v001` track DSTs (function `dst`); `vtxcount` takes it from `DST_TRK_DIR` of the set.
 - In the set `note_p7` the vertex lookups `$DVC_ALL` are those of the earlier analysis (made in two passes, the second for the sixth merge part).
 - `macros/c6.h` holds the path of the momentum-scale maps of the 2026p006 production (not used by `dp9f.C`).
+- The probe fit macros `d0fit.C` and `dstfit.C` have the note's high-rate runs built in; `d0fit2.C` and `dstfit2.C` (sets `v2`, `v2x`) take
+  `$HI_RUNS` of the set (exported by `probes.sh` as `HFC_HI_RUNS`). `macros/dp9trend.C` is not a stage macro yet.
 - `dpfree.sh` selects the run lines of the per-run table with `grep '^[0-9]'` (until 2026-12-29 `'^8'`, which dropped runs 79xxx; the same
   lines for the sets of the note).
 
