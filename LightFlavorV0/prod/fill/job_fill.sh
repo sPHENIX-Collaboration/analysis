@@ -15,6 +15,7 @@
 #   cvk, cvl, dx18, dxk, dxl, mpt   fills behind the cut-variation systematics, the PID-cut efficiency and the signal-window fractions
 #           (macros/in3fill.C: effcls4_cutv K0S / Lambda, dedx18, dedx19 K0S / Lambda, mbdx)  ->  $SETDIR/fill/<stage>/<stage>_<run>_<first>.root ;
 #           WHAT=in3 = friend + these six, log $SETDIR/fill/logs/fill_<run>_<first>_in3.txt
+#   l7      Lambda fills WITH the dE/dx cut at 3 / 2.5 / 3.5 sigma, weighted 1/eps_PID (table PID7EFF_H of the set)  ->  $SETDIR/fill/l7_{3,25,35}/
 # args: JOBS FIRST N [WHAT = all (friend,k,l6,nss,nb), in3, or a comma-separated subset]
 # env (tests): FILL_OUT (instead of $SETDIR/fill), FILL_FRIENDS (instead of .../merged/friends), FILL_ROOT (root command)
 JL=$1; FIRST=$2; N=$3; WHAT=${4:-${FILL_WHAT:-all}}; [ "$WHAT" = all ] && WHAT=friend,k,l6,nss,nb
@@ -28,7 +29,7 @@ source $LFV0_PKG/util/localio.sh
 has() { case ",$WHAT," in *,$1,*) return 0;; esac; return 1; }
 RX=${FILL_ROOT:-root}; FO=${FILL_OUT:-$SETDIR/fill}
 WK=${_CONDOR_SCRATCH_DIR:-$LFV0_SCRATCH/fill_$$}/w; mkdir -p $WK; cp $LFV0_PKG/macros/* $LFV0_PKG/prod/fill/join_nss3.C $WK/; cd $WK
-# effcls4.C includes pid7eff.h (efficiency table of the dE/dx cut). No fill of this script applies that cut: a stub that stops if called.
+# effcls4.C includes pid7eff.h (efficiency table of the dE/dx cut). Only stage l7 applies that cut (real table, own directory); the others get a stub that stops if called.
 echo 'inline double pid7_eff(int, int, double, double) { printf("EFFCLS4 ERROR: pid7_eff called without a PID table\n"); exit(7); return 1; }' > pid7eff.h
 unset CV_PID7; export EFFCLS4_SEL=1 EFFCLS4_BINS=star
 sed -n "${FIRST},$((FIRST + N - 1))p" $JL > jobs.txt; RUN=$(awk '{print $1}' jobs.txt | sort -u)
@@ -70,6 +71,13 @@ if [ $nbad = 0 ]; then
       has k && fill k_$tg $FO/k_$tg/fk_$TAG.root "effcls4_fill(\"k.in\",0,\"$GL1\",\"@O@\")" ".L effcls4.C+"
       has l6 && fill l6_$tg $FO/l6_$tg/fl6_$TAG.root "effcls4_fill(\"l.in\",1,\"$GL1\",\"@O@\")" ".L effcls4.C+"
     done; if [ -n "$PN" ]; then export CV_PTDAU=$PN; else unset CV_PTDAU; fi; if [ -n "$PL" ]; then export CV_PTLMIN=$PL; else unset CV_PTLMIN; fi; fi
+  # [lfv0-l7] Lambda / Lambda-bar fills WITH the dE/dx (PID) cut, each candidate weighted 1/eps_PID (macros/effcls4.C, env CV_PID7 = n sigma),
+  #   at 3 (s7 default), 2.5 and 3.5 sigma (PID-width variations), with the set's table PID7EFF_H, compiled in a separate directory so the
+  #   stub pid7eff.h of the other fills stays in place  ->  $FO/l7_<n>/fl7_<n>_<tag>.root (n = 3, 25, 35)
+  if has l7; then if [ -s "$PID7EFF_H" ]; then mkdir -p $WK/l7w; cp $LFV0_PKG/macros/* $WK/l7w/; cp $PID7EFF_H $WK/l7w/pid7eff.h; cp l.in $WK/l7w/; cd $WK/l7w
+      for ns in 3 2.5 3.5; do nt=${ns/./}; export CV_PID7=$ns; echo "FILLPID l7_$nt CV_PID7 $CV_PID7 table $(md5sum < pid7eff.h | cut -c1-12)" >> $LOG
+        fill l7_$nt $FO/l7_$nt/fl7_${nt}_$TAG.root "effcls4_fill(\"l.in\",1,\"$GL1\",\"@O@\")" ".L effcls4.C+"; done; unset CV_PID7; cd $WK
+    else echo "FILL2 FAIL l7 no PID table $PID7EFF_H" >> $LOG; st=4; fi; fi
   has nss && fill nss $FO/nss/nss_$TAG.root "effcls4_nss(\"t.in\",\"$GL1\",\"@O@\")" ".L effcls4.C+"
   has nb && fill nb $FO/nb/nb_$TAG.root "nb12.C+(\"t.in\",\"$GL1\",\"@O@\")"
   has cvk && fill cvk $FO/cvk/cvk_$TAG.root "effcls4_cutv(\"k.in\",0,\"$GL1\",\"@O@\")" ".L in3fill.C+"
