@@ -56,4 +56,5 @@ tables/mk_p7dpf_block.py 42a5e9876c8c notes/dplus_note/scripts
 tables/mk_p7embcore.py 0cbe28594ade notes/dplus_note/scripts
 tables/runmk.py - written for the package (runs a table script and lists the files it opens; scripts/tables.sh)
 d0slim2.C 2115f7264edb this package: macros/d0slim.C with the hit-count leaves track_N_<det>_nHits instead of _nStates (second production)
-d0fit2.C 71787ba06228 this package: macros/d0fit.C with the additional cut set A5 (set A and both daughters above pT 0.5 GeV/c)
+d0fit2.C 71787ba06228 this package: macros/d0fit.C with the additional cut set A5 (set A and both daughters above pT 0.5 GeV/c) and two more starts of the all-run fit
+dstslim2.C f94f55f159ac this package: macros/dstslim.C with the hit-count leaves <track>_MVTX_nHits instead of _nStates (second production)

@@ -18,7 +18,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
 kind=$1; step=$2; tag=$3
 case $kind in
   d0slim) CH=D0; PRE=d0; LINE=D0S; MAC=${D0_SLIM_MAC:-d0slim}; MEM=3072MB;;   # D0_SLIM_MAC of the set: another slim macro (d0slim2: nHits leaves)
-  dstslim) CH=Dstar; PRE=dst; LINE=DSS; MAC=dstslim; MEM=3072MB;;
+  dstslim) CH=Dstar; PRE=dst; LINE=DSS; MAC=${DST_SLIM_MAC:-dstslim}; MEM=3072MB;;   # DST_SLIM_MAC: as D0_SLIM_MAC (dstslim2)
   ksmslim) CH=Ks; PRE=ksm; LINE=KSM; MAC=ksmslim; MEM=3072MB;;
   vtxcount) MAC=dvtxcnt; MEM=2048MB;;
   vtxsample|vtxlookup) MAC=dvtxsplit; MEM=2048MB;;

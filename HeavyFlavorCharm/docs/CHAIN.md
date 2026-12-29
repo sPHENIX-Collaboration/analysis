@@ -84,6 +84,7 @@ stages read a sample through `scripts/emb.sh view`; set `note_p7f` (README, "Emb
 ## Second production (set `v2`)
 
 Not part of the acceptance test (no reference). `scripts/data.sh` makes the link directory; `macros/d0slim2.C` is `d0slim.C` with the `_nHits`
-leaves and gives the slim tree of `d0slim.C` on a file of the first production; `macros/d0fit2.C` is `d0fit.C` plus the cut set A5 and gives the
-lines of `d0fit.C` for the sets A to F. `scripts/probes.sh` fits the probes named in `PROBES` with the D0 macro `D0_FIT_MAC`; the defaults are
+leaves and gives the slim tree of `d0slim.C` on a file of the first production; `macros/dstslim2.C` is `dstslim.C` in the same way; `macros/d0fit2.C` is `d0fit.C` plus the cut set A5 and two
+more starting points of the all-run fit (a line `D0M` names a fit taken from another start), and gives the lines of `d0fit.C` wherever no
+other start is better. `scripts/probes.sh` fits the probes named in `PROBES` with the D0 macro `D0_FIT_MAC`; the defaults are
 those of the note.

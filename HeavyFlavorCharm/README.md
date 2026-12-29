@@ -74,8 +74,8 @@ bash scripts/prod.sh d0slim collect t1   # after the jobs: completeness check an
 ```
 
 `bash scripts/prod.sh <kind> local <tag>` takes the place of `submit` where the jobs are short: it runs them on the login node, one after the
-other (the slim jobs of a production with one candidate file per run take seconds each). The slim macro of `d0slim` is `D0_SLIM_MAC` of the set
-(default `d0slim.C`).
+other (the slim jobs of a production with one candidate file per run take seconds each). The slim macros of `d0slim` and `dstslim` are `D0_SLIM_MAC` and
+`DST_SLIM_MAC` of the set (defaults `d0slim.C`, `dstslim.C`).
 
 The job directory is `$HFC_OUT/<set>/prod_<kind>_<tag>/`; the jobs run its own copy of `prod/job.sh` and its own compiled macro. Memory
 requests are those of the earlier analysis (3072 MB for the slim jobs, 2048 MB for the DST jobs).
@@ -169,8 +169,8 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
   events with `eventNumber % 10 = 0` and no skim, i.e. a tenth of the K0S candidates of the first production, so they are linked apart
   (`links_prescaled/`, keys `DATA_PRESCALED`, `KS_HITS_DIR`; for hit counts only) and the K0S stages are not run in this set: the K0S results
   are those of the first production (sets `note_p7c`, `note_p7f`); the D0 channel is cut at daughter
-  pT 0.5 GeV/c, so the D0 probe uses `d0slim2.C` / `d0fit2.C` (`D0_SLIM_MAC`, `D0_FIT_MAC`, cut set A5) and is the only probe of the set
-  (`PROBES="d0"`). The stage `tables` is not for this set.
+  pT 0.5 GeV/c, so the D0 probe uses `d0slim2.C` / `d0fit2.C` (`D0_SLIM_MAC`, `D0_FIT_MAC`, cut set A5); the D* probe uses `dstslim2.C`
+  (`DST_SLIM_MAC`; right-sign candidates as in the first production); the K0S-mass probe is not run (`PROBES="d0 dst"`). The stage `tables` is not for this set.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.
