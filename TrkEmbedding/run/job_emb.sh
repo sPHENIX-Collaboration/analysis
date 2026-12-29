@@ -553,7 +553,7 @@ esac
 [ -n "$EMBDATAONLY" ] && echo "EMBJOB EMBDATAONLY=$EMBDATAONLY: data only (no pass 1, no embedded hits, no efficiency step)" >>$LOG
 # EMBTRUTH=1: truth association of the embedded particles by clusters (reco/EmbTruth.h, ana/trkeff.C) [emb-truth]
 # EMBTRUTH=2: the same, and the truth maps of the official evaluation in the embedded DST (reco/EmbTruthNodes.h,
-#   reco/EmbTruthMaps.h), read by the KFParticle truth matching of the open-charm species [emb-truthB]
+#   reco/EmbTruthMaps.h), read by the KFParticle truth matching of the V0 and open-charm species [emb-truthB]
 # EMBTRUTH=3: as 2, with the full tracks (seed pointers, per-cluster states) kept in the embedded DST
 TRU=""
 unset EMBTRUTHMAPS EMBTRUTHFULL
@@ -570,8 +570,8 @@ case "${EMBTRUTH:-0}" in
     fi
     ;;
   2 | 3)
-    if [ $PM != poly_emb591 ] || { [ $KIND != trk ] && [ $KIND != charm ]; } || [ -n "$PYM" ] || [ -n "$EMBDATAONLY" ]; then
-      echo "EMBJOB STOP: EMBTRUTH=$EMBTRUTH needs the ana591_2026p007 macro set and a single-particle or open-charm species with XING_X=particle, without EMBDATAONLY" >>$LOG
+    if [ $PM != poly_emb591 ] || { [ $KIND != trk ] && [ $KIND != charm ] && [ $KIND != v0 ]; } || [ -n "$PYM" ] || [ -n "$EMBDATAONLY" ]; then
+      echo "EMBJOB STOP: EMBTRUTH=$EMBTRUTH needs the ana591_2026p007 macro set and a single-particle, V0 or open-charm species with XING_X=particle, without EMBDATAONLY" >>$LOG
       st=2
     else
       export EMBTRUTH EMBTRUTHMAPS=1

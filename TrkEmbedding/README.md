@@ -500,9 +500,9 @@ table) and the other two macro sets.
 `EMBTRUTH=2` does everything `EMBTRUTH=1` does and also fills the truth maps of the official
 evaluation, so that tools that read them work on the embedded DST: `SvtxTruthRecoTableEval` (g4eval)
 runs in the fit stage, and KFParticle does its truth matching. It runs with the ana591_2026p007
-macro set, `XING_X=particle`, and the single-particle or open-charm species (incl. `Kshort_hf`); the
-job stops (rc 2) otherwise. With the key off nothing changes. `EMBTRUTH=3` is the same with the full
-tracks kept in the embedded DST.
+macro set and `XING_X=particle`, for the single-particle, V0 and open-charm species; the job stops
+(rc 2) otherwise. With the key off nothing changes. `EMBTRUTH=3` is the same with the full tracks
+kept in the embedded DST.
 
 - **Seeding stage** (`reco/EmbTruthNodes.h`, last module): puts the truth of the embedded particles
   on the node tree of the data event, from the record the merge keeps and the truth nodes of the two
@@ -524,9 +524,10 @@ tracks kept in the embedded DST.
   - The chunk log gets an `EMBTRUTHMAPS` line (tracks, tracks with a truth particle).
 - **Embedded DST:** the two maps, `G4TruthInfo`, the three Geant4 hit nodes and `TRKR_HITTRUTHASSOC`
   are added.
-- **KFParticle** (`ana/kfp/Fun4All_charm_KFP.C`, open-charm species): `doTruthMatching` is on. The
-  candidate tree gets the `track_N_true_*` branches (particle id, momentum, production vertex, true
-  primary vertex).
+- **KFParticle** (`ana/kfp/Fun4All_charm_KFP.C` for the open-charm species,
+  `ana/kfp/HF_selections_Oct26.C` for the V0 species): `doTruthMatching` is on. The candidate trees
+  get the `track_N_true_*` branches (particle id, momentum, production vertex, true primary
+  vertex).
 
 Checks on run 81566, segment 700 (2026-12-28), key on against key off:
 
@@ -552,8 +553,8 @@ Checks on run 81566, segment 700 (2026-12-28), key on against key off:
 - KFParticle prints `no truth particle for this track (ghost)` for data tracks and
   `can't find PHHepMCGenEventMap`; both are harmless here.
 
-Not covered: the PYTHIA and HIJING modes, the V0 species (`Kshort`, `Lambda`, `Lambda_bar`) and the
-other two macro sets. Tested with π⁺, `Kshort_hf` and `D0`.
+Not covered: the PYTHIA and HIJING modes and the other two macro sets. Tested with π⁺, `Kshort_hf`,
+`D0`, `Kshort` and `Lambda`.
 
 ## Reconstruction release and CDB tag (pass 2)
 

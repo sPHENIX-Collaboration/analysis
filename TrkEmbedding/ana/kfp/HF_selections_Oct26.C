@@ -207,6 +207,7 @@ void reconstruct_pipi_mass()
   kfparticle->setMaximumMass(0.70);
   kfparticle->setMaximumMotherVertexVolume(lf_cuts_setMaximumMotherVertexVolume);
   kfparticle->setOutputName(pipi_output_reco_file);
+  if (getenv("EMBTRUTHMAPS")) kfparticle->doTruthMatching(true);  // [emb-truthB] EMBTRUTH=2, 3
 
   se->registerSubsystem(kfparticle);
 
@@ -344,6 +345,7 @@ void reconstruct_ppi_mass()
   kfparticle->setMaximumMass(1.35);
   kfparticle->setMaximumMotherVertexVolume(lf_cuts_setMaximumMotherVertexVolume);
   kfparticle->setOutputName(ppi_output_reco_file);
+  if (getenv("EMBTRUTHMAPS")) kfparticle->doTruthMatching(true);  // [emb-truthB] EMBTRUTH=2, 3
 
   se->registerSubsystem(kfparticle);
 
