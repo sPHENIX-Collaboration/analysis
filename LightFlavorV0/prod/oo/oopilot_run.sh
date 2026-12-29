@@ -23,8 +23,8 @@ done < $LST
   echo "output size: $(du -sch $D/run_*/pipi_reco $D/run_*/ppi_reco 2> /dev/null | tail -1 | cut -f1) candidates, $(du -sch $D/run_*/nss $D/run_*/ev 2> /dev/null | tail -1 | cut -f1) tables"; } > $S
 [ $nsg -gt 0 ] || { echo "OOPILOTRUN STOP: no complete segment" >> $S; cat $S; exit 1; }
 # selection settings: those of the set (env.sh exports CV_* from ETADAU / PTDAU of the set config); the O+O set config does not
-# define them yet, so the values of the p+p set ana591_2026p007 are used (daughter |eta| <= 1.0, daughter pT >= 0.15 GeV/c)
-export CV_ETADAU=${CV_ETADAU:-1.0} CV_PTDAU=${CV_PTDAU:-0.15}
+# define them yet, so the values of the p+p set ana591_2026p007 are used (daughter |eta| <= 1.0, daughter pT >= 0.20 GeV/c; user 12-29, was 0.15)
+export CV_ETADAU=${CV_ETADAU:-1.0} CV_PTDAU=${CV_PTDAU:-0.20}
 W=$(lfv0_work oopilot_$TAG) || exit 1; cp $MAC $W/oopilot.C; cd $W
 $RS root -l -b -q "oopilot.C+(\"$L\",\"$LFV0_PKG/config/oo_seedcls_edges.txt\",\"$W/o.txt\",\"$OC/oopilot_$TAG.root\",\"$OC/oopilot_$TAG.png\")" > $W/o.log 2>&1 < /dev/null; rc=$?
 cat $W/o.txt >> $S 2> /dev/null; grep -m5 "error:\|\*\*\* Break\|Error in" $W/o.log | cut -c1-250 >> $S
