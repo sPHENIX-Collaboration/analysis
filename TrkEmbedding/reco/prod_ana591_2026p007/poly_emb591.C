@@ -81,6 +81,7 @@
 #include <fun4all/Fun4AllNoSyncDstInputManager.h>  // [emb]
 #include "EmbMerge3.h"  // [emb]
 #include "EmbTruth.h"  // [emb-truth]
+#include "EmbTruthNodes.h"  // [emb-truthB]
 #include "HitOcc.h"  // [emb]
 
 #include <format>
@@ -341,10 +342,12 @@ void poly_emb591(
 
   
 
+  if (getenv("SIMDST") && getenv("EMBTRUTHFILE") && getenv("EMBTRUTHMAPS")) se->registerSubsystem(new EmbTruthNodes());  // [emb-truthB] last module
   Fun4AllOutputManager *out = new Fun4AllDstOutputManager("DSTOUT", outfilename);
 
   out->AddNode("Sync");
   out->AddNode("EventHeader");
+  if (getenv("EMBTRUTHMAPS")) for (const char* n : {"G4TruthInfo", "G4HIT_MVTX", "G4HIT_INTT", "G4HIT_TPC", "TRKR_HITTRUTHASSOC", "TRKR_CLUSTERHITASSOC"}) out->AddNode(n);  // [emb-truthB]
   out->AddNode("TRKR_CLUSTER_SEED");
   if (getenv("KEEPCLUS")) out->AddNode("TRKR_CLUSTER");  // [emb-diag] full cluster container
   out->AddNode("TRKR_CLUSTERCROSSINGASSOC");

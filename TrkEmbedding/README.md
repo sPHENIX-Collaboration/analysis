@@ -35,7 +35,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 | `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, centrality classes of the O+O HIJING sample (`hijing_oo_centrality.txt`), V0 cuts and binning |
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `KsGen.h`), selection of HIJING events (`hijsel.py`), hit-shift classes |
-| `reco/` | pass 2: hit merging `EmbMerge3.h`, cluster truth table `EmbTruth.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
+| `reco/` | pass 2: hit merging `EmbMerge3.h`, cluster truth table `EmbTruth.h`, truth nodes and maps `EmbTruthNodes.h` and `EmbTruthMaps.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
 | `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
 | `tables/` | drift-velocity and merge-shift lines of runs prepared in the clone (not tracked). The tables of the prepared runs and the silicon and TPC hit-shift tables are on shared disk (`SHAREDIR`) |
@@ -247,7 +247,7 @@ a different file can be passed as the 5th job argument.
 | `PY_SIG_CARD` | the card of the species | PYTHIA8 card of `pythia_sig` |
 | `PY_PLACE` | `vertex` | where the PYTHIA event is put |
 | `EMBNODATA`, `EMBDATAONLY` | off | reference samples (simulation only, data only) |
-| `EMBTRUTH` | off | truth association of the embedded particles by clusters, see [Truth association by clusters](#truth-association-by-clusters) |
+| `EMBTRUTH` | off | truth association of the embedded particles: 1 = by clusters, see [Truth association by clusters](#truth-association-by-clusters); 2 = also the official truth maps, 3 = the same with full tracks kept, see [Truth association by the official maps](#truth-association-by-the-official-maps) |
 | `REL_RECO`, `DBTAG` | `ana.591`, 2026p007 | release and CDB tag of pass 2, see [Reconstruction release and CDB tag](#reconstruction-release-and-cdb-tag-pass-2) |
 | `TPCDEAD` | `own` | dead-pad list, see [Per-run inputs](#per-run-inputs-for-ana591--2026p007) |
 
@@ -491,6 +491,66 @@ track's clusters come from the particle.
 
 Not covered: V0, charm and PYTHIA species (the efficiency macros of those species do not read the
 table) and the other two macro sets.
+
+### Truth association by the official maps
+
+`EMBTRUTH=2` does everything `EMBTRUTH=1` does and also fills the truth maps of the official
+evaluation, so that tools that read them work on the embedded DST: `SvtxTruthRecoTableEval` (g4eval)
+runs in the fit stage, and KFParticle does its truth matching. It runs with the ana591_2026p007
+macro set, `XING_X=particle`, and the single-particle or open-charm species (incl. `Kshort_hf`); the
+job stops (rc 2) otherwise. With the key off nothing changes. `EMBTRUTH=3` is the same with the full
+tracks kept in the embedded DST.
+
+- **Seeding stage** (`reco/EmbTruthNodes.h`, last module): puts the truth of the embedded particles
+  on the node tree of the data event, from the record the merge keeps and the truth nodes of the two
+  simulation files.
+  - `G4TruthInfo`: particles and vertices of both files. Track ids of the crossing 1–359 file are
+    moved by ±1,000,000 (both files count from 1).
+  - `G4HIT_MVTX`, `G4HIT_INTT`, `G4HIT_TPC`: the Geant4 hits behind the embedded hits that the merge
+    kept.
+  - `TRKR_HITTRUTHASSOC`: merged hit → Geant4 hit.
+- **Fit stage** (`reco/EmbTruthMaps.h`):
+  - The fitter makes full tracks without per-cluster states: the table module follows the seed
+    pointers of a track, which slim tracks do not have.
+  - `SvtxTruthRecoTableEval` fills `SvtxPHG4ParticleMap` (track → particles) and
+    `PHG4ParticleSvtxMap` (particle → tracks).
+  - `EmbSlim` then replaces every track by its slim copy, made as the fitter makes slim tracks, so
+    the DST holds the tracks of a job without the key.
+  - With `EMBTRUTH=3` the fitter keeps the per-cluster states and no slim copies are made: the DST
+    holds the full tracks (`SvtxTrack_v4`, seed pointers, states).
+  - The chunk log gets an `EMBTRUTHMAPS` line (tracks, tracks with a truth particle).
+- **Embedded DST:** the two maps, `G4TruthInfo`, the three Geant4 hit nodes and `TRKR_HITTRUTHASSOC`
+  are added.
+- **KFParticle** (`ana/kfp/Fun4All_charm_KFP.C`, open-charm species): `doTruthMatching` is on. The
+  candidate tree gets the `track_N_true_*` branches (particle id, momentum, production vertex, true
+  primary vertex).
+
+Checks on run 81566, segment 700 (2026-12-28), key on against key off:
+
+| | key off | `EMBTRUTH=2` | `EMBTRUTH=3` |
+|---|---|---|---|
+| π⁺, 5 events: fitted tracks | 1,365 | 1,365, equal in every field | 1,365, equal in id, charge, momentum, crossing, χ², ndf |
+| K0S (`Kshort_hf`), 40 events: KFParticle candidates | 126 | 126, equal in mass, decay length, daughter pT and η | 124 |
+| embedded DST, π⁺ / K0S | 2.74 / 15.3 MB | 2.80 / 16.3 MB (+2.3% / +6.0%) | 9.49 / 63.4 MB |
+
+- `EMBTRUTH=2` is the form for productions. `EMBTRUTH=3` is for tools that need the full track
+  objects; it costs a DST 3.5–4 times larger, and KFParticle selects slightly differently on full
+  tracks (124 against 126 candidates in the K0S chunk; cause not traced).
+- Full tracks without per-cluster states give no KFParticle candidate at all; that form is not
+  offered.
+- K0S, 40 events (both keys): 6 candidates have both daughters from one true decay vertex; the
+  kinematic match of `ana/effKs.C` finds 5 of them. The sixth is a K0S that decays at r = 15 cm,
+  with a 0.11 GeV/c daughter outside the φ window.
+- D⁰, 80 events (`EMBTRUTH=3` form): 25 candidates by truth and 25 by the kinematic match, the same
+  ones; in 5 of them K and π are swapped relative to the truth.
+- The decay daughters of the package generators are Geant4 primaries, so a candidate has no true
+  mother (`true_track_history_PDG_ID` = 0). Daughters of one decay are recognised by their common
+  true production vertex.
+- KFParticle prints `no truth particle for this track (ghost)` for data tracks and
+  `can't find PHHepMCGenEventMap`; both are harmless here.
+
+Not covered: the PYTHIA and HIJING modes, the V0 species (`Kshort`, `Lambda`, `Lambda_bar`) and the
+other two macro sets. Tested with π⁺, `Kshort_hf` and `D0`.
 
 ## Reconstruction release and CDB tag (pass 2)
 

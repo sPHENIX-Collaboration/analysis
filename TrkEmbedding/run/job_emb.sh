@@ -551,7 +551,11 @@ esac
 }
 [ -n "$EMBDATAONLY" ] && echo "EMBJOB EMBDATAONLY=$EMBDATAONLY: data only (no pass 1, no embedded hits, no efficiency step)" >>$LOG
 # EMBTRUTH=1: truth association of the embedded particles by clusters (reco/EmbTruth.h, ana/trkeff.C) [emb-truth]
+# EMBTRUTH=2: the same, and the truth maps of the official evaluation in the embedded DST (reco/EmbTruthNodes.h,
+#   reco/EmbTruthMaps.h), read by the KFParticle truth matching of the open-charm species [emb-truthB]
+# EMBTRUTH=3: as 2, with the full tracks (seed pointers, per-cluster states) kept in the embedded DST
 TRU=""
+unset EMBTRUTHMAPS EMBTRUTHFULL
 case "${EMBTRUTH:-0}" in
   0) unset EMBTRUTH ;;
   1)
@@ -564,8 +568,19 @@ case "${EMBTRUTH:-0}" in
       echo "EMBJOB EMBTRUTH=1: truth association by clusters (truth_$TAG.root, TRKEFFC lines)" >>$LOG
     fi
     ;;
+  2 | 3)
+    if [ $PM != poly_emb591 ] || { [ $KIND != trk ] && [ $KIND != charm ]; } || [ -n "$PYM" ] || [ -n "$EMBDATAONLY" ]; then
+      echo "EMBJOB STOP: EMBTRUTH=$EMBTRUTH needs the ana591_2026p007 macro set and a single-particle or open-charm species with XING_X=particle, without EMBDATAONLY" >>$LOG
+      st=2
+    else
+      export EMBTRUTH EMBTRUTHMAPS=1
+      [ $EMBTRUTH = 3 ] && export EMBTRUTHFULL=1
+      TRU=$(lio_out $OD/truth_$TAG.root)
+      echo "EMBJOB EMBTRUTH=$EMBTRUTH: truth maps of the official evaluation in the embedded DST ($([ $EMBTRUTH = 3 ] && echo "full tracks with per-cluster states" || echo "slim tracks, as without the key")), KFParticle truth matching; and the cluster table of EMBTRUTH=1 (truth_$TAG.root)" >>$LOG
+    fi
+    ;;
   *)
-    echo "EMBJOB STOP: EMBTRUTH must be 0 or 1 (got '$EMBTRUTH')" >>$LOG
+    echo "EMBJOB STOP: EMBTRUTH must be 0, 1, 2 or 3 (got '$EMBTRUTH')" >>$LOG
     st=2
     ;;
 esac
@@ -619,8 +634,8 @@ if [ $st = 0 ] && { [ -z "$TF" ] || [ "$VTXSRC" != prod ]; }; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO >/dev/null 2>&1
     mkdir p0
     cd p0
-    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h .
-    unset SIMDST SIMDST2
+    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h $T/reco/EmbTruthNodes.h $T/reco/EmbTruthMaps.h .
+    unset SIMDST SIMDST2 EMBTRUTHMAPS EMBTRUTHFULL
     t1=$(date +%s)
     s1=-
     t2=$t1
@@ -756,7 +771,7 @@ if [ $st = 0 ]; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_RECO >/dev/null 2>&1
     mkdir p2
     cd p2
-    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h .
+    cp $PMF $RM/$JM.C $T/reco/EmbMerge3.h $T/reco/HitOcc.h $T/reco/EmbTruth.h $T/reco/EmbTruthNodes.h $T/reco/EmbTruthMaps.h .
     export SIMDST=$S0 SIMDST2=$SX EMBTPCSHIFT=$SH EMBPAIRS=$PAIRS EMBSKIP=$SKIP EMBXINGFILE=$VX EMBX0FILE=$V0 EMBTPCDEAD=$MASK
     [ -n "$EMBTRUTH" ] && export EMBTRUTHFILE=$TRU # [emb-truth]
     t1=$(date +%s)
@@ -778,6 +793,7 @@ if [ $st = 0 ]; then
     grep -h -m1 "EMBJOBC vertex finder" log_jobc.txt
     grep -h "error:\|segmentation\|\*\*\* Break" log_poly.txt log_jobc.txt | sort | uniq -c | head -4 | cut -c1-200
     [ -n "$EMBTRUTH" ] && grep -h "^EMBTRUTH events" log_poly.txt # [emb-truth]
+    [ -n "$EMBTRUTHMAPS" ] && grep -h "^EMBTRUTHNODES events\|^EMBTRUTHMAPS events" log_poly.txt log_jobc.txt | cut -c1-300
   ) >>$LOG 2>&1
   [ -s $EMB ] || {
     echo "EMBJOB STOP: no embedded output" >>$LOG

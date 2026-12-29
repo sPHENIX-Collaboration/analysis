@@ -76,6 +76,7 @@ void kfpCommon(KFParticle_sPHENIX *kfp, const std::string &outfile, bool xMatch)
   kfp->saveParticleContainer(false);
   kfp->magFieldFile("FIELDMAP_TRACKING");
   kfp->constrainToPrimaryVertex(true);  // pick a PV, compute pointing / decay-length w.r.t. it
+  if (getenv("EMBTRUTHMAPS")) kfp->doTruthMatching(true);  // [emb-truthB] EMBTRUTH=2, 3: reads SvtxPHG4ParticleMap + G4TruthInfo of the embedded DST
 
   // remove all lifetime / significance requirements (stored, cut offline)
   kfp->setFlightDistancechi2(-1.);
