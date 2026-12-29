@@ -165,6 +165,8 @@ class PyKsTruth : public SubsysReco
       PHHepMCGenEvent* ge = it->second;
       HepMC::GenEvent* ev = ge ? ge->getEvent() : nullptr;
       if (!ev) continue;
+      if (getenv("SIMHIJING") && it->first < 1)
+        continue;  // [emb-hij] the HIJING event (embedding id 0) is not the signal
       const double lf = HepMC::Units::conversion_factor(ev->length_unit(), HepMC::Units::CM),
                    mf = HepMC::Units::conversion_factor(ev->momentum_unit(), HepMC::Units::GEV);
       const double x0 = ge->get_collision_vertex().x(), y0 = ge->get_collision_vertex().y(),

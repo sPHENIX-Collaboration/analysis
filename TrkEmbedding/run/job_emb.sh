@@ -21,6 +21,9 @@
 #   channel of the charm candidate macro, effKs.C); XING_X = pythia_sig (a PYTHIA8 event with the chunk's species,
 #   Dplus or Kshort_hf, decayed by PYTHIA; truth from the event record; analysis as for the species); PY_PLACE = extra
 #   (the PYTHIA event of any PYTHIA mode as an additional collision instead of at a data vertex of the event).
+# [emb-hij] HIJING modes for O+O runs (XING_X = hijing_mb | hijing_v0 | hijing_sig | hijing_pysig): one event of the
+#   official O+O HIJING sample per data event at crossing 1-359, selected by centrality (HIJ_CENT, sim/hijsel.py):
+#   alone, with a V0 trigger, with one decay of the chunk's species, or with a PYTHIA8 signal event at the same vertex.
 # Steps: [vertex pre-pass if no production tracks] -> vertex dump (REL_ANA) -> pass 1 x2 (sim1_v2l.C, REL_SIM, run
 # CDB/readout, static TPC distortion map, silicon hit shift) -> pass 2 (poly + EmbMerge3.h: TPC dead pads + INTT dead
 # half-ladders masked; jobc; REL_RECO, macros of the matching data production, reco/prod_<release>_<tag>) -> analysis
@@ -190,7 +193,9 @@ Y0=$(o YMIN)
 Y1=$(o YMAX)
 LXY=${LXY:-4.5}
 XX=${XING_X:-particle}
-case "$XX" in particle) PYM="" ;; pythia_mb) PYM=MB ;; pythia_v0) PYM=V0 ;; pythia_sig) PYM=SIG ;; *)
+KEY0=$KEY
+HIJ=""
+case "$XX" in particle) PYM="" ;; pythia_mb) PYM=MB ;; pythia_v0) PYM=V0 ;; pythia_sig) PYM=SIG ;; hijing_mb) PYM=MB HIJ=mb ;; hijing_v0) PYM=V0 HIJ=v0 ;; hijing_sig) PYM=HSIG HIJ=sig ;; hijing_pysig) PYM=SIG HIJ=pysig ;; *)
   echo "EMBJOB STOP: unknown XING_X '$XX' in $CFG"
   exit 2
   ;;
@@ -243,7 +248,7 @@ fi
   exit 2
 }
 [ "$PYM" = SIG ] && KEY=PYsig$KEY$PYCK # [emb-hf] species, kind and analysis stay those of the chunk's species
-[ -n "$PYM" ] && [ "$PYM" != SIG ] && {
+[ -n "$PYM" ] && [ "$PYM" != SIG ] && [ "$PYM" != HSIG ] && {
   KEY=PY$(echo $PYM | tr A-Z a-z)$PYCK
   SPN=none
   PID=0
@@ -257,6 +262,37 @@ fi
   echo "EMBJOB STOP: species $SPN needs a symmetric rapidity range (YMIN = -YMAX), got $Y0..$Y1 in $CFG"
   exit 2
 } # [emb-charm] DDecayGen3 generates |y| < YMAX
+# [emb-hij] XING_X=hijing_*: O+O HIJING events of the official HepMC sample (HIJ_DIR), selected per chunk by sim/hijsel.py in
+#   a centrality class HIJ_CENT="lo-hi" (percent of the sample's impact-parameter distribution,
+#   config/hijing_oo_centrality.txt) or an impact-parameter range HIJ_B="bmin-bmax" (fm); embedded at crossings 1-359 as an
+#   additional collision (PY_PLACE=extra is the default here). hijing_mb: the event alone. hijing_v0: events with a
+#   PY_TRIG_PIDS particle (PY_TRIG_PTMIN, PY_TRIG_YMAX). hijing_sig: + one decay of the chunk's species from the package
+#   generator at the same vertex (open charm, Kshort_hf). hijing_pysig: + a PYTHIA8 event with the species (as
+#   pythia_sig; Dplus, Kshort_hf) at the same vertex.
+if [ -n "$HIJ" ]; then
+  [ $HIJ = sig ] && [ $KIND != charm ] && {
+    echo "EMBJOB STOP: XING_X=hijing_sig needs an open-charm species or Kshort_hf (got '$SPN' in $CFG)"
+    exit 2
+  }
+  HIJ_DIR=${HIJ_DIR:-/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO}
+  HIJ_CENT=${HIJ_CENT:-0-100}
+  if [ -n "$HIJ_B" ]; then
+    HB0=${HIJ_B%-*}
+    HB1=${HIJ_B#*-}
+    HCL=b$(echo ${HB0}t${HB1} | tr . p)
+  else
+    HC0=${HIJ_CENT%-*}
+    HC1=${HIJ_CENT#*-}
+    HB0=$(awk -v p="$HC0" '$1 == p {print $2}' $T/config/hijing_oo_centrality.txt)
+    HB1=$(awk -v p="$HC1" '$1 == p {print $2}' $T/config/hijing_oo_centrality.txt)
+    HCL=c${HC0}t${HC1}
+  fi
+  [ -n "$HB0" ] && [ -n "$HB1" ] && awk -v a="$HB0" -v b="$HB1" 'BEGIN {exit !(a + 0 < b + 0)}' || {
+    echo "EMBJOB STOP: HIJ_CENT must be lo-hi in whole percent (0..100, lo < hi) or HIJ_B bmin-bmax in fm (got HIJ_CENT='$HIJ_CENT' HIJ_B='$HIJ_B' in $CFG)"
+    exit 2
+  }
+  case $HIJ in mb) KEY=HJmb$HCL ;; v0) KEY=HJv0$HCL ;; sig) KEY=HJsig$KEY0$HCL ;; pysig) KEY=HJpy$KEY0$PYCK$HCL ;; esac
+fi
 R8=$(printf %08d $RUN)
 S5=$(printf %05d $SEG)
 LO=$((RUN / 100 * 100))
@@ -349,7 +385,11 @@ pfind() {
 }
 TF=$(pfind DST_TRKR_TRACKS)
 TSEED=$(pfind DST_TRKR_SEED)
-[ "$SYS" = oo ] && [ -n "$PYM" ] && {
+[ "$SYS" != oo ] && [ -n "$HIJ" ] && {
+  echo "EMBJOB STOP: XING_X=$XX embeds an O+O HIJING event; only for O+O runs (SYSTEM=oo)"
+  exit 2
+}
+[ "$SYS" = oo ] && [ -n "$PYM" ] && [ -z "$HIJ" ] && {
   echo "EMBJOB STOP: XING_X=$XX embeds a PYTHIA8 p+p event; not available for O+O (SYSTEM=oo). Use XING_X=particle"
   exit 2
 }
@@ -417,6 +457,8 @@ PAIRS=$(lio_out $OD/pairs_$TAG.root)
 SD0=$(lio_out $OD/side0_$TAG.txt)
 SDX=$(lio_out $OD/sidex_$TAG.txt)
 [ "$PYM" = SIG ] && TRX=$(lio_out $OD/truthx_$TAG.txt) # [emb-hf] charged final-state particles of the PYTHIA signal events
+# [emb-hij] the selected HIJING events (file, event, b, multiplicity)
+[ -n "$HIJ" ] && HSEL=$(lio_out $OD/hijsel_$TAG.txt)
 E0=$(lio_out $OD/eff0_$TAG.root)
 EX=$(lio_out $OD/effx_$TAG.root)
 S0=$(lio_out $OD/sim0_$TAG.root)
@@ -424,7 +466,8 @@ SX=$(lio_out $OD/simx_$TAG.root)
 EMB=$(lio_out $OD/emb_$TAG.root)
 echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SPN (pid $PID, $KIND) pT $PT0-$PT1 y $Y0..$Y1$([ $KIND = v0 ] && echo " L_xy<=$LXY") | shift $SH seed $SEED host $(hostname)" >$LOG
 [ "$PYM" = SIG ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF) | signal $SPN (pids $PYTP) pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}, decayed by PYTHIA, truth from the event record" >>$LOG
-[ -n "$PYM" ] && [ "$PYM" != SIG ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$([ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >>$LOG
+[ -n "$PYM" ] && [ "$PYM" != SIG ] && [ -z "$HIJ" ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$([ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >>$LOG
+[ -n "$HIJ" ] && echo "EMBJOB HIJING $XX at crossing 1-359, nothing at crossing 0 | sample $HIJ_DIR | impact parameter $HB0-$HB1 fm ($([ -n "$HIJ_B" ] && echo HIJ_B || echo "centrality $HIJ_CENT%"))$([ $HIJ = v0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}")$([ $HIJ = sig ] && echo " | + one $SPN decay of the package generator at the same vertex")$([ $HIJ = pysig ] && echo " | + the PYTHIA8 signal event at the same vertex")" >>$LOG
 echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $([ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >>$LOG
 echo "EMBJOB TPC time-bin shift $SH ($SHSRC)" >>$LOG
 t0=$(date +%s)
@@ -471,6 +514,7 @@ esac
 # [emb-hf] PY_PLACE: where the PYTHIA event of XING_X=pythia_* is put. vertex (default) = at a data vertex of the event
 #   in crossings 1-359 (ana/vtxdump2.C). extra = as an additional collision (ana/vtxdumppy.C): a filled crossing 1-359
 #   drawn at random, at the position of a random data vertex of the segment with at least 6 tracks.
+[ -n "$HIJ" ] && PY_PLACE=${PY_PLACE:-extra} # [emb-hij] default of the HIJING modes
 PY_PLACE=${PY_PLACE:-vertex}
 VDM=vtxdump2
 case "$PY_PLACE" in
@@ -486,7 +530,7 @@ case "$PY_PLACE" in
     st=2
     ;;
 esac
-[ $VDM = vtxdumppy ] && echo "EMBJOB PY_PLACE=extra: PYTHIA event as an additional collision (random filled crossing 1-359, position of a random data vertex of the segment with >= 6 tracks; VTXPICK and VTXMINTRK not used)" >>$LOG
+[ $VDM = vtxdumppy ] && echo "EMBJOB PY_PLACE=extra: $([ -n "$HIJ" ] && echo HIJING || echo PYTHIA) event as an additional collision (random filled crossing 1-359, position of a random data vertex of the segment with >= 6 tracks; VTXPICK and VTXMINTRK not used)" >>$LOG
 # VTXRECO: vertex finder of the track-fit pass of pass 2 (simple = PHSimpleVertexFinder, ivf = Acts iterative vertex
 # finder). Default: the finder that made the target vertices; the job stops if the two differ.
 VTGT=simple
@@ -651,12 +695,33 @@ for k in $SIMK; do
       [ -n "$PY_TRIG_ETAMAX" ] && export SIMPYTRIG_ETAMAX=$PY_TRIG_ETAMAX
       [ -n "$PYSIG" ] && export SIMPYTHIA=$PYSIG SIMPYTRUTH=$TRX # [emb-hf] trigger on the species, truth from the PYTHIA record
     fi
-    root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" >log_sim.txt 2>&1
+    hrc=0
+    if [ -n "$HIJ" ]; then # [emb-hij] the chunk's HIJING events: file and offset from run, segment and chunk
+      [ $HIJ = pysig ] || unset SIMPYTHIA
+      HF=$(((RUN * 131 + 10#$SEG * 31 + 10#$CH * 7) % 100))
+      HO=$((((10#$SEG * 7919 + 10#$CH * 104729 + RUN) % 900) * 100))
+      HL=$(for i in 0 1 2 3; do printf "%s/sHijing_OO_0_15fm-0000000001-%05d.dat.gz," $HIJ_DIR $(((HF + i) % 100)); done)
+      HTR=""
+      [ $HIJ = v0 ] && HTR="${PY_TRIG_PIDS:-310 3122 -3122}"
+      t1=$(date +%s)
+      python3 $T/sim/hijsel.py ${HL%,} $WK/hij_$k.dat $HSEL $HO $N $HB0 $HB1 "$HTR" ${PY_TRIG_PTMIN:-0.5} ${PY_TRIG_YMAX:-1.1}
+      hrc=$?
+      echo "HIJSEL rc $hrc wall $(($(date +%s) - t1)) s | file $HF offset $HO"
+      export SIMHIJING=$WK/hij_$k.dat
+      t1=$(date +%s)
+    fi
+    : >log_sim.txt
+    [ $hrc = 0 ] && root -l -b -q "sim1_v2l.C($N,\"$OUT\",$SD)" >log_sim.txt 2>&1
     rc=$?
+    [ -n "$HIJ" ] && [ $rc = 0 ] && ! grep -aq "HIJING events on the node tree $N," log_sim.txt && {
+      echo "PASS1 $k: the $N HIJING events did not reach the simulation"
+      rc=1
+    }
     echo $rc >$WK/rc_sim$k
     echo "PASS1 $k rc $rc wall $(($(date +%s) - t1)) s release $REL_SIM"
-    grep -m7 "V0DECAYGEN\|DDECAYGEN3\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 static" log_sim.txt | cut -c1-220
+    grep -m7 "V0DECAYGEN\|DDECAYGEN3\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 HIJING\|SIM1 static" log_sim.txt | cut -c1-220
     grep -a "PYDTRUTH events\|PYKSTRUTH events\|KSDECAYGEN events\|SIM1 single" log_sim.txt | tail -2 | cut -c1-420 # [emb-hf]
+    [ -n "$HIJ" ] && grep -a "VTXSETTER events" log_sim.txt | tail -2 | cut -c1-300
     grep -m3 "error:\|Break" log_sim.txt
     if [ $rc != 0 ]; then # crash diagnostics: last event processed and the stack trace
       echo "PASS1 $k FAILED: last event lines:"
@@ -819,7 +884,7 @@ fi
 # ==================================================================================================
 # 13. Analysis, PYTHIA mode
 # ==================================================================================================
-if [ $st = 0 ] && [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ -z "$EMBDATAONLY" ]; then # [emb-hf] pythia_sig: analysis of the species (block 12)
+if [ $st = 0 ] && [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ "$PYM" != HSIG ] && [ -z "$EMBDATAONLY" ]; then # [emb-hf] pythia_sig: analysis of the species (block 12)
   KP=$(lio_out $OD/kfp_pipi_$TAG.root)
   KL=$(lio_out $OD/kfp_ppi_$TAG.root)
   GV=$(lio_out $OD/sidev0x_$TAG.txt)

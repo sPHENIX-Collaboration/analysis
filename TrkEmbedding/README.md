@@ -32,9 +32,9 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 
 | Directory | Content |
 |---|---|
-| `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, V0 cuts and binning |
+| `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, centrality classes of the O+O HIJING sample (`hijing_oo_centrality.txt`), V0 cuts and binning |
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
-| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `KsGen.h`), hit-shift classes |
+| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `KsGen.h`), selection of HIJING events (`hijsel.py`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, cluster truth table `EmbTruth.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
 | `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
@@ -207,6 +207,7 @@ One directory per chunk:
 | `side0_<tag>.txt`, `sidex_<tag>.txt` | truth of the embedded particles |
 | `sim0_<tag>.root`, `simx_<tag>.root` | simulated hits before merging |
 | `vtx0_<tag>.txt`, `vtxx_<tag>.txt`, `pairs_<tag>.root` | data vertices of the segment and the pairing of data events with simulated events |
+| `hijsel_<tag>.txt` | HIJING modes: the events of the sample used by the chunk |
 
 Add the chunks and divide numerator by denominator:
 
@@ -359,6 +360,44 @@ The keys in detail:
     segment with at least 6 tracks (of any event). Crossing and position do not depend on the
     vertices of the event; `VTXPICK` and `VTXMINTRK` are not used. The pick is fixed per event.
   - With `XING_X=particle` the job stops (rc 2) for `extra`.
+
+### HIJING modes (O+O)
+
+For O+O runs, `XING_X` can put an event of the official O+O HIJING sample at crossings 1–359. The
+modes are for O+O only: the job stops (rc 2) for a p+p run.
+
+- **`XING_X`:**
+  - `hijing_mb`: one HIJING event.
+  - `hijing_v0`: one HIJING event with at least one trigger particle (`PY_TRIG_PIDS`,
+    `PY_TRIG_PTMIN`, `PY_TRIG_YMAX`, as for `pythia_v0`; `PY_TRIG_ETAMAX` is not used).
+  - `hijing_sig`: a HIJING event plus one decay of the chunk's species from the package generator
+    at the same vertex. `SPECIES` is an open-charm species or `Kshort_hf`; kinematic range, truth
+    and analysis are those of the species.
+  - `hijing_pysig`: a HIJING event plus a PYTHIA8 event that contains the chunk's species, at the
+    same vertex. Species, card and trigger are those of `pythia_sig` (`Dplus`, `Kshort_hf`).
+  - In `hijing_mb` and `hijing_v0`, `SPECIES`/`PTMIN`/`PTMAX`/`YMIN`/`YMAX` are not used, and the
+    chunk makes the outputs of `pythia_mb`: KFParticle, the V0 efficiency and the single-track
+    efficiency of the charged primaries (`PY_TRK_*`), with truth from the Geant4 truth.
+  - Nothing is embedded at crossing 0 in any of the four modes.
+- **`HIJ_CENT`:** centrality class `"lo-hi"` in whole percent, default `"0-100"`. The classes are
+  percentiles of the sample's impact-parameter distribution (`config/hijing_oo_centrality.txt`,
+  from 100,000 events). They are generator-level classes, not the centrality of the data.
+- **`HIJ_B`:** impact-parameter range `"bmin-bmax"` in fm, used instead of `HIJ_CENT` when set.
+- **`HIJ_DIR`:** directory of the HepMC sample. Default
+  `/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO` (100 files, 0–15 fm).
+- **Placement:** `PY_PLACE` as for the PYTHIA modes, but the default is `extra` (an additional
+  collision).
+- **Events of a chunk:** `sim/hijsel.py` reads the sample from a file and an offset that follow
+  from run, segment and chunk, and keeps the first events in the class (and with the trigger).
+  The list is saved as `hijsel_<tag>.txt` (file, event, impact parameter, charged multiplicity
+  in |η| < 1.1, trigger particles).
+- **Simulation:** the events go through the HIJING flip and Fermi-motion afterburners, as in the
+  official O+O production; no flow and no added strangeness. Strange hadrons are left to Geant4
+  to decay. In `hijing_pysig` the afterburners act on the HIJING event only.
+- **Chunk tag:** `wHJmb`, `wHJv0`, `wHJsig<species>` or `wHJpy<species>`, followed by the class
+  (`c0t10` for `HIJ_CENT="0-10"`, `b…` for `HIJ_B`), e.g. `wHJmbc0t1082690_s00912_c0`.
+- **`EMBTRUTH`** is not available in these modes (the job stops, as for the PYTHIA modes).
+- **Status:** tested with 5-event chunks of run 82690 (2026-12-28). No efficiency is quoted yet.
 
 ### Reference samples
 
@@ -536,7 +575,8 @@ inputs. A mismatch gives a charge-asymmetric pT bias (π⁺ up, π⁻ down).
   sequence of [Preparing a run that is not in the list](#preparing-a-run-that-is-not-in-the-list),
   with `config/prep_oo_ana591.cfg` (`SYSTEM=oo`) in place of `prep_pp_ana591.cfg` and
   `run/mklist.sh RUN STEP NCHUNK oo` for the segment lists. With `SYSTEM=auto` (default of
-  `emb.cfg`) a job finds the O+O data by itself; the PYTHIA modes are p+p only. Check with π± chunks
+  `emb.cfg`) a job finds the O+O data by itself; the PYTHIA modes are p+p only, the
+  [HIJING modes](#hijing-modes-oo) are for O+O. Check with π± chunks
   of 200 events (8 chunks for 82690, 7 for 82702): matched fraction 0.810 at crossing 0 and 0.751 at
   crossings 1–359 for 82690, 0.722 and 0.718 for 82702 (p+p runs: 0.84–0.86 and 0.79–0.80);
   data-matched merge shift 8.5–8.6 and 8.6–8.7; charge-odd pT bias above 2 GeV/c −0.08 ± 0.18% and

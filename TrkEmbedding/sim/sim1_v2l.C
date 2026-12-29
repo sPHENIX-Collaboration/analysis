@@ -46,6 +46,15 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
       getenv("SIMPYTHIA")
           ? getenv("SIMPYTHIA")
           : "";  // [emb-py] "MB": PYTHIA8 inelastic (sample (d) card); "V0": same with the sample (d) V0/cascade trigger
+  const char* hij =
+      getenv("SIMHIJING");  // [emb-hij] HepMC file with the HIJING events selected for the chunk (sim/hijsel.py)
+  if (hij)
+  {
+    Input::HEPMC = true;
+    INPUTHEPMC::filename = hij;
+    std::cout << "SIM1 HIJING events from " << hij << (py.empty() ? "" : " + PYTHIA8 ") << py
+              << (py.empty() && getenv("SIMDPLUS") ? " + decay generator" : "") << std::endl;
+  }
   if (!py.empty())
   {
     Input::SIMPLE = false;
@@ -117,6 +126,12 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
       Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
     std::cout << "SIM1 PYTHIA8 " << py << " card " << PYTHIA8::config_file[0] << std::endl;
   }
+  else if (hij && !getenv("SIMDPLUS"))
+  {  // [emb-hij] XING_X=hijing_mb / hijing_v0: the HIJING event alone
+    Input::SIMPLE = false;
+    Input::VERBOSITY = 0;
+    InputInit();
+  }
   else if (getenv("SIMDPLUS") && getenv("SIMDMODE") && std::string(getenv("SIMDMODE")) == "ks")
   {  // [emb-hf] species Kshort_hf: one K0S -> pi+ pi- per event, pT flat in SIMPTMIN..SIMPTMAX, |y| < SIMYMAX
     Input::SIMPLE = false;
@@ -183,6 +198,20 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
       se->registerSubsystem(
           new VtxSetter(gen, getenv("SIMVTXFILE")));  // [emb-prod] data-event vertices; must run before the generator
   }
+  if (hij)
+  {  // [emb-hij] afterburners of the official O+O production (MDC2 submit/OO_0_15fm/pass1: HIJING flip, Fermi motion).
+    // Registered here, before the generators: the HepMC reader has already put the HIJING event on the node tree, a
+    // PYTHIA8 signal event is not there yet. The standard Fermi-motion module stops the job on an event without
+    // heavy-ion record, and the flip would also turn the PYTHIA event.
+    se->registerSubsystem(new HIJINGFlipAfterburner());
+    se->registerSubsystem(new FermimotionAfterburner());
+    // the HIJING event goes to the same target vertex as the signal
+    if (getenv("SIMVTXFILE"))
+      se->registerSubsystem(
+          new VtxSetterNext(INPUTMANAGER::HepMCInputManager, getenv("SIMVTXFILE"), INPUTHEPMC::EmbedId));
+    else
+      Input::ApplysPHENIXBeamParameter(INPUTMANAGER::HepMCInputManager);
+  }
   InputRegister();
   if (py == "DP")  // [emb-hf] truth of the PYTHIA signal events; must run after the generator
     se->registerSubsystem(new PyDTruth(getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",
@@ -236,7 +265,10 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
   Intt_Cells();
   TPC_Cells();
   Micromegas_Cells();
-  se->registerInputManager(new Fun4AllDummyInputManager("JADE"));
+  if (hij)
+    InputManagers();  // [emb-hij] registers the HepMC reader and opens the file
+  else
+    se->registerInputManager(new Fun4AllDummyInputManager("JADE"));
   auto* o = new Fun4AllDstOutputManager("SIMOUT", out);
   for (const char* n : {"Sync", "EventHeader", "G4TruthInfo", "TRKR_HITSET"}) o->AddNode(n);
   if (getenv("EMBTRUTH"))  // [emb-truth] hit -> G4 hit association and the tracker G4 hits, for reco/EmbTruth.h
