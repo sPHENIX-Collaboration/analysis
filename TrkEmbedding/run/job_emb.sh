@@ -511,10 +511,11 @@ case "$VTXMINTRK" in [2-9] | [1-9][0-9]) export EMBVTXMINTRK=$VTXMINTRK ;; *)
   st=2
   ;;
 esac
-# [emb-hf] PY_PLACE: where the PYTHIA event of XING_X=pythia_* is put. vertex (default) = at a data vertex of the event
-#   in crossings 1-359 (ana/vtxdump2.C). extra = as an additional collision (ana/vtxdumppy.C): a filled crossing 1-359
-#   drawn at random, at the position of a random data vertex of the segment with at least 6 tracks.
-[ -n "$HIJ" ] && PY_PLACE=${PY_PLACE:-extra} # [emb-hij] default of the HIJING modes
+# [emb-hf] PY_PLACE: where the generator event of XING_X=pythia_* / hijing_* is put. extra (default of these modes) = as
+#   an additional collision (ana/vtxdumppy.C): a filled crossing 1-359 drawn at random, at the position of a random data
+#   vertex of the segment with at least 6 tracks. vertex = at a data vertex of the event in crossings 1-359
+#   (ana/vtxdump2.C), i.e. on top of a data collision.
+[ -n "$PYM" ] && PY_PLACE=${PY_PLACE:-extra} # default of the PYTHIA and HIJING modes
 PY_PLACE=${PY_PLACE:-vertex}
 VDM=vtxdump2
 case "$PY_PLACE" in

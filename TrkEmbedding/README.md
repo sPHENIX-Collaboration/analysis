@@ -245,7 +245,7 @@ a different file can be passed as the 5th job argument.
 | `XING_X` | `particle` | what is embedded at crossings 1–359 |
 | `PY_CARD` | `Detroit_Tony` | PYTHIA8 card of the PYTHIA modes |
 | `PY_SIG_CARD` | the card of the species | PYTHIA8 card of `pythia_sig` |
-| `PY_PLACE` | `vertex` | where the PYTHIA event is put |
+| `PY_PLACE` | `extra` | where the PYTHIA or HIJING event is put |
 | `EMBNODATA`, `EMBDATAONLY` | off | reference samples (simulation only, data only) |
 | `EMBTRUTH` | off | truth association of the embedded particles: 1 = by clusters, see [Truth association by clusters](#truth-association-by-clusters); 2 = also the official truth maps, 3 = the same with full tracks kept, see [Truth association by the official maps](#truth-association-by-the-official-maps) |
 | `REL_RECO`, `DBTAG` | `ana.591`, 2026p007 | release and CDB tag of pass 2, see [Reconstruction release and CDB tag](#reconstruction-release-and-cdb-tag-pass-2) |
@@ -353,13 +353,16 @@ The keys in detail:
   `pythia8_MB_Detroit_K0S_pipi.cfg` (`Kshort_hf`). A card given here is added to the chunk tag.
   `PY_CARD` is not used in this mode.
 - **`PY_PLACE`:** where the PYTHIA event of any `pythia_*` mode is put.
-  - `vertex` (default): at a data vertex of the event in crossings 1–359, picked as for a
-    particle (`VTXPICK`, `VTXMINTRK`).
-  - `extra`: as an additional collision (`ana/vtxdumppy.C`). The crossing is drawn uniformly
-    among the filled bunches in 1–359, the position is that of a random data vertex of the
-    segment with at least 6 tracks (of any event). Crossing and position do not depend on the
+  - `extra` (default): as an additional collision (`ana/vtxdumppy.C`). The crossing is drawn
+    uniformly among the filled bunches in 1–359, the position is that of a random data vertex of
+    the segment with at least 6 tracks (of any event). Crossing and position do not depend on the
     vertices of the event; `VTXPICK` and `VTXMINTRK` are not used. The pick is fixed per event.
-  - With `XING_X=particle` the job stops (rc 2) for `extra`.
+    The vertex of the PYTHIA event is then found from its own tracks, as for a real collision.
+  - `vertex`: on top of a data collision, at a data vertex of the event in crossings 1–359,
+    picked as for a particle (`VTXPICK`, `VTXMINTRK`). The data collision adds a second
+    underlying event at the same point.
+  - `vertex` was the default until 2026-12-28: samples made before without the key used it.
+  - With `XING_X=particle` the key is not used; the job stops (rc 2) for an explicit `extra`.
 
 ### HIJING modes (O+O)
 
@@ -385,7 +388,7 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
 - **`HIJ_B`:** impact-parameter range `"bmin-bmax"` in fm, used instead of `HIJ_CENT` when set.
 - **`HIJ_DIR`:** directory of the HepMC sample. Default
   `/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO` (100 files, 0–15 fm).
-- **Placement:** `PY_PLACE` as for the PYTHIA modes, but the default is `extra` (an additional
+- **Placement:** `PY_PLACE` as for the PYTHIA modes; the default is `extra` (an additional
   collision).
 - **Events of a chunk:** `sim/hijsel.py` reads the sample from a file and an offset that follow
   from run, segment and chunk, and keeps the first events in the class (and with the trigger).
@@ -1069,7 +1072,7 @@ sample that does not set it.
     [Open charm](#open-charm). The V0 and single-track efficiencies of the other PYTHIA modes are
     not made.
   - Chunk tag `wPYsig<species><run>_s<seg>_c<chunk>`.
-- **`PY_PLACE=extra`:** the PYTHIA event as an additional collision, see
+- **`PY_PLACE=extra`** (the default): the PYTHIA event as an additional collision, see
   [PYTHIA mode](#pythia-mode). The heavy-flavour samples use it together with `pythia_sig`.
 
 **Test.** 25-event chunks of run 81556, segment 109, made with the pass-1 seeds of the
