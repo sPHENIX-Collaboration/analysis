@@ -1,6 +1,6 @@
 // [lfv0-cutsys17] cutsys6.C for ana591_2026p007 (17 CV::PB bins), user decision 12-29 "cut variations: yes":
-//  - daughter pT: nominal 0.15 GeV/c (CV_PTDAU of the set), tight 0.20; no loose variation (0.15 is the KFParticle production
-//    threshold, there are no candidates below it). Other cuts as cutsys6.C.
+//  - daughter pT (user 12-29): nominal 0.20 GeV/c, tight 0.25, loose 0.15 (CS17_PT* macros; the first 12-29 run used 0.15 / 0.20 / none).
+//    Other cuts as cutsys6.C.
 //  - thin bins pooled: a bin whose nominal embedding effective entries (I^2/V) < NMIN (30) or whose nominal data signal is below
 //    5 times its error is pooled with its upper neighbours (lower at the top) until both hold; the pooled result is printed for every
 //    bin of the pool ("pool lo-hi"). Lambda / Lambda-bar bins below 0.4 GeV/c are skipped (not filled).
@@ -13,9 +13,14 @@
 #include <TFile.h>
 #include <TH1D.h>
 #include <sstream>
+#ifndef CS17_PTN
+#define CS17_PTN 0.20
+#define CS17_PTT 0.25
+#define CS17_PTL 0.15
+#endif
 struct CutDef { const char* var; bool ge; double nom, tight, loose; };  // loose < 0 for "ge" cuts with no loose variation: skipped
 const std::vector<CutDef> CUTS = {
-  {"dcapv", true, 0.02, 0.03, 0.013}, {"ptd", true, 0.15, 0.20, -1}, {"tpc", true, 19.5, 24.5, 14.5}, {"dca12", false, 0.025, 0.015, 0.04},
+  {"dcapv", true, 0.02, 0.03, 0.013}, {"ptd", true, CS17_PTN, CS17_PTT, CS17_PTL}, {"tpc", true, 19.5, 24.5, 14.5}, {"dca12", false, 0.025, 0.015, 0.04},
   {"dca12xy", false, 1.25, 0.8, 2.0}, {"omdira", false, 0.01, 0.005, 0.02}, {"vvol", false, 1e-7, 5e-8, 2e-7}, {"svd", false, -0.15, -0.3, -0.05}};
 const double NMIN = 30, ZMIN = 5;
 static int vidx(const char* n) { for (size_t v = 0; v < CV::VARS.size(); v++) if (std::string(CV::VARS[v].name) == n) return v; return -1; }
@@ -24,7 +29,7 @@ static void passint(TH1* h, bool ge, double c, double& I, double& V) { I = V = 0
   int a = ge ? ib : 0, b = ge ? n + 1 : ib - 1; for (int i = a; i <= b; i++) { I += h->GetBinContent(i); V += pow(h->GetBinError(i), 2); } }
 void cutsys17(const char* fk, const char* fl, const char* embdir, const char* embper) {
   TFile* FD[2] = {TFile::Open(fk), TFile::Open(fl)}; std::vector<TFile*> FE[2]; { std::stringstream ss(embper); std::string p; while (ss >> p) for (int k = 0; k < 2; k++) { std::string q = p; size_t a = q.find("@"); if (a != std::string::npos) q.replace(a, 1, k ? "x" : "0"); FE[k].push_back(TFile::Open(Form("%s/cv_%s.root", embdir, q.c_str()))); } }
-  const char* XN[2] = {"x0", "x1"}; printf("CUTSYS17 daughter pT nominal %.2f tight %.2f (no loose); pooling NMIN %.0f emb neff, data S > %.0f err\n", CUTS[1].nom, CUTS[1].tight, NMIN, ZMIN);
+  const char* XN[2] = {"x0", "x1"}; printf("CUTSYS17 daughter pT nominal %.2f tight %.2f loose %.2f; pooling NMIN %.0f emb neff, data S > %.0f err\n", CUTS[1].nom, CUTS[1].tight, CUTS[1].loose, NMIN, ZMIN);
   static double SY[2][3][CV::NB + 1][16], DL[2][3][CV::NB + 1][16][2], SG[2][3][CV::NB + 1][16][2];
   for (int k = 0; k < 2; k++) for (int s = 0; s < 3; s++) { TFile* F = FD[s ? 1 : 0]; const double (*W)[2] = s ? CV::WL : CV::WK;
     double WS = W[0][1] - W[0][0], WLw = W[1][1] - W[1][0], WR = W[2][1] - W[2][0], mS = (W[0][0] + W[0][1]) / 2, mL = (W[1][0] + W[1][1]) / 2, mR = (W[2][0] + W[2][1]) / 2;
