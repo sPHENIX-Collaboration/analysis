@@ -34,7 +34,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 |---|---|
 | `config/` | `emb.cfg` (default configuration), `prep_pp_ana591.cfg`, `prep_oo_ana591.cfg` (configuration of the per-run preparation, p+p and O+O), PYTHIA8 cards, centrality classes of the O+O HIJING sample (`hijing_oo_centrality.txt`), V0 cuts and binning |
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
-| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `KsGen.h`), selection of HIJING events (`hijsel.py`), hit-shift classes |
+| `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `PyCharmTruth.h`, `KsGen.h`), selection of HIJING events (`hijsel.py`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, cluster truth table `EmbTruth.h`, truth nodes and maps `EmbTruthNodes.h` and `EmbTruthMaps.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
 | `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
 | `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
@@ -331,8 +331,8 @@ The keys in detail:
   - `pythia_mb`: a PYTHIA8 inelastic p+p event at 200 GeV.
   - `pythia_v0`: a PYTHIA8 event with at least one trigger particle.
   - In `pythia_mb` and `pythia_v0`, strange hadrons are left to Geant4 to decay.
-  - `pythia_sig`: a PYTHIA8 event that contains the chunk's species (`Dplus` or `Kshort_hf`),
-    decayed by PYTHIA. It is the one PYTHIA mode that uses `SPECIES`; see
+  - `pythia_sig`: a PYTHIA8 event that contains the chunk's species (`Dplus`, `D0`, `Ds`, `Lc`,
+    `Dstar` or `Kshort_hf`), decayed by PYTHIA. It is the one PYTHIA mode that uses `SPECIES`; see
     [Samples of the heavy-flavour analyses](#samples-of-the-heavy-flavour-analyses).
 - **`PY_CARD`:** the PYTHIA8 card for `pythia_*`.
   - `Detroit_Tony` (default): `config/pythia8_MB_Detroit_Tony_K0decay.cfg`, the Detroit tune.
@@ -349,8 +349,9 @@ The keys in detail:
 - **`PY_TRK_PTMIN`, `PY_TRK_PTMAX`, `PY_TRK_YMAX`:** the range of charged primaries counted in the
   PYTHIA single-track efficiency. Default 0.2–6 GeV/c, |y| < 1.1.
 - **`PY_SIG_CARD`:** the card of `pythia_sig`, a file in `config/` or an absolute path. Default:
-  the card of the species, `pythia8_MB_Detroit_Dpm_Kpipi.cfg` (`Dplus`) or
-  `pythia8_MB_Detroit_K0S_pipi.cfg` (`Kshort_hf`). A card given here is added to the chunk tag.
+  the card of the species, listed in
+  [Samples of the heavy-flavour analyses](#samples-of-the-heavy-flavour-analyses). A card given
+  here is added to the chunk tag.
   `PY_CARD` is not used in this mode.
 - **`PY_PLACE`:** where the PYTHIA event of any `pythia_*` mode is put.
   - `extra` (default): as an additional collision (`ana/vtxdumppy.C`). The crossing is drawn
@@ -377,7 +378,7 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
     at the same vertex. `SPECIES` is an open-charm species or `Kshort_hf`; kinematic range, truth
     and analysis are those of the species.
   - `hijing_pysig`: a HIJING event plus a PYTHIA8 event that contains the chunk's species, at the
-    same vertex. Species, card and trigger are those of `pythia_sig` (`Dplus`, `Kshort_hf`).
+    same vertex. Species, card and trigger are those of `pythia_sig`.
   - In `hijing_mb` and `hijing_v0`, `SPECIES`/`PTMIN`/`PTMAX`/`YMIN`/`YMAX` are not used, and the
     chunk makes the outputs of `pythia_mb`: KFParticle, the V0 efficiency and the single-track
     efficiency of the charged primaries (`PY_TRK_*`), with truth from the Geant4 truth.
@@ -1059,13 +1060,24 @@ sample that does not set it.
     lines are those of the charm species.
 - **`XING_X=pythia_sig`:** one PYTHIA8 p+p event with the chunk's species at crossings 1–359,
   nothing at crossing 0.
-  - `SPECIES` must be `Dplus` or `Kshort_hf`; with another species the job stops (rc 2).
-  - **Trigger:** a D± (or a K0S) with pT > `PY_TRIG_PTMIN` and |y| < `PY_TRIG_YMAX`.
-    `PY_TRIG_PIDS` and `PY_TRIG_ETAMAX` are not used.
-  - **Card** (`PY_SIG_CARD`): by default `config/pythia8_MB_Detroit_Dpm_Kpipi.cfg` (Detroit tune,
-    D± forced into Kππ) or `config/pythia8_MB_Detroit_K0S_pipi.cfg` (Detroit tune, K0S decayed by
-    PYTHIA into π⁺π⁻). PYTHIA decays the signal particle, not Geant4.
-  - **Truth** from the PYTHIA event record (`sim/PyDTruth.h`, `PyKsTruth` of `sim/KsGen.h`):
+  - `SPECIES` must be `Dplus`, `D0`, `Ds`, `Lc`, `Dstar` or `Kshort_hf`; with another species the
+    job stops (rc 2).
+  - **Trigger:** the signal particle (either charge) with pT > `PY_TRIG_PTMIN` and |y| <
+    `PY_TRIG_YMAX`. `PY_TRIG_PIDS` and `PY_TRIG_ETAMAX` are not used.
+  - **Card** (`PY_SIG_CARD`): by default the card of the species, all with the Detroit tune and the
+    signal particle forced into one channel. PYTHIA decays it, not Geant4.
+
+    | `SPECIES` | card | forced decay |
+    |---|---|---|
+    | `Dplus` | `config/pythia8_MB_Detroit_Dpm_Kpipi.cfg` | D± → K∓π±π± |
+    | `D0` | `config/pythia8_MB_Detroit_D0_Kpi.cfg` | D⁰ → K∓π± |
+    | `Ds` | `config/pythia8_MB_Detroit_Ds_phipi.cfg` | Ds± → φπ±, and every φ → K⁺K⁻ |
+    | `Lc` | `config/pythia8_MB_Detroit_Lc_pKpi.cfg` | Λc± → pK∓π± |
+    | `Dstar` | `config/pythia8_MB_Detroit_Dstar_D0pi.cfg` | D*± → D⁰π±, and every D⁰ → K∓π± |
+    | `Kshort_hf` | `config/pythia8_MB_Detroit_K0S_pipi.cfg` | K0S → π⁺π⁻ |
+
+  - **Truth** from the PYTHIA event record (`sim/PyDTruth.h` for `Dplus`, `sim/PyCharmTruth.h` for
+    `D0`, `Ds`, `Lc` and `Dstar`, `PyKsTruth` of `sim/KsGen.h` for `Kshort_hf`):
     `sidex_<tag>.txt` with one signal particle per event in the layout of the single-particle side
     files, and `truthx_<tag>.txt` with the charged final-state particles of the event (π, K, p,
     e, μ with pT > 0.1 GeV/c and |η| < 1.5) and one summary line per event.

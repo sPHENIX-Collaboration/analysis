@@ -218,8 +218,9 @@ CR2ALICE)
   PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9)
   ;;
 esac
-# [emb-hf] XING_X=pythia_sig: a PYTHIA8 event that contains the chunk's species (Dplus or Kshort_hf), decayed by PYTHIA
-#   as the card says; truth from the event record (sim/PyDTruth.h, sim/KsGen.h), analysis as for the species. The card
+# [emb-hf] XING_X=pythia_sig: a PYTHIA8 event that contains the chunk's species (Dplus, D0, Ds, Lc, Dstar or Kshort_hf),
+#   decayed by PYTHIA as the card says; truth from the event record (sim/PyDTruth.h, sim/PyCharmTruth.h, sim/KsGen.h),
+#   analysis as for the species. The card
 #   is PY_SIG_CARD (default: the card of the species in config/), not PY_CARD.
 PYSIG=""
 if [ "$PYM" = SIG ]; then
@@ -229,13 +230,33 @@ if [ "$PYM" = SIG ]; then
       PYTP="411 -411"
       PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_Dpm_Kpipi.cfg}
       ;;
+    D0)
+      PYSIG=D0
+      PYTP="421 -421"
+      PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_D0_Kpi.cfg}
+      ;;
+    Ds)
+      PYSIG=DS
+      PYTP="431 -431"
+      PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_Ds_phipi.cfg}
+      ;;
+    Lc)
+      PYSIG=LC
+      PYTP="4122 -4122"
+      PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_Lc_pKpi.cfg}
+      ;;
+    Dstar)
+      PYSIG=DST
+      PYTP="413 -413"
+      PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_Dstar_D0pi.cfg}
+      ;;
     Kshort_hf)
       PYSIG=KS
       PYTP="310"
       PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_K0S_pipi.cfg}
       ;;
     *)
-      echo "EMBJOB STOP: XING_X=pythia_sig needs SPECIES Dplus or Kshort_hf (got '$SPN' in $CFG)"
+      echo "EMBJOB STOP: XING_X=pythia_sig needs SPECIES Dplus, D0, Ds, Lc, Dstar or Kshort_hf (got '$SPN' in $CFG)"
       exit 2
       ;;
   esac
@@ -691,7 +712,7 @@ for k in $SIMK; do
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM >/dev/null 2>&1
     mkdir s$k
     cd s$k
-    cp $T/sim/sim1_v2l.C $T/sim/V0DecayGen.h $T/sim/DDecayGen3.h $T/sim/KsGen.h $T/sim/PyDTruth.h $T/sim/SiG4Shift.h $T/sim/TpcG4Shift.h $T/sim/G4Setup_sPHENIX.C $T/sim/VtxSetter.h .
+    cp $T/sim/sim1_v2l.C $T/sim/V0DecayGen.h $T/sim/DDecayGen3.h $T/sim/KsGen.h $T/sim/PyDTruth.h $T/sim/PyCharmTruth.h $T/sim/SiG4Shift.h $T/sim/TpcG4Shift.h $T/sim/G4Setup_sPHENIX.C $T/sim/VtxSetter.h .
     export SIMRUN=$RUN SIMDIST=1 SIMVTXFILE=$WK/v${k}_chunk.txt SIMDISTFILE=$DIST SIMONLY=$PID SIMPTMIN=$PT0 SIMPTMAX=$PT1 SIMYMIN=$Y0 SIMYMAX=$Y1 SIMV0LXY=$LXY
     OUT=$S0
     SD=$SEED
@@ -736,7 +757,7 @@ for k in $SIMK; do
     echo $rc >$WK/rc_sim$k
     echo "PASS1 $k rc $rc wall $(($(date +%s) - t1)) s release $REL_SIM"
     grep -m7 "V0DECAYGEN\|DDECAYGEN3\|SIG4SHIFT\|TPCG4SHIFT\|SIM1 run\|SIM1 PYTHIA8\|SIM1 HIJING\|SIM1 static" log_sim.txt | cut -c1-220
-    grep -a "PYDTRUTH events\|PYKSTRUTH events\|KSDECAYGEN events\|SIM1 single" log_sim.txt | tail -2 | cut -c1-420 # [emb-hf]
+    grep -a "PYDTRUTH events\|PYCHARMTRUTH events\|PYKSTRUTH events\|KSDECAYGEN events\|SIM1 single" log_sim.txt | tail -2 | cut -c1-420 # [emb-hf]
     [ -n "$HIJ" ] && grep -a "VTXSETTER events" log_sim.txt | tail -2 | cut -c1-300
     grep -m3 "error:\|Break" log_sim.txt
     if [ $rc != 0 ]; then # crash diagnostics: last event processed and the stack trace

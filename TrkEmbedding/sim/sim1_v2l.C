@@ -3,6 +3,7 @@
 //   SIMPYTHIA=DP / KS: PYTHIA8 event with a D+- / K0S (pT > SIMPYTRIG_PTMIN, |y| < SIMPYTRIG_YMAX) decayed by PYTHIA
 //   (card SIMPYCARD), truth side file SIMV0SIDE and truth file SIMPYTRUTH from the event record (PyDTruth.h, KsGen.h
 //   PyKsTruth). From the heavy-flavour chain (sim1_emb9.C, sim1_ks.C).
+// [emb-pysig] SIMPYTHIA=D0 / DS / LC / DST: the same with a D0, Ds+-, Lambda_c+- or D*+- (truth by PyCharmTruth.h).
 // [emb-v2l] sim1_2v.C + SIMRUN (run number for CDB/readout, default 79516) + SIMV0LXY: hand-decayed V0 with L_xy <=
 //   SIMV0LXY cm (V0DecayGen.h, truth side file SIMV0SIDE)
 // [emb-2v] copy of sim1_shift.C with SIMONLY=<pid> (one V0 per event)
@@ -18,11 +19,12 @@
 #include <ffamodules/CDBInterface.h>
 #include "VtxSetter.h"
 #include "V0DecayGen.h"
-#include "DDecayGen3.h"  // [emb-charm]  // [emb-v2l]
-#include "PyDTruth.h"    // [emb-hf] truth of PYTHIA D+- events
-#include "KsGen.h"       // [emb-hf] KsDecayGen, PyKsTruth
-#include "SiG4Shift.h"   // [emb-shift] hit shift
-#include "TpcG4Shift.h"  // [emb-align] TPC hit shift for an aligned-TPC reconstruction tag
+#include "DDecayGen3.h"    // [emb-charm]  // [emb-v2l]
+#include "PyDTruth.h"      // [emb-hf] truth of PYTHIA D+- events
+#include "KsGen.h"         // [emb-hf] KsDecayGen, PyKsTruth
+#include "PyCharmTruth.h"  // [emb-pysig] truth of PYTHIA D0, Ds, Lambda_c, D*+- events
+#include "SiG4Shift.h"     // [emb-shift] hit shift
+#include "TpcG4Shift.h"    // [emb-align] TPC hit shift for an aligned-TPC reconstruction tag
 #include <phpythia8/PHPy8ParticleTrigger.h>
 R__LOAD_LIBRARY(libPHPythia8.so)
 R__LOAD_LIBRARY(libphhepmc.so)  // [emb-hf] event record for PyDTruth / PyKsTruth
@@ -119,6 +121,21 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
       INPUTGENERATOR::Pythia8[0]->set_trigger_OR();
       std::cout << "SIM1 PYTHIA8 " << (py == "DP" ? "D+-" : "K0S") << " trigger pT>" << tpt << " |y|<" << ty
                 << std::endl;
+    }
+    if (py == "D0" || py == "DS" || py == "LC" || py == "DST")
+    {  // [emb-pysig] XING_X=pythia_sig with D0, Ds, Lambda_c, D*+-: events with the signal particle; the card lets PYTHIA decay it
+      const int tid = py == "D0" ? 421 : (py == "DS" ? 431 : (py == "LC" ? 4122 : 413));
+      const double tpt = getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5,
+                   ty = getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1;
+      auto* t = new PHPy8ParticleTrigger("Charmtrigger");
+      t->SetPtLow(tpt);
+      t->SetYHighLow(ty, -ty);
+      t->SetStableParticleOnly(false);
+      t->AddParticles(tid);
+      t->AddParticles(-tid);
+      INPUTGENERATOR::Pythia8[0]->register_trigger(t);
+      INPUTGENERATOR::Pythia8[0]->set_trigger_OR();
+      std::cout << "SIM1 PYTHIA8 trigger on pid +-" << tid << " pT>" << tpt << " |y|<" << ty << std::endl;
     }
     if (getenv("SIMVTXFILE"))
       se->registerSubsystem(new VtxSetterPy(INPUTGENERATOR::Pythia8[0], getenv("SIMVTXFILE")));
@@ -218,6 +235,12 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
                                        getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "dtruth.txt",
                                        getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 1.5,
                                        getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1));
+  if (py == "D0" || py == "DS" || py == "LC" || py == "DST")  // [emb-pysig]
+    se->registerSubsystem(new PyCharmTruth(py == "D0" ? "d0" : (py == "DS" ? "ds" : (py == "LC" ? "lc" : "dstar")),
+                                           getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",
+                                           getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "dtruth.txt",
+                                           getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5,
+                                           getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1));
   if (py == "KS")
     se->registerSubsystem(new PyKsTruth(getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "ksside.txt",
                                         getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "kstruth.txt",
