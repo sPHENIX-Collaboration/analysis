@@ -1,13 +1,13 @@
 # CentralitySkimmer
 
 Makes a small tree with centrality information from the calorimeter DSTs, one row per trigger, to be joined to
-any other tree of the same run that stores the GL1 BCO (for example the `Collect` trees).
+any other tree of the same run that stores the GL1 BCO (for example the [`Collect`](https://github.com/sPHENIX-Collaboration/analysis/tree/master/Collect) trees).
 
 ## Why
 
 The MBD, sEPD and ZDC DSTs have one value per channel per trigger, with no data for the other bunch crossings of a
 streaming readout frame. So centrality from detectors outside the Si+TPC acceptance exists only for the
-**triggered crossing (crossing = 0)** of tracks reconstructed in streaming mode.
+**triggered crossing (crossing = 0)**.
 
 ## Method
 
@@ -19,7 +19,7 @@ centrality can be redone from the tree if the calibrations change.
 
     root -b -q 'Fun4All_CentralitySkimmer.C(0,"DST_CALOFITTING_...root","DST_ZDC_RAW_...root","cent.root","2026p007","OO")'
 
-The first argument is the number of events (0 = all). The species ("OO", "AuAu" or "pp") sets the cuts of the
+The first argument is the number of events (0 = all). The species ("pp", "OO" or "AA", where AA is Au+Au) sets the cuts of the
 `MinimumBiasClassifier`. Build with `sh do_build.sh` (needs `$MYINSTALL`).
 
 ## Tree `centTree`

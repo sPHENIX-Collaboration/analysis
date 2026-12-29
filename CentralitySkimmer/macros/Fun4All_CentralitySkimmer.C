@@ -36,7 +36,7 @@ R__LOAD_LIBRARY(libmbd.so)
 R__LOAD_LIBRARY(libzdcinfo.so)
 R__LOAD_LIBRARY(libcentralityskimmer.so)
 
-// species: "OO", "AuAu" or "pp"
+// species: "pp", "OO" or "AA" (Au+Au)
 void Fun4All_CentralitySkimmer(const int nEvents, const std::string &caloFile, const std::string &zdcFile,
                                const std::string &outFile, const std::string &dbtag, const std::string &species = "OO",
                                const int nSkip = 0, const bool minBiasOnly = false)
@@ -51,7 +51,7 @@ void Fun4All_CentralitySkimmer(const int nEvents, const std::string &caloFile, c
     gSystem->Exit(1);
   }
   MinimumBiasInfo::SPECIES spec = MinimumBiasInfo::SPECIES::OO;
-  if (species == "AuAu") spec = MinimumBiasInfo::SPECIES::AUAU;
+  if (species == "AA") spec = MinimumBiasInfo::SPECIES::AUAU;
   else if (species == "pp") spec = MinimumBiasInfo::SPECIES::PP;
   else if (species != "OO")
   {
