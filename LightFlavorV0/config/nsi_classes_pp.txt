@@ -1,0 +1,10 @@
+# p+p silicon-seed class thresholds of the friend trees (prod/fill/join_nss3.C), copy of LightFlavorRatios hermes_tmp/nsiseeds2/v3/res/classes_data.txt
+# (ana581_2026p005 data percentiles); the nominal classes use line DD = 5 7 9 11 14 17, the same edges as macros/effcls4.C and vtxcls.C.
+# nsiseeds3 class thresholds (data); t_k = lowest count of class k=1..6 (classes 0..6 = 70-100%, 50-70%, 30-50%, 20-30%, 10-20%, 5-10%, 0-5%)
+DD 5 7 9 11 14 17
+DDT 4 6 8 10 12 15
+DDL 5 7 10 12 15 19
+nom 8 12 18 22 31 40
+T 6 10 14 18 25 32
+L 9 13 20 25 35 45
+DB 5 7 9 11 14 17

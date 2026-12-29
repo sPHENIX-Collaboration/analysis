@@ -1,0 +1,17 @@
+# Friend trees and data fills from the merged data-stage files (prod/fill/job_fill.sh): one Condor job = n lines of the data-stage job
+# list, all of one run. Submit with   scripts/prod_submit.sh fill <queue list> JOBS=<data-stage job list> [WHAT=<subset>]
+# (queue list lines "first n": prod/fill/mklist_fill.sh). A job only reads the merged files and writes new files: an evicted job
+# starts again (no PeriodicHold).
+Universe           = vanilla
+Executable         = $(PKG)/prod/fill/job_fill.sh
+Arguments          = $(JOBS) $(first) $(n)
+environment        = "LFV0_PKG=$(PKG) LFV0_SET=$(SET) FILL_WHAT=$(WHAT:all)"
+Output             = $(LOGDIR)/fill_$(first).out
+Error              = $(LOGDIR)/fill_$(first).err
+Log                = /tmp/log_$ENV(USER)/lfv0_fill.log
+request_memory     = $(MEM:3GB)
+request_cpus       = 1
+request_disk       = $(DISK:3GB)
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+Queue first, n from $(LST)

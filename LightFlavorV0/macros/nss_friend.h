@@ -17,6 +17,8 @@ inline std::string nss_friend_path(std::string s)
   if (p != std::string::npos) s.replace(p, d.size(), "/PolyseedDatasetNN_u02/nsiseeds3_tables/");
   else if ((p = s.find("/PolyseedDatasetNN_u02_runs/run_")) != std::string::npos) s.replace(p, 32, "/PolyseedDatasetNN_u02_runs/nsiseeds3_tables/run_");
   else if ((p = s.find(m)) != std::string::npos) s.replace(p, m.size(), "/SIM/pp/analysis/LightFlavorRatios/hermes_tmp/nsiseeds2/v4/mc_out/friends/");
+  // [lfv0-merged] package data stage: .../merged/<kind>_reco/X.root -> .../merged/friends/<kind>_reco/nss_X.root (prod/fill/job_fill.sh)
+  else if ((p = s.find("/merged/pipi_reco/")) != std::string::npos || (p = s.find("/merged/ppi_reco/")) != std::string::npos) s.insert(p + 8, "friends/");
   else return "";
   size_t b = s.rfind('/'); s.insert(b + 1, "nss_");
   return s;

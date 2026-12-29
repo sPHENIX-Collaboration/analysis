@@ -15,7 +15,10 @@
 #include "cuts.h"
 namespace CV {
 double gw = 1;  // [emb-ptw] candidate weight (embedding pT reweighting); 1 for data and sample (d)
-const int NB = 13; const double PB[NB + 1] = {0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.8, 2.1, 2.4, 4.0};
+// [lfv0-pblow] bins of the cut variations, mass-window fractions and PID efficiency: from 0.2 GeV/c (ana581_2026p005: NB = 13, from 0.6).
+// Store / Eval::fill use a species only from its lowest spectrum edge (CV_PTKMIN, CV_PTLMIN below): the bins under it stay empty.
+// macros/pid7eff.h tables are indexed by these bins: a table made with the 13 old bins must not be used with this header.
+const int NB = 17; const double PB[NB + 1] = {0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.8, 2.1, 2.4, 4.0};
 const char* SPN[3] = {"K_S0", "Lambda0", "Lambda0bar"};
 // mass windows [GeV/c^2]: signal, left sideband, right sideband
 const double WK[3][2] = {{0.475, 0.520}, {0.40, 0.42}, {0.58, 0.64}};
@@ -54,8 +57,7 @@ inline double etadau_max() { const char* e = getenv("CV_ETADAU"); return e && *e
 // [lfv0-ptd] daughter pT cut: both daughters pT > CV_PTDAU GeV/c (env; unset = 0.2, the value of all results so far).
 inline double ptdau_min() { const char* e = getenv("CV_PTDAU"); return e && *e ? atof(e) : 0.2; }
 // [lfv0-ptmin] lowest pT edge of the spectra: K0S CV_PTKMIN (unset = 0.3), Lambda / Lambda-bar CV_PTLMIN (unset = 0.6); multiples of 0.1 GeV/c.
-// Read by effcls4.C (fill and output bins, EFFCLS4_BINS=star). The bins PB above (cut variations, mass-window fractions, PID efficiency)
-// do NOT follow it: they start at 0.6 GeV/c.
+// Read by effcls4.C (fill and output bins, EFFCLS4_BINS=star) and by Eval::fill below (lowest pT of a species in the bins PB above).
 inline double ptk_min() { const char* e = getenv("CV_PTKMIN"); return e && *e ? atof(e) : 0.3; }
 inline double ptl_min() { const char* e = getenv("CV_PTLMIN"); return e && *e ? atof(e) : 0.6; }
 inline bool pid7_ok(double pp, double dp, double pi, double di, double n) {
@@ -90,7 +92,7 @@ struct Eval {
     double x[NF7]; for (size_t i = 0; i < f.size(); i++) x[i] = f[i]->EvalInstance();
     int s = !lam ? 0 : (x[Q1] < 0 && x[Q2] > 0 ? 1 : (x[Q1] > 0 && x[Q2] < 0 ? 2 : -1)); if (spforce >= 0) s = spforce; if (s < 0) return false;
     if (pid7 > 0 && s > 0 && !pid7_ok(x[PM2], x[DE2], x[PM1], x[DE1], pid7)) return false;  // [emb-s7]
-    if (x[PT] < PB[0] || x[PT] >= PB[NB] || fabs(x[Y]) > 0.6) return false; int b = -1; for (int k = 0; k < NB; k++) if (x[PT] >= PB[k] && x[PT] < PB[k + 1]) b = k;
+    if (x[PT] < PB[0] || x[PT] >= PB[NB] || x[PT] < (lam ? ptl_min() : ptk_min()) || fabs(x[Y]) > 0.6) return false; int b = -1; for (int k = 0; k < NB; k++) if (x[PT] >= PB[k] && x[PT] < PB[k + 1]) b = k;
     int r = rforce; const double (*W)[2] = lam ? WL : WK; if (r < 0) { r = -1; for (int k = 0; k < 3; k++) if (x[MASS] >= W[k][0] && x[MASS] < W[k][1]) r = k; }
     double svd = std::hypot(x[SX] - SV_L0_CX, x[SY] - SV_L0_CY) - SV_L0_R0; double vmax = mode == 1 ? 1e-7 / (lam ? MC_VVOL_K_LAMBDA : MC_VVOL_K_K0S) : 1e-7;
     bool pass[NC];
