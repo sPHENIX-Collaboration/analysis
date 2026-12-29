@@ -284,8 +284,10 @@ fi
   exit 2
 } # [emb-charm] DDecayGen3 generates |y| < YMAX
 # [emb-hij] XING_X=hijing_*: O+O HIJING events of the official HepMC sample (HIJ_DIR), selected per chunk by sim/hijsel.py in
-#   a centrality class HIJ_CENT="lo-hi" (percent of the sample's impact-parameter distribution,
-#   config/hijing_oo_centrality.txt) or an impact-parameter range HIJ_B="bmin-bmax" (fm); embedded at crossings 1-359 as an
+#   a centrality class HIJ_CENT="lo-hi" or an impact-parameter range HIJ_B="bmin-bmax" (fm). HIJ_CENTBY=mbd (default): the
+#   class is the MBD centrality of the event in the official simulation of the sample (minimum-bias events only; tables
+#   hijing/hijing_oo_mbd_<NN>.txt.gz of the package or of SHAREDIR, made with prep/hijcent.sh). HIJ_CENTBY=b: percent of the
+#   sample's impact-parameter distribution (config/hijing_oo_centrality.txt). The events are embedded at crossings 1-359 as an
 #   additional collision (PY_PLACE=extra is the default here). hijing_mb: the event alone. hijing_v0: events with a
 #   PY_TRIG_PIDS particle (PY_TRIG_PTMIN, PY_TRIG_YMAX). hijing_sig: + one decay of the chunk's species from the package
 #   generator at the same vertex (open charm, Kshort_hf). hijing_pysig: + a PYTHIA8 event with the species (as
@@ -297,6 +299,8 @@ if [ -n "$HIJ" ]; then
   }
   HIJ_DIR=${HIJ_DIR:-/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO}
   HIJ_CENT=${HIJ_CENT:-0-100}
+  HIJ_CENTBY=${HIJ_CENTBY:-mbd}
+  HCM=b
   if [ -n "$HIJ_B" ]; then
     HB0=${HIJ_B%-*}
     HB1=${HIJ_B#*-}
@@ -304,9 +308,25 @@ if [ -n "$HIJ" ]; then
   else
     HC0=${HIJ_CENT%-*}
     HC1=${HIJ_CENT#*-}
-    HB0=$(awk -v p="$HC0" '$1 == p {print $2}' $T/config/hijing_oo_centrality.txt)
-    HB1=$(awk -v p="$HC1" '$1 == p {print $2}' $T/config/hijing_oo_centrality.txt)
-    HCL=c${HC0}t${HC1}
+    case $HIJ_CENTBY in
+      b)
+        HB0=$(awk -v p="$HC0" '$1 == p {print $2}' $T/config/hijing_oo_centrality.txt)
+        HB1=$(awk -v p="$HC1" '$1 == p {print $2}' $T/config/hijing_oo_centrality.txt)
+        HCL=c${HC0}t${HC1}
+        ;;
+      mbd)
+        # [emb-cent] the class is cut on the MBD centile of the official simulation, read by sim/hijsel.py; no cut on b
+        HCM=mbd
+        HB0=""
+        HB1=""
+        echo "$HC0 $HC1" | grep -Eq '^[0-9]+ [0-9]+$' && [ $((10#$HC0)) -lt $((10#$HC1)) ] && [ $((10#$HC1)) -le 100 ] && HB0=0 && HB1=99
+        HCL=m${HC0}t${HC1}
+        ;;
+      *)
+        echo "EMBJOB STOP: HIJ_CENTBY must be mbd (MBD centrality of the official simulation) or b (impact parameter), got '$HIJ_CENTBY' in $CFG"
+        exit 2
+        ;;
+    esac
   fi
   [ -n "$HB0" ] && [ -n "$HB1" ] && awk -v a="$HB0" -v b="$HB1" 'BEGIN {exit !(a + 0 < b + 0)}' || {
     echo "EMBJOB STOP: HIJ_CENT must be lo-hi in whole percent (0..100, lo < hi) or HIJ_B bmin-bmax in fm (got HIJ_CENT='$HIJ_CENT' HIJ_B='$HIJ_B' in $CFG)"
@@ -428,6 +448,15 @@ SIMTPCSHIFT=""
 # [emb-shared] maps, segment maps, masks and hit-shift tables: maps/, masks/, tables/ of the package first (files made
 # here), then the shared directory SHAREDIR (util/shared.sh; config key)
 . $T/util/shared.sh
+# [emb-cent] HIJ_CENTBY=mbd: the centile tables of the official simulation of the HIJING sample
+HCD=""
+if [ -n "$HIJ" ] && [ $HCM = mbd ]; then
+  HCD=$(dirname $(shf hijing/hijing_oo_mbd_00.txt.gz))
+  [ -s $HCD/hijing_oo_mbd_00.txt.gz ] || {
+    echo "EMBJOB STOP: HIJ_CENTBY=mbd needs the centile tables hijing/hijing_oo_mbd_<NN>.txt.gz in the package or in $SHAREDIR (HIJ_CENTBY=b selects by impact parameter)"
+    exit 2
+  }
+fi
 for r in $RUN $SR; do
   [ -z "$SIMSHIFT" ] && [ -s $(shf tables/shift_table_${r}_$DBT.txt) ] && SIMSHIFT=$(shf tables/shift_table_${r}_$DBT.txt)
   [ -z "$SIMTPCSHIFT" ] && [ -s $(shf tables/tpc_shift_table_${r}_$DBT.txt) ] && SIMTPCSHIFT=$(shf tables/tpc_shift_table_${r}_$DBT.txt)
@@ -488,7 +517,7 @@ EMB=$(lio_out $OD/emb_$TAG.root)
 echo "EMBJOB $TAG run $RUN seg $SEG chunk $CH events $N skip $SKIP | species $SPN (pid $PID, $KIND) pT $PT0-$PT1 y $Y0..$Y1$([ $KIND = v0 ] && echo " L_xy<=$LXY") | shift $SH seed $SEED host $(hostname)" >$LOG
 [ "$PYM" = SIG ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF) | signal $SPN (pids $PYTP) pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}, decayed by PYTHIA, truth from the event record" >>$LOG
 [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ -z "$HIJ" ] && echo "EMBJOB PYTHIA8 $XX at crossing 1-359, nothing at crossing 0 | card $(basename $PYCF)$([ $PYM = V0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}${PY_TRIG_ETAMAX:+ |eta|<$PY_TRIG_ETAMAX}") | track efficiency range pT $PT0-$PT1 |y|<$Y1" >>$LOG
-[ -n "$HIJ" ] && echo "EMBJOB HIJING $XX at crossing 1-359, nothing at crossing 0 | sample $HIJ_DIR | impact parameter $HB0-$HB1 fm ($([ -n "$HIJ_B" ] && echo HIJ_B || echo "centrality $HIJ_CENT%"))$([ $HIJ = v0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}")$([ $HIJ = sig ] && echo " | + one $SPN decay of the package generator at the same vertex")$([ $HIJ = pysig ] && echo " | + the PYTHIA8 signal event at the same vertex")" >>$LOG
+[ -n "$HIJ" ] && echo "EMBJOB HIJING $XX at crossing 1-359, nothing at crossing 0 | sample $HIJ_DIR | $([ $HCM = mbd ] && echo "MBD centrality $HIJ_CENT% (centile of the official simulation, $HCD)" || echo "impact parameter $HB0-$HB1 fm ($([ -n "$HIJ_B" ] && echo HIJ_B || echo "centrality $HIJ_CENT%"))")$([ $HIJ = v0 ] && echo " | trigger pids ${PY_TRIG_PIDS:-310 3122 -3122} pT>${PY_TRIG_PTMIN:-0.5} |y|<${PY_TRIG_YMAX:-1.1}")$([ $HIJ = sig ] && echo " | + one $SPN decay of the package generator at the same vertex")$([ $HIJ = pysig ] && echo " | + the PYTHIA8 signal event at the same vertex")" >>$LOG
 echo "EMBJOB config $CFG | system $SYS ($SP) | data $CTAG | releases sim $REL_SIM, reco $REL_RECO ($PM + $JM, CDB $DBT), analysis $REL_ANA | dist $DIST | mask $MASK | shift $(basename "$SIMSHIFT") tpcshift $([ -n "$SIMTPCSHIFT" ] && basename $SIMTPCSHIFT || echo none)" >>$LOG
 echo "EMBJOB TPC time-bin shift $SH ($SHSRC)" >>$LOG
 t0=$(date +%s)
@@ -741,7 +770,7 @@ for k in $SIMK; do
       HTR=""
       [ $HIJ = v0 ] && HTR="${PY_TRIG_PIDS:-310 3122 -3122}"
       t1=$(date +%s)
-      python3 $T/sim/hijsel.py ${HL%,} $WK/hij_$k.dat $HSEL $HO $N $HB0 $HB1 "$HTR" ${PY_TRIG_PTMIN:-0.5} ${PY_TRIG_YMAX:-1.1}
+      python3 $T/sim/hijsel.py ${HL%,} $WK/hij_$k.dat $HSEL $HO $N $HB0 $HB1 "$HTR" ${PY_TRIG_PTMIN:-0.5} ${PY_TRIG_YMAX:-1.1} $([ $HCM = mbd ] && echo "$HCD $HC0 $HC1")
       hrc=$?
       echo "HIJSEL rc $hrc wall $(($(date +%s) - t1)) s | file $HF offset $HO"
       export SIMHIJING=$WK/hij_$k.dat

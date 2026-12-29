@@ -383,9 +383,23 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
     chunk makes the outputs of `pythia_mb`: KFParticle, the V0 efficiency and the single-track
     efficiency of the charged primaries (`PY_TRK_*`), with truth from the Geant4 truth.
   - Nothing is embedded at crossing 0 in any of the four modes.
-- **`HIJ_CENT`:** centrality class `"lo-hi"` in whole percent, default `"0-100"`. The classes are
-  percentiles of the sample's impact-parameter distribution (`config/hijing_oo_centrality.txt`,
-  from 100,000 events). They are generator-level classes, not the centrality of the data.
+- **`HIJ_CENT`:** centrality class `"lo-hi"` in whole percent, default `"0-100"`.
+- **`HIJ_CENTBY`:** what the class is cut on.
+  - `mbd` (default): the MBD centrality of the event, determined as for data. Every event of the
+    sample has a centile from the official simulation of the sample (run 35, full detector): the
+    MBD output of that simulation, passed through `MinimumBiasClassifier` (species O+O, simulation
+    calibration, CDB tag `MDC2`) and `CentralityReco`. A class holds the events with
+    lo < 100 × centile ≤ hi.
+  - Only events that pass the minimum-bias selection have a centile (85.5% of the sample). The
+    others are never embedded with `mbd`, also for `"0-100"`.
+  - The HIJING event is an additional collision: its class says how the MBD would classify that
+    collision, not the class of the triggered data event.
+  - `b`: percentiles of the sample's impact-parameter distribution
+    (`config/hijing_oo_centrality.txt`, from 100,000 events). These are generator-level classes,
+    not the centrality of the data. This was the meaning of `HIJ_CENT` until 2026-12-28.
+  - The centile tables (`hijing/hijing_oo_mbd_<NN>.txt.gz`, one per HepMC file) are on shared disk,
+    see [Per-run inputs for ana.591 + 2026p007](#per-run-inputs-for-ana591--2026p007). Without them the
+    job stops (rc 2).
 - **`HIJ_B`:** impact-parameter range `"bmin-bmax"` in fm, used instead of `HIJ_CENT` when set.
 - **`HIJ_DIR`:** directory of the HepMC sample. Default
   `/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO` (100 files, 0–15 fm).
@@ -394,12 +408,13 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
 - **Events of a chunk:** `sim/hijsel.py` reads the sample from a file and an offset that follow
   from run, segment and chunk, and keeps the first events in the class (and with the trigger).
   The list is saved as `hijsel_<tag>.txt` (file, event, impact parameter, charged multiplicity
-  in |η| < 1.1, trigger particles).
+  in |η| < 1.1, trigger particles; with `HIJ_CENTBY=mbd` also the centile).
 - **Simulation:** the events go through the HIJING flip and Fermi-motion afterburners, as in the
   official O+O production; no flow and no added strangeness. Strange hadrons are left to Geant4
   to decay. In `hijing_pysig` the afterburners act on the HIJING event only.
 - **Chunk tag:** `wHJmb`, `wHJv0`, `wHJsig<species>` or `wHJpy<species>`, followed by the class
-  (`c0t10` for `HIJ_CENT="0-10"`, `b…` for `HIJ_B`), e.g. `wHJmbc0t1082690_s00912_c0`.
+  (`m0t10` for `HIJ_CENT="0-10"` by MBD centrality, `c0t10` by impact parameter, `b…` for
+  `HIJ_B`), e.g. `wHJmbm0t1082690_s00912_c0` and `wHJmbc0t1082690_s00912_c0`.
 - **`EMBTRUTH`** is not available in these modes (the job stops, as for the PYTHIA modes).
 - **Status:** tested with 5-event chunks of run 82690 (2026-12-28). No efficiency is quoted yet.
 
@@ -663,6 +678,15 @@ files with their checksums, except the two per-run tables, which grow with every
 (`cd <shared directory>; md5sum -c <clone>/TrkEmbedding/config/shared_inputs.md5`); the items below
 say how each kind is rebuilt.
 
+- **MBD centile tables of the O+O HIJING sample, `hijing/hijing_oo_mbd_<NN>.txt.gz`** (100 files,
+  one per HepMC file, 1.7 MB each)**.** One line per event: event number, impact parameter, two
+  unused columns, minimum-bias flag, centile (a fraction), MBD vertex z, MBD charge north and
+  south, hit PMTs north and south. Made from the official simulation of the sample
+  (`/sphenix/lustre01/sphnxpro/mdc2/shijing_hepmc/OO_0_15fm/nopileup/{mbdepd,global}/run0035`,
+  10,000 files of 1,000 events; file s holds events (s mod 100) × 1000 + 1 onward of HepMC file s /
+  100, checked with the impact parameter) with `prep/hijcent.sh K <output directory>` for K = 0…99
+  (macro `prep/hijcent.C`), a few minutes per file. 8,545,693 of the 10,000,000 events are
+  minimum-bias.
 - **Drift velocity, `tables/vdrift_<tag>.txt` of the shared directory** (2026p007: all prepared
   runs; 2026p005 and 2026p006: run 79516 only, 0.0073840 cm/ns)**.** CDB value per run
   (`TpcReadoutInit`, made with `prep/vdtab.C`):

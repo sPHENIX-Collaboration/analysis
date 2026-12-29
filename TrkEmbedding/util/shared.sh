@@ -1,6 +1,7 @@
 # Input files that are not in the repository (TPC distortion maps, segment maps, dead-pad masks, hit-shift and per-run
 # tables) live in a shared directory with the package's own layout: $SHAREDIR/maps/, $SHAREDIR/masks/,
-# $SHAREDIR/tables/. SHAREDIR in the configuration or the environment selects another one.
+# $SHAREDIR/tables/, and $SHAREDIR/hijing/ (MBD centile tables of the O+O HIJING sample). SHAREDIR in the configuration or the
+# environment selects another one.
 # Sourced by run/job_emb.sh, prep/job_prep.sh, prep/masks21.sh, prep/cdbdead.sh, diag/dzdata.sh.
 SHAREDIR=${SHAREDIR:-/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared}
 # shf maps/<file> | masks/<file> | tables/<file>: the file of the package directory if it exists (made there with the
