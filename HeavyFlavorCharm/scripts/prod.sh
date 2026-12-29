@@ -125,6 +125,8 @@ collect)
         [ "$(ls out/s_*.txt 2> /dev/null | wc -l)" = "$(wc -l < jobs.txt)" ] && echo "PROD $kind collect DONE: segment lists $A/lists, outputs $A/out, runs.txt, dvs_s.txt" || echo "PROD $kind collect STOP: job outputs missing";;
       vtxlookup)
         cat out/c_*.txt > dvc_all.txt
+        # $DVC_BASE (set v2): lookups made before for other candidates; stage dpsplit of such a set reads both lists as one file
+        if [ -n "$DVC_BASE" ]; then cat $DVC_BASE dvc_all.txt > dvc_all_with_base.txt; echo "PROD with the lookups of $DVC_BASE: dvc_all_with_base.txt, $(grep -c '^DVC ' dvc_all_with_base.txt) lookups"; fi
         echo "PROD job outputs $(ls out/c_*.txt 2> /dev/null | wc -l) of $(wc -l < jobs.txt) | lookups $(grep -c '^DVC ' dvc_all.txt) of $(cat lists/c_*.txt | wc -l) candidates | not found $(grep -c '^DVC NO' dvc_all.txt)"
         [ "$(ls out/c_*.txt 2> /dev/null | wc -l)" = "$(wc -l < jobs.txt)" ] && echo "PROD $kind collect DONE: $A/dvc_all.txt" || echo "PROD $kind collect STOP: job outputs missing";;
     esac

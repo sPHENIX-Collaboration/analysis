@@ -165,7 +165,8 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
   products from the track DSTs and the embedding of `note_p7g`. `DATA_TAG=<d> scripts/data.sh <d>` links the merged runs under the file names of
   the first production (the per-event file is `KFP_EventInfoLite`); then the stages with the tag `V2_TAG`. No acceptance list. Known so far
   (16 of the 30 runs, 2026-12-28): the D± candidates of the first production are all in it with identical values, and it has more events in
-  five runs, whose additional candidates need vertex lookups (`prod.sh vtxlookup`) before `dpsplit` ends; the K0S and Λ files hold only the
+  five runs, whose additional candidates need vertex lookups before `dpsplit` ends (`prod.sh vtxlookup` on the `c_missing.txt` of a first `dpsplit`,
+  then `dpsplit` again with `V2_LOOKUP=<tag of the lookup>`; see `config/sets/v2.cfg`); the K0S and Λ files hold only the
   events with `eventNumber % 10 = 0` and no skim, i.e. a tenth of the K0S candidates of the first production, so they are linked apart
   (`links_prescaled/`, keys `DATA_PRESCALED`, `KS_HITS_DIR`; for hit counts only) and the K0S stages are not run in this set: the K0S results
   are those of the first production (sets `note_p7c`, `note_p7f`); the D0 channel is cut at daughter
