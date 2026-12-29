@@ -19,7 +19,7 @@
 # args: JOBS FIRST N [WHAT = all (friend,k,l6,nss,nb), in3, or a comma-separated subset]
 # env (tests): FILL_OUT (instead of $SETDIR/fill), FILL_FRIENDS (instead of .../merged/friends), FILL_ROOT (root command)
 JL=$1; FIRST=$2; N=$3; WHAT=${4:-${FILL_WHAT:-all}}; [ "$WHAT" = all ] && WHAT=friend,k,l6,nss,nb
-SFX=${FILL_SFX:-}; [ "$WHAT" = in3 ] && { WHAT=friend,cvk,cvl,dx18,dxk,dxl,mpt; SFX=_in3; }
+SFX=${FILL_SFX:-}; [ "$WHAT" = in3 ] && { WHAT=friend,cvk,cvl,dx18,dxk,dxl,mpt; SFX=_in3; }; [ "$WHAT" = l7 ] && SFX=_l7   # [lfv0-l7] own log
 export USER="$(id -u -n)"; export LOGNAME=${USER}; export HOME=/sphenix/u/${LOGNAME}
 LFV0_PKG=${LFV0_PKG:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}
 source $LFV0_PKG/scripts/env.sh
