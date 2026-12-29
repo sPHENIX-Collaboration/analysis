@@ -292,9 +292,9 @@ case-insensitively; join several with `_`.
 | token | effect |
 |---|---|
 | *(none)* | the defaults: every split-track cleaner, the masks and the crossing correction ON; zero-bias crossing selection (below) |
-| `Raw` | the raw data: every cleaner and correction OFF and the SiPhi mask OFF, all segments, all crossings, multi-vertex crossings kept. Shorthand for `noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_AllSeg_multivtx` and `AllX` (unless `Xing0` or `NearX0` is given too). The first pass of a new production |
+| `Raw` | the raw data: every cleaner and correction OFF and the SiPhi mask OFF, all segments, all crossings, multi-vertex crossings kept. Shorthand for `noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_noqual_AllSeg_multivtx` and `AllX` (unless `Xing0` or `NearX0` is given too). The first pass of a new production |
 | `ZB` | the same OFF switches as `Raw` (cleaners, corrections, SiPhi mask), but the default event selection: segment veto ON, ZB crossings, multi-vertex crossings skipped (since 2026-10-19). `Raw` and `ZB` together stop the job. After `Raw` or `ZB`, an OFF switch written without its `no` turns that mechanism back ON: `ZB_TFdup_XTF` = ZB with TFdup and XTF on (since 2026-10-21). A value token does the same and sets the value: `ZB_cmmask0508` = ZB with the CM mask on at [-0.05,0.08), `ZB_looper10` = looper veto on at 0.10 (since 2026-10-22; before, a value token left the mechanism OFF). Outputs are named after the run string as given (`corral_ZB_TFdup_XTF.*`), never after the expansion |
-| `TightDCA` | tight track DCA cuts: shorthand for `dcz03_dxy50` (abs(dcaz) < 0.3 cm, abs(dcaxy) < 0.5 cm), applied to every track and so to every pair type. No token = 1.5 cm x 1.5 cm, applied by corral (Collect writes every quality track whatever its DCA, `README_CollectTree_20261013.md`). An explicit `dczNN` / `dxyNN` in the same run string wins |
+| `TightDCA` | tight track DCA cuts: shorthand for `dcz03_dxy50` (abs(dcaz) < 0.3 cm, abs(dcaxy) < 0.5 cm), applied to every track and so to every pair type. No token = 1.5 cm x 1.5 cm, applied by corral (Collect writes every quality track whatever its DCA, `README_CollectTree_20261013.md`). Used together with the default track quality cut (`noqual` row): with quality < 5, tighter DCA cuts gain nothing (ana591pp scan at three rates, 2026-12-29). An explicit `dczNN` / `dxyNN` in the same run string wins |
 | `nocross` | turn off only the crossing correction (pt-ordering at fill + (dy, dphi) bin correction) |
 | `Xing0` | keep only crossing 0: the triggered collision (not zero bias) |
 | `NearX0` | keep only −4 ≤ crossing ≤ 2 without 0: the neighbours of the trigger (monitoring) |
@@ -372,6 +372,8 @@ split-track ones).
 | `XingPos` | keep only the first event with crossing > 0 of each TF |
 | **other** | |
 | `ntpcNN` | track cut: at least NN TPC clusters (default 18; 10-40) |
+| `noqual` | turn off the track fit-quality cut. Default since 2026-12-29: quality (chi2/ndf of the full track) < 5, for every track used in pairs; not applied to V0 daughters. Tracks above it are mostly TPC tracks joined to the wrong silicon hits: they make the charge-signed shoulder in dcaxy at 0.1-0.4 cm. Part of `Raw` and `ZB`; off for TPC-only sources |
+| `qualNN` | track quality < NN instead of 5 (2-50) |
 | `dczNN` | track abs(dcaz) < NN/10 cm instead of 1.5 cm (sane 0.1-9.9). Under the dcaz peak lies a flat pedestal of tracks from other collisions, 3.5% of the tracks in abs(dcaz) < 1.5 at the 795xx rate and 7.6% at the 8158x rate (`ana573/CutFlow_ana573.C`) |
 | `dxyNN` | track abs(dcaxy) < NN/100 cm instead of 1.5 cm; `dxyNNN` = NNN/100 cm, e.g. `dxy300` = 3 cm (sane 0.05-5.0). Tracks attached from other collisions point back 5-7x worse in xy than the vertex's own (rms 0.2-0.25 cm vs 0.037 cm; `ana573/CutFlow_ana573.C`); 0.10 cm keeps 98.5% of own tracks and removes about a quarter of the attached background |
 | `qcut` | reject pairs with Q < 0.150 GeV |

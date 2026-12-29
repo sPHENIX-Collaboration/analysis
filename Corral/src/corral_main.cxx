@@ -193,6 +193,8 @@ void DisplayHelp(){
 	cout<<"    XingPos       keep only the first crossing>0 event of each TF (streaming)"<<endl;
 	cout<<"  other"<<endl;
 	cout<<"    ntpcNN        track cut ntpc>=NN (default 18; sane range 10-40)"<<endl;
+	cout<<"    noqual        turn OFF the track fit-quality cut (default: quality = chi2/ndf < 5; part of Raw and ZB; tpconly: off)"<<endl;
+	cout<<"    qualNN        track fit quality < NN (sane range 2-50)"<<endl;
 	cout<<"    nosiphimask   turn OFF the ana573 vertex-phi mask (README_PID sec 10; default: [70,83) and [94,115) deg)"<<endl;
 	cout<<"    nocmmask      turn OFF the central-membrane mask (default: w in [-0.09,0.16), README_SplitTracks573 sec 38)"<<endl;
 	cout<<"    cmmaskAABB    central-membrane mask: drop tracks with w = (eta+0.018 vtxz) sign(-vtxz) in [-0.AA,0.BB) (README_SplitTracks573 sec 38)"<<endl;

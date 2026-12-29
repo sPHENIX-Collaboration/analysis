@@ -59,7 +59,9 @@ public :
 	//
 	virtual bool 	AcceptEvent();
 	virtual bool 	AcceptTrack(int it);				// AcceptTrackBase and, if doSiPhiMask, not InSiPhiMask
-	virtual bool 	AcceptTrackBase(int it);			// pt, ntpc, dca limits
+	virtual bool 	AcceptTrackBase(int it);			// AcceptTrackNoQual and the fit-quality cut
+	bool		AcceptTrackNoQual(int it);			// pt, ntpc, dca limits
+	bool		QualOK(int it){ return !doQual || quality[it]<valQual; }	// NaN fails
 	virtual bool 	InSiPhiMask(int it);
 	virtual bool 	InCMMask(int it);						// README_SplitTracks573 sec 38: w = (eta + CMMASK_K vtxz) sign(-vtxz) in [valCMMaskLo, valCMMaskHi)					// vertex phi inside a PHIMASK window (README_PID.md sec 10.3)
 	virtual void	BuildXTFLosers(Long64_t nentries);	// sec 18.22, see doXTFClean
@@ -273,6 +275,8 @@ public :
 							// only, never a production default.
 	int		NTPCCUT;
 	double	valDcaxyCut;	// README.md "dxyNN" (2026-10-12): track |dcaxy| < NN/100 cm (or dxyNNN), default 1.5 cm (sane 0.05-5.0)
+	bool	doQual;			// README.md "noqual" / "qualNN" (2026-12-29): track fit quality (chi2/ndf) < valQual, default on
+	double	valQual;		// default 5 (as d, t), sane 2-50
 	double	valDcazCut;		// README.md "dczNN" (2026-10-12): track |dcaz| < NN/10 cm, default 1.5 cm (sane 0.1-9.9)
 	double	PTMINCUT;	// track pT floor, "ptminNN" = 0.NN GeV/c (default 0.1 = ana573 Collect floor; ana532 trees start at 0.2)
 	bool	KILLETA0SPIKE;

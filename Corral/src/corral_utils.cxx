@@ -112,6 +112,8 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
   , xingSel(3)				// 2026-10-08: ZB by default -- "AllX" = all crossings, "Xing0" / "NearX0" the other samples
   , ONLY_FIRST_TF(false)		// sec 18.21, OFF by default -- "onlyfirsttf" in RunString turns it on
   , valDcaxyCut(1.5)		// |dcaxy| cut (cm), "dxyNN" = NN/100 cm
+  , doQual(true)			// 2026-12-29: track quality < valQual, ON by default -- "noqual" turns it off
+  , valQual(5.)				// "qualNN"
   , valDcazCut(1.5)		// |dcaz| cut (cm), "dczNN" = NN/10 cm
   , NTPCCUT(18)				// LL=8 (inclusive), 18 is open but better
   , PTMINCUT(0.1)
@@ -219,7 +221,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	//---- "_"-separated tokens (case ignored); they are taken out of the internal RunString (some value parsers, e.g. isepPPP,
 	//---- would misread a bare "isep") and only decide which OFF switches are appended. The file name keeps them (RunStringGiven).
 	{
-		static const char* OFF_TOKENS = "noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask";
+		static const char* OFF_TOKENS = "noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_noqual";
 		const bool isRaw = RunString.Contains("Raw",TString::kIgnoreCase), isZB = RunString.Contains("ZB",TString::kIgnoreCase);
 		if (isRaw && isZB){ cout<<"reader::reader -- Raw and ZB exclude each other (Raw = all segments and crossings, ZB = good ones)"<<endl; exit(1); }
 		TString offList = OFF_TOKENS;
@@ -309,6 +311,17 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		saneOrDie("ntpcNN",NTPCCUT,10,40);
 		cout<<"RunString="<<RunString<<"\t      sntpc="<<sntpc<<"\t NTPCCUT="<<NTPCCUT<<endl;
 	}
+	//---- 2026-12-29 (user): track fit quality (chi2/ndf of the full track) < valQual, ON by default: tracks above it are mostly TPC tracks
+	//---- joined to the wrong silicon hits (the charge-signed dcaxy shoulder at 0.1-0.4 cm). "noqual" = off (part of Raw, ZB), "qualNN" = < NN.
+	if (RunString.Contains("noqual",TString::kIgnoreCase)) doQual = false;
+	else if (RunString.Contains("qual",TString::kIgnoreCase)){
+		int ij	= RunString.Index("qual",0,TString::kIgnoreCase);
+		TString sq	= RunString(ij+4,2);
+		if (sq.Length()!=2 || !sq.IsDigit()){ cout<<"RunString="<<RunString<<": qual needs 2 digits (qualNN = quality < NN)"<<endl; exit(1); }
+		valQual	= atoi(sq.Data());
+		saneOrDie("qualNN",valQual,2,50);
+	}
+	cout<<"reader::reader -- track quality cut "<<(doQual ? Form("ON, quality < %.0f",valQual) : "OFF (noqual)")<<endl;
 	//---- README.md (2026-10-12): "dczNN" = track |dcaz| < NN/10 cm (default 1.5 cm). A flat pedestal of tracks from other
 	//---- collisions lies under the dcaz peak, twice as high at the 8158x rate (ana573/CutFlow_ana573.C).
 	if (RunString.Contains("dcz",TString::kIgnoreCase)){
@@ -634,7 +647,7 @@ TString corral::SettingsText(){
 	if (valNchHi<9999) L(Form("multiplicity class (nch): %d <= N_ch <= %d",valNchLo,valNchHi));
 	L(Form("overlapping-TF copies skipped (TFdup) %s;  cross-crossing duplicate cleaner (XTF) %s%s;  adjacent-TF mixing exclusion %s",
 		on(doTFDup),on(doXTFClean),doXTFClean ? (doXTFStrict ? " strict" : " non-strict") : "",on(doMixNoAdjTF)));
-	L(Form("tracks: %.2f < p_{T} < 20.1 GeV/c, ntpc >= %d, |dca_{xy}| < %.2f cm, |dca_{z}| < %.2f cm",PTMINCUT,NTPCCUT,valDcaxyCut,valDcazCut));
+	L(Form("tracks: %.2f < p_{T} < 20.1 GeV/c, ntpc >= %d, |dca_{xy}| < %.2f cm, |dca_{z}| < %.2f cm, quality %s",PTMINCUT,NTPCCUT,valDcaxyCut,valDcazCut,doQual ? Form("< %.0f",valQual) : "cut OFF"));
 	{ TString w; if (doSiPhiMask) for (int k=0;k<nSiPhiMask;k++) w += Form(" [%.0f,%.0f)",SIPHIMASK_LO[k],SIPHIMASK_HI[k]);
 	  L(Form("SiPhiMask %s%s;  central-membrane mask %s",on(doSiPhiMask),doSiPhiMask ? Form(", vertex phi (deg):%s",w.Data()) : "",
 		doCMMask ? Form("ON, w in [%.2f,%.2f)",valCMMaskLo,valCMMaskHi) : "OFF")); }
@@ -667,7 +680,7 @@ void corral::WriteInfo(TDirectory *top, const std::vector<std::pair<TString,TStr
 	for (auto &t : texts) TNamed(t.first.Data(),t.second.Data()).Write("",TObject::kOverwrite);
 	for (auto &c : counts) TParameter<double>(("count_"+c.first).Data(),c.second).Write("",TObject::kOverwrite);
 	//---- cut values for Finalize's QA pages (drawn on the summed histograms); Finalize takes them from the first chunk
-	const std::vector<std::pair<const char*,double>> cuts	= {{"ptmin",PTMINCUT},{"ntpc",(double)NTPCCUT},{"dcaxy",valDcaxyCut},{"dcaz",valDcazCut},
+	const std::vector<std::pair<const char*,double>> cuts	= {{"ptmin",PTMINCUT},{"ntpc",(double)NTPCCUT},{"dcaxy",valDcaxyCut},{"dcaz",valDcazCut},{"quality",doQual ? valQual : 0.},
 		{"vzmax",valVzMax},{"vxymax",valVxyMax},{"xingsel",(double)xingSel},{"zbhi",(double)zbHi},{"zblo",(double)zbLo},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
 	for (auto &c : cuts) TParameter<double>(Form("cut_%s",c.first),c.second).Write("",TObject::kOverwrite);
 	keep->cd();

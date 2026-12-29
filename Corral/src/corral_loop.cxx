@@ -1044,6 +1044,20 @@ void corral::Loop(){
 		hdcaxy_id[k][ic]	= new TH2D(Form("hdcaxy_id%d_%d",k,ic),Form("dcaxy vs p_{T}, PID = %s, %s;p_{T} (GeV/c);dcaxy (cm)",idName[k],strch[ic]),40,0.,2.,300,-1.5,1.5);
 		hdcaz_id[k][ic]		= new TH2D(Form("hdcaz_id%d_%d" ,k,ic),Form("dcaz vs p_{T}, PID = %s, %s;p_{T} (GeV/c);dcaz (cm)"  ,idName[k],strch[ic]),40,0.,2.,300,-1.5,1.5);
 	}
+	//---- 2026-12-29: fit quality of the tracks passing every cut except the quality cut (before the phi mask), [pos|neg]: y = log10(quality)
+	TH2D *hqual_pt[2], *hqual_dcaxy[2], *hqual_dcaz[2];
+	for (int q=0;q<2;q++){ const char* c = q?"negative":"positive";
+		hqual_pt[q]	= new TH2D(Form("hqual_pt_%d",q),Form("before the quality cut, %s;p_{T} (GeV/c);log_{10}(quality)",c),40,0.,2.,120,-1.,5.);
+		hqual_dcaxy[q]	= new TH2D(Form("hqual_dcaxy_%d",q),Form("before the quality cut, %s;dcaxy (cm);log_{10}(quality)",c),300,-1.5,1.5,120,-1.,5.);
+		hqual_dcaz[q]	= new TH2D(Form("hqual_dcaz_%d",q),Form("before the quality cut, %s;dcaz (cm);log_{10}(quality)",c),300,-1.5,1.5,120,-1.,5.);
+	}
+	//---- the same by species [pi|K|p|d][pos|neg]: pidOf; d = its dE/dx band, seed pT/A and p limits only (no DCA, seed-match or quality cut)
+	TH2D *hqualid_pt[4][2], *hqualid_dcaxy[4][2], *hqualid_dcaz[4][2]; const char* qidName[4] = {"#pi","K","p","d"};
+	for (int k=0;k<4;k++) for (int q=0;q<2;q++){ const char* c = q?"-":"+";
+		hqualid_pt[k][q]	= new TH2D(Form("hqual_pt_id%d_%d",k,q),Form("before the quality cut, %s%s;p_{T} (GeV/c);log_{10}(quality)",qidName[k],c),40,0.,2.,120,-1.,5.);
+		hqualid_dcaxy[k][q]	= new TH2D(Form("hqual_dcaxy_id%d_%d",k,q),Form("before the quality cut, %s%s;dcaxy (cm);log_{10}(quality)",qidName[k],c),300,-1.5,1.5,120,-1.,5.);
+		hqualid_dcaz[k][q]	= new TH2D(Form("hqual_dcaz_id%d_%d",k,q),Form("before the quality cut, %s%s;dcaz (cm);log_{10}(quality)",qidName[k],c),300,-1.5,1.5,120,-1.,5.);
+	}
 	TH2D *hadca_phi[2][2][2];								// README_PID.md sec 10.2: the phi ~ 105 deg strip. [xy|z][charge][vertex phi | phi at
 	for (int d=0;d<2;d++) for (int q=0;q<2;q++) for (int f=0;f<2;f++)	// R = 0.55 m as hSpoke] vs abs(dca), accepted charged tracks
 		hadca_phi[d][q][f]	= new TH2D(Form("hadca_phi_%d_%d_%d",d,q,f),Form("abs(%s), %s;%s (deg);abs(%s) (cm)",d?"dcaz":"dcaxy",q?"negative":"positive",f?"#phi(R=0.55 m)":"vertex #phi",d?"dcaz":"dcaxy"),360,-180.,180.,75,0.,1.5);
@@ -1249,6 +1263,7 @@ void corral::Loop(){
 	//---- README_ana585pp_tpconly 12-12); K0S etc. come from KFP vertices, not from the track dcaxy.
 	{ TString src = getenv("CORRAL_SOURCE") ? TString(getenv("CORRAL_SOURCE")) : ListName!="" ? TString(gSystem->BaseName(gSystem->DirName(ListName.Data()))) : TString(Dataset);
 	  if (src.Contains("_tpconly")){
+		if (doQual && !RunString.Contains("qual",TString::kIgnoreCase)){ doQual = false; cout<<"corral::Loop -- tpconly source ("<<src<<"): track quality cut OFF (tuned on Si+TPC tracks; qualNN turns it on)"<<endl; }
 		if (doSiPhiMask){ doSiPhiMask = false; cout<<"corral::Loop -- tpconly source ("<<src<<"): SiPhiMask OFF (no silicon)"<<endl; }
 		if (!RunString.Contains("dxy",TString::kIgnoreCase)){ valDcaxyCut = 1.0; cout<<"corral::Loop -- tpconly source ("<<src<<"): track |dcaxy| < 1.0 cm (tpconly default)"<<endl; }
 		//---- V0 mass peaks of TPC-only tracking (wider, slightly lower): fit Gaussian + pol2, 79513 ~10M events, 100 Collect files
@@ -1428,6 +1443,7 @@ void corral::Loop(){
 			//---- N-1: the same four cuts as AcceptTrackBase -- keep in sync
 			int nm1[5]	= {0,0,0,0,0};
 			for (int it=0;it<(*ntr);it++){
+				if (!QualOK(it)) continue;			// the quality cut stays on in all of them
 				bool ok[4]	= {pt[it]>=PTMINCUT && pt[it]<=20.1, ntpc[it]>=NTPCCUT, fabs(dcaxy[it])<=valDcaxyCut, fabs(dcaz[it])<=valDcazCut};
 				for (int k=0;k<4;k++){ bool all = true; for (int j=0;j<4;j++) if (j!=k && !ok[j]) all = false; if (all) ++nm1[k]; }
 				if (ok[0] && ok[1]) ++nm1[4];
@@ -2295,6 +2311,11 @@ void corral::Loop(){
 			//------------------------------
 			//
 			//---- README_PID.md sec 10.3: the phi-mask page (before the mask)
+			if (AcceptTrackNoQual(it) && chg[it]!=0){ int qq = chg[it]>0?0:1; double lq = quality[it]>0. ? std::max(-0.999,std::min(4.999,log10((double)quality[it]))) : (quality[it]<=0. ? -0.999 : 4.999);
+				hqual_pt[qq]->Fill(pt[it],lq); hqual_dcaxy[qq]->Fill(dcaxy[it],lq); hqual_dcaz[qq]->Fill(dcaz[it],lq);
+				int kq = pidOf(it); if (kq==3){ int nb = nucleusBand(it); double sps = seedpt[it]*cosh(seedeta[it]);
+					kq = (nb==0 && sps<Species_pmax_pid[kSpeciesDeuteron] && seedpt[it]>=NUCLEUS_PTA_MIN*2.) ? 3 : -1; }
+				if (kq>=0){ hqualid_pt[kq][qq]->Fill(pt[it],lq); hqualid_dcaxy[kq][qq]->Fill(dcaxy[it],lq); hqualid_dcaz[kq][qq]->Fill(dcaz[it],lq); } }
 			if (AcceptTrackBase(it) && chg[it]!=0){
 				int q	= chg[it]>0 ? 0 : 1;
 				double pd	= phi[it]*180.0/M_PI;
@@ -4134,7 +4155,7 @@ void corral::Loop(){
 		TPaveText *pt	= new TPaveText(0.03,0.03,0.97,0.97,"NDC"); pt->SetFillColor(0); pt->SetBorderSize(1); pt->SetTextAlign(12); pt->SetTextSize(0.034);
 		pt->AddText("Track cuts in force (AcceptTrack, PID, pair building)");
 		pt->AddText(Form("  %.2f < p_{T} < 20.1 GeV/c,  ntpc #geq %d", PTMINCUT, NTPCCUT));
-		pt->AddText(Form("  |dcaxy| < %.2f cm,  |dcaz| < %.2f cm",valDcaxyCut,valDcazCut));
+		pt->AddText(Form("  |dcaxy| < %.2f cm,  |dcaz| < %.2f cm,  quality %s",valDcaxyCut,valDcazCut,doQual ? Form("< %.0f",valQual) : "cut OFF (noqual)"));
 		if (doSiPhiMask){ TString w; for (int k=0;k<nSiPhiMask;k++) w += Form(" [%.0f,%.0f)",SIPHIMASK_LO[k],SIPHIMASK_HI[k]); pt->AddText(Form("  SiPhiMask ON, vertex #phi (deg):%s",w.Data())); }
 		else pt->AddText("  SiPhiMask OFF (nosiphimask)");
 		if (doCMMask) pt->AddText(Form("  CM mask ON: w = (#eta+%.3f z_{c}) sign(-z_{c}) in [%.2f,%.2f), z_{c} = zvtx-slice centre",CMMASK_K,valCMMaskLo,valCMMaskHi));
@@ -4151,6 +4172,25 @@ void corral::Loop(){
 		double nin	= hmask_pid->Integral(1,8,2,2), nall = hmask_pid->Integral(1,8,1,2);
 		pt->AddText(Form("  tracks inside the windows: %.2f%%%s", nall>0 ? 100.*nin/nall : 0., doSiPhiMask ? " (removed)" : " (kept)"));
 		pt->Draw();
+	}
+	ccan[ican]->cd(); ccan[ican]->Update();
+	ccan[ican]->Print(OutputFileName.Data());
+
+	//---- 2026-12-29: the track quality cut. Left: log10(quality) vs pt; middle: fraction kept vs pt; right: dcaxy, all (black) / kept (red). Rows: positive, negative.
+	++ican; ccan[ican]	= new TCanvas(Form("ccan%d",ican),Form("ccan%d",ican),ican*30,30+ican*30,1200,800);
+	ccan[ican]->cd(); ccan[ican]->Divide(3,2,0.0001,0.0001);
+	for (int q=0;q<2;q++){ const double qc = valQual, lc = log10(qc); const int bc = hqual_pt[q]->GetYaxis()->FindBin(lc-1e-6);	// the bin edge nearest below / at the cut: 0.05 steps
+		const char* cs = q?"negative":"positive";
+		ccan[ican]->cd(1+3*q); gPad->SetLogz(1); hqual_pt[q]->SetTitle(Form("%s, every cut but quality;p_{T} (GeV/c);log_{10}(quality)",cs)); hqual_pt[q]->Draw("colz");
+		{ TLine *l = new TLine(0.,lc,2.,lc); l->SetLineColor(kRed); l->SetLineWidth(2); l->SetLineStyle(doQual?1:2); l->Draw(); }
+		ccan[ican]->cd(2+3*q); { const int qcol[5] = {kBlack,kBlue+1,kGreen+2,kRed+1,kMagenta+1}; TLegend *lg = new TLegend(0.60,0.14,0.89,0.44); lg->SetBorderSize(0);
+			for (int k=-1;k<4;k++){ TH2D *h2 = k<0 ? hqual_pt[q] : hqualid_pt[k][q]; TH1D *hk = h2->ProjectionX(Form("pq_k%d_%d",q,k+1),1,bc), *ha = h2->ProjectionX(Form("pq_a%d_%d",q,k+1),1,120);
+				hk->Divide(hk,ha,1,1,"B"); for (int i=1;i<=40;i++) if (ha->GetBinContent(i)<50.){ hk->SetBinContent(i,-1.); hk->SetBinError(i,0.); }
+				hk->SetTitle(Form("%s: fraction with quality < %.1f (cut %s);p_{T} (GeV/c);fraction",cs,pow(10.,h2->GetYaxis()->GetBinUpEdge(bc)),doQual?"ON":"OFF")); hk->SetMinimum(0.); hk->SetMaximum(1.05);
+				hk->SetLineColor(qcol[k+1]); hk->SetMarkerColor(qcol[k+1]); hk->Draw(k<0?"E1":"E1 same"); lg->AddEntry(hk,k<0?"all tracks":qidName[k],"l"); }
+			lg->Draw(); }
+		ccan[ican]->cd(3+3*q); gPad->SetLogy(1); TH1D *da = hqual_dcaxy[q]->ProjectionX(Form("pq_da%d",q),1,120), *dk = hqual_dcaxy[q]->ProjectionX(Form("pq_dk%d",q),1,bc);
+		da->SetTitle(Form("%s: dcaxy, all (black), below the quality cut (red);dcaxy (cm);tracks",cs)); da->SetLineColor(kBlack); dk->SetLineColor(kRed); da->Draw("hist"); dk->Draw("hist same");
 	}
 	ccan[ican]->cd(); ccan[ican]->Update();
 	ccan[ican]->Print(OutputFileName.Data());
@@ -5170,7 +5210,7 @@ void corral::BuildXTFLosers(Long64_t nentries){
 		for (int it=0; it<(*r_ntr); it++){
 			//---- same cuts as AcceptTrack() below -- keep in sync
 			if (r_pt[it]<0.1 || r_pt[it]>20.1 || r_ntpc[it]<NTPCCUT
-			 || fabs(r_dcaxy[it])>valDcaxyCut || fabs(r_dcaz[it])>valDcazCut) continue;
+			 || fabs(r_dcaxy[it])>valDcaxyCut || fabs(r_dcaz[it])>valDcazCut || (doQual && !(r_quality[it]<valQual))) continue;
 			T t; t.ent=je; t.idx=it; t.xing=(*r_xing); t.q=r_quality[it]; t.dcz=r_dcaz[it]; t.vz=(*r_vtxz);
 			for (int s=0;s<7;s++) t.k[s]=r_key[it*7+s];
 			t.intt=inttXing(t.k);
@@ -5333,6 +5373,9 @@ bool corral::InSiPhiMask(int it){
 	return false;
 }
 bool corral::AcceptTrackBase(int it){
+	return AcceptTrackNoQual(it) && QualOK(it);		// "noqual" / "qualNN", default quality < 5
+}
+bool corral::AcceptTrackNoQual(int it){
 	//if ( !primary[it]              ) return false;
 	if (  pt[it]         < PTMINCUT ) return false;
 	if (  pt[it]         >    20.1 ) return false;
