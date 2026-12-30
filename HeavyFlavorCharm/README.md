@@ -144,6 +144,26 @@ bash scripts/emb.sh ks view t1       # the chunks under the names of the earlier
     with the one-vertex class 1,013 and 792), and the mass tables of these two selection levels are those of the note. With the production cuts
     alone the peak positions and widths move by less than their errors.
 
+## Combined trend over all merged runs
+
+Draws D±, D0, D* and K0S per vertex against vertices per event for every run of the result sets at once
+(the note's 30 runs of set `p3` plus the runs of set `v2x`), with one peak shape for all runs. Driver used for
+the 69- and 75-run passes: `hermes_tmp/hfc_v2_1228/vy1.sh` / `vy2.sh` in the ana591_p007 tree (output
+`all3/`, `all4/`); the steps, in order:
+
+| step | code | input → output |
+|---|---|---|
+| D± per run, one shape | `macros/dp9.C` on the concatenated file and count lists of all sets | `dp/dp9.txt` |
+| D± trend: line and constant fits, bins, groups | `macros/dp9trend.C`, table `scripts/mktab.py` | `dp/dp9trend.txt`, `dp/tab_trend.tex` |
+| D0, D* probes, high-rate runs of the set | `macros/d0fit2.C`, `macros/dstfit2.C` (`HFC_HI_RUNS`) | `d0/`, `dst/` |
+| K0S per vertex, second production | `macros/ksrate3.C` (re-applies the first production's skim) + `macros/evfrac.C` (fraction of events with `eventNumber % 10 == 0` in the sample segments), fits `macros/ksfit3.C` | `ks/ksfree.txt`, `ks/evf.txt` |
+| K0S per vertex per run, classes E1_LA / E0_LA | `scripts/ks_trend.py ksfree dvs groups evf out "label"` | `ks/ks_all_*.txt`, `ks/ks_all_summary.txt` |
+| embedding overlay | `scripts/ovl5.py summary out kseff_*.txt` (K0S embedding efficiencies of all embedded runs, scaled at 80908 to the data fit) | `ks/emb_E1.txt` |
+| figures | `macros/trendplot.C` (data by group + line), `trendplot2.C` (+ embedding points), `trendplot3.C` (+ a straight-line fit per embedding set, slope, chi2/ndf and y(20)/y(5) written on the figure) | `*.png` |
+
+Input lines: `trendplot*.C` data `run group x y ey`, embedding `set x y ey` (set 1 drawn shifted by `dx1`).
+K0S embedding efficiencies come from `macros/kseff.C`; see the change log for its sample-name fix.
+
 ## Configuration
 
 - `config/hfc.cfg`: `HFC_OUT` (output root), `HFC_SET` (result set), `HFC_REL` (release). A value set in the environment wins.
@@ -223,3 +243,4 @@ summaries of the embedding stages without their date lines). The log
 - The embedding samples are made by the `TrkEmbedding` package with configurations of this package (`scripts/emb.sh`) instead of the job scripts
   `job_emb8s1222.sh`, `job_emb9pyb.sh` and `job_emb9ks.sh`; candidates with the release KFParticle instead of the patched library (`KFP_PRESEL`).
 - `macros/embcand.C` and `macros/embcands.C` are new (candidates of two chunks compared in an event range; of a list of chunk pairs).
+- `macros/kseff.C`: the sample name (`ks`, `pyks`) is the text of the chunk-directory name before the first digit; before 2026-12-29 it was the text before the first '8', which gave 0 KFP candidates for run 79516 without an error (check `KSINFO ... KFP candidates` > 0).

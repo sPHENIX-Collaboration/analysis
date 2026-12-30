@@ -25,7 +25,7 @@ void kseff(const char* list, const char* tag) {
   static long den[2][NP], num[2][NP][NL], denx[2][NX], numx[2][NX][NL]; long nch = 0, ngen = 0, ncand = 0, nmat = 0, nbadk = 0, ndl = 0, nm = 0; std::map<int, long> mr; double sdl = 0, sdl2 = 0, sm = 0, sm2 = 0;
   const std::string base = "abs(primary_vertex_z)<10&&K_S0_mass>0.40&&K_S0_mass<0.60&&K_S0_pT>0.5&&K_S0_pT<3&&track_1_bunch_crossing==track_2_bunch_crossing";
   std::ifstream in(list); std::string d;
-  while (in >> d) { const std::string T = d.substr(d.find_last_of('/') + 1), md = T.substr(0, T.find('8'));
+  while (in >> d) { const std::string T = d.substr(d.find_last_of('/') + 1), md = T.substr(0, T.find_first_of("0123456789"));   // sample name = text before the first digit (was: before the first '8', 0 candidates for run 79516)
     TFile* fm = TFile::Open((d + "/dmatchP_" + T + ".root").c_str()); if (!fm || fm->IsZombie()) continue; TTree* g = (TTree*) fm->Get("gen"); TTree* c = (TTree*) fm->Get("cand"); if (!g) { fm->Close(); continue; } nch++;
     int gm, gv; double gpt, gy, gl, gz; g->SetBranchAddress("mode", &gm); g->SetBranchAddress("vok", &gv); g->SetBranchAddress("pt", &gpt); g->SetBranchAddress("y", &gy); g->SetBranchAddress("lxy", &gl); g->SetBranchAddress("z", &gz);
     const Long64_t NG = g->GetEntries(); std::vector<int> vm(NG), vok(NG), lev(NG, 0); std::vector<double> vpt(NG), vl(NG);
