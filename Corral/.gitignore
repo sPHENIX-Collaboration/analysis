@@ -27,6 +27,7 @@
 !/lists/make_lists.py
 !/lists/count_entries.C
 !/lists/make_bad_segments.C
+!/lists/make_good_lists.bash
 
 # data the code reads at run time (README_PID.md)
 !/dedxGates_KFP.root

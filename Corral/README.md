@@ -431,6 +431,12 @@ Everything belonging to one dataset (for example `ana532`) uses the dataset name
    without the files whose segments are all bad. Partly bad files stay in; corral skips their bad segments. The
    chunks are balanced on good events. `run_m_array.bash` then uses the full lists for `Raw`/`AllSeg` and the
    good-file lists for everything else.
+   Run it again after `bad_segments.txt` changes: the good-file lists are remade from the full lists in `lists/<dataset>_Raw`. It
+   refuses a dataset that already has chunks made with its good-file lists.
+   Runs in which a part of the TPC switches off and stays off: put `run segment` (first segment after the loss) in
+   `lists/<production>/tpc_steps.txt` before running `make_bad_segments.C`. Each part of the run is then judged against its own
+   level, and `make_good_lists.bash` makes two datasets, `<dataset>` (before) and `<dataset>b` (after). The input file that contains
+   the step is in neither, so no chunk mixes the two.
 2. **Run one job per list** as a SLURM array (the partition and time limit in the scripts are set for the
    WSU grid; adjust them for your site):
    ```sh
