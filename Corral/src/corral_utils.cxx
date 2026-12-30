@@ -43,11 +43,11 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
   , doCrossing(true)
   , doOldPID(false)
   , doSiPhiMask(true)
-  , doCMMask(true)		// README_SplitTracks573 sec 38: default ON (2026-09-30), w in [-0.09,0.16) since 2026-11-03 (ana581 A2); "nocmmask" off, "cmmaskAABB" override
+  , doCMMask(true)		// README_SplitTracks573 sec 38: default ON (2026-09-30), w in [-0.07,0.10) since 2026-12-29 (ana591pp, low and high rate: as good as the former [-0.09,0.16), +8-9% pion pairs); "nocmmask" off, "cmmaskAABB" override
   , doSegVeto(true)		// README.md: skip the segments in bad_segments.txt; default ON since 2026-10-13, "AllSeg" = OFF
   , doSepMaps(false)		// README_CQcomparison sec 2.3: diagnostic separation maps (~+5 min per chunk); "sepmaps" on
-  , valCMMaskLo(-0.09)
-  , valCMMaskHi(0.16)
+  , valCMMaskLo(-0.07)
+  , valCMMaskHi(0.10)
   , nSiPhiMask(NSIPHIMASK_MAIN)
   , doQCut(false)
   , FinePhiBinning(false)	// only set true below if RunString requests it
@@ -481,7 +481,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	//---- README_CQcomparison sec 2.3: separation-map diagnostic (histograms hSep*, own mixing), default OFF; "sepmaps" = on
 	if (RunString.Contains("sepmaps",TString::kIgnoreCase)) doSepMaps = true;
 	cout<<"reader::reader -- separation maps (README_CQcomparison sec 2.3) "<<(doSepMaps?"ON (sepmaps)":"OFF")<<endl;
-	//---- README_SplitTracks573 sec 38: central-membrane mask, default ON, w in [-0.09,0.16); "nocmmask" = off; "cmmaskAABB" = w in [-0.AA, 0.BB) (sane: each 0.00-0.20)
+	//---- README_SplitTracks573 sec 38: central-membrane mask, default ON, w in [-0.07,0.10); "nocmmask" = off; "cmmaskAABB" = w in [-0.AA, 0.BB) (sane: each 0.00-0.20)
 	if (RunString.Contains("nocmmask",TString::kIgnoreCase)){
 		doCMMask	= false;
 		cout<<"RunString="<<RunString<<"\t doCMMask="<<(int)doCMMask<<endl;
