@@ -248,6 +248,7 @@ a different file can be passed as the 5th job argument.
 | `PY_PLACE` | `extra` | where the PYTHIA or HIJING event is put |
 | `EMBNODATA`, `EMBDATAONLY` | off | reference samples (simulation only, data only) |
 | `EMBTRUTH` | off | truth association of the embedded particles: 1 = by clusters, see [Truth association by clusters](#truth-association-by-clusters); 2 = also the official truth maps, 3 = the same with full tracks kept, see [Truth association by the official maps](#truth-association-by-the-official-maps) |
+| `EMBTRUTHSLIM` | off | 1 = with `EMBTRUTH`, the saved simulation files lose the Geant4 hits and the hit association after pass 2, see [Truth association by clusters](#truth-association-by-clusters) |
 | `REL_RECO`, `DBTAG` | `ana.591`, 2026p007 | release and CDB tag of pass 2, see [Reconstruction release and CDB tag](#reconstruction-release-and-cdb-tag-pass-2) |
 | `TPCDEAD` | `own` | dead-pad list, see [Per-run inputs](#per-run-inputs-for-ana591--2026p007) |
 
@@ -530,6 +531,13 @@ efficiency are those of the same chunk without it (2,046 of 2,046 tracks, `hijin
 - The simulation file of the collision keeps the Geant4 hits: 2.6 times larger in `hijing_mb`
   0–10% (30 MB instead of 11 MB for 5 events). The truth table is 0.16 MB, the embedded DST is
   unchanged, the peak memory 3.6 GB instead of 3.5 GB.
+- **`EMBTRUTHSLIM=1`** (config; default off; with `EMBTRUTH` = 1, 2 or 3, the job stops (rc 2)
+  otherwise): after pass 2, `sim/simslim.C` writes each simulation file again with only the nodes
+  of a file made without `EMBTRUTH` (`Sync`, `EventHeader`, `G4TruthInfo`, `TRKR_HITSET`). The copy
+  replaces the file only if it has the same number of events; otherwise the full file is kept and
+  the log gets a warning. The log gets an `EMBTRUTHSLIM` line per file (events, bytes before and
+  after). Pass 2 without `EMBTRUTH` can be rerun from the slim file; with `EMBTRUTH` it needs pass
+  1 again.
 
 Not covered: the V0 and charm species and the signal modes `pythia_sig`, `hijing_sig` and
 `hijing_pysig` (the efficiency macros of those do not read the table), and the other two macro sets.

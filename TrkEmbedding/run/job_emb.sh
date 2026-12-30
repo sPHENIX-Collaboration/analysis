@@ -643,6 +643,15 @@ esac
   export EMBTIER2
   echo "EMBJOB EMBTIER2=$EMBTIER2: pass 2 accepts TPC tracks in crossings without a silicon vertex (diagnostic, ana.591 macros only; not the production setting)" >>$LOG
 } # [emb-ref]
+[ "${EMBTRUTHSLIM:-0}" = 0 ] && unset EMBTRUTHSLIM
+[ -n "$EMBTRUTHSLIM" ] && { # [emb-slim]
+  if [ -z "$EMBTRUTH" ]; then
+    echo "EMBJOB STOP: EMBTRUTHSLIM=1 needs EMBTRUTH=1, 2 or 3" >>$LOG
+    st=2
+  else
+    echo "EMBJOB EMBTRUTHSLIM=$EMBTRUTHSLIM: the simulation files lose the Geant4 hits and the hit association after pass 2" >>$LOG
+  fi
+}
 [ -n "$EMBNODATA" ] && [ -z "$PYM" ] && [ -z "$EMBTIER2" ] && echo "EMBJOB WARNING: EMBNODATA with single particles and without EMBTIER2=1: an isolated particle has no silicon vertex in its crossing, and the production setting reconstructs no TPC track there (efficiency near 0; see README)" >>$LOG
 [ -n "$SIMDISTOVR" ] && DIST=$SIMDISTOVR # [emb-ovr] the override map is the one that must exist
 [ -s $DIST ] || {
@@ -996,6 +1005,30 @@ fi
   echo "EMBJOB STOP: no efficiency output" >>$LOG
   st=6
 }; }
+# [emb-slim] EMBTRUTHSLIM=1: the simulation files without the Geant4 hits and the hit association (the nodes of a
+# file made without EMBTRUTH); the full file is kept if the copy fails or has another number of events
+if [ $st = 0 ] && [ -n "$EMBTRUTHSLIM" ]; then
+  (
+    source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
+    mkdir sl
+    cd sl
+    cp $T/sim/simslim.C .
+    for f in $S0 $SX; do
+      [ -s $f ] || continue
+      t1=$(date +%s)
+      r=$(root -l -b -q "simslim.C(\"$f\",\"$f.slim.root\")" 2>&1 | grep "^SIMSLIM events" | tail -n 1)
+      n=$(echo "$r" | awk '{print $3}')
+      m=$(echo "$r" | awk '{print $6}')
+      if [ -n "$n" ] && [ "$n" -gt 0 ] && [ "$n" = "$m" ] && [ -s $f.slim.root ]; then
+        echo "EMBJOB EMBTRUTHSLIM $(basename $f | sed -E 's/^[0-9a-f]{8}_//'): $n events, $(stat -c %s $f) -> $(stat -c %s $f.slim.root) bytes, $(($(date +%s) - t1)) s"
+        mv -f $f.slim.root $f
+      else
+        rm -f $f.slim.root
+        echo "EMBJOB WARNING: EMBTRUTHSLIM failed for $(basename $f | sed -E 's/^[0-9a-f]{8}_//') ('$r'); the full file is kept"
+      fi
+    done
+  ) >>$LOG 2>&1
+fi
 echo "EMBJOB END $TAG rc $st wall $(($(date +%s) - t0)) s" >>$LOG
 lio_flush || st=1
 exit $st
