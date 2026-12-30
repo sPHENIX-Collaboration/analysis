@@ -32,7 +32,7 @@ namespace HeavyFlavorReco
   std::string processing_folder = "inReconstruction/";
   std::string trailer = ".root";
 
-  std::string trackMapName = "SvtxTrackMap";  // [pkg 20261209] no momentum-scale (NN) correction
+  std::string trackMapName = getenv("LFV0_NNMAP") ? "SvtxTrackMapMomentumScaleCorrected" : "SvtxTrackMap";  // [nn 20261230] NN map only if LFV0_NNMAP
   //std::string trackMapName = "SvtxTrackMap";
 
   // https://wiki.bnl.gov/sPHENIX/index.php/KFParticle

@@ -12,6 +12,7 @@ RUN=$1; LIST=$2; JT=$3; NEV=${4:-0}; [ "$NEV" -gt 0 ] 2> /dev/null || NEV=-1 # 0
 export USER="$(id -u -n)"; export LOGNAME=${USER}; export HOME=/sphenix/u/${LOGNAME}
 LFV0_PKG=${LFV0_PKG:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}
 source $LFV0_PKG/scripts/env.sh
+[ -n "$NNMAP" ] && export LFV0_NNMAP=$NNMAP   # [nn 20261230] momentum-scale map of the set (config/sets/<set>.cfg NNMAP)
 source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_PROD > /dev/null 2>&1
 source $LFV0_PKG/util/localio.sh
 export LD_LIBRARY_PATH=$NSSINST/lib:$LD_LIBRARY_PATH ROOT_INCLUDE_PATH=$NSSINST/include:$ROOT_INCLUDE_PATH
@@ -20,6 +21,7 @@ WK=${_CONDOR_SCRATCH_DIR:-$LFV0_SCRATCH/data_$$}/w; mkdir -p $WK; cd $WK; cp $LF
 LOG=$(lio_outd $O/logs/log_$JT.txt); t00=$(date +%s); nok=0; nbad=0
 echo "DATAJOB $JT run $RUN release $REL_PROD production $PRODTAG host $(hostname) nss $(md5sum $NSSINST/lib/libNSiSeedTable.so.0.0.0 2> /dev/null | cut -c1-12) package $(git -C $LFV0_PKG rev-parse --short HEAD 2> /dev/null)" > $LOG
 [ -s $NSSINST/lib/libNSiSeedTable.so ] || { echo "DATAJOB STOP: no NSiSeedTable library in $NSSINST (scripts/build_nss.sh)" >> $LOG; lio_flush; exit 2; }
+echo "NNMAP ${LFV0_NNMAP:-none} md5 $([ -n "$LFV0_NNMAP" ] && md5sum $LFV0_NNMAP | cut -c1-12)" >> $LOG
 for SEG in $(cat $LIST); do S5=$(printf %05d $((10#$SEG)))
   TF=$DSTTOP/DST_TRKR_TRACKS/$RUN/DST_TRKR_TRACKS_run3pp_${PRODTAG}-$R8-$S5.root
   SF=""; [ "$SEEDDST" = 1 ] && SF=$DSTTOP/DST_TRKR_SEED/$RUN/DST_TRKR_SEED_run3pp_${PRODTAG}-$R8-$S5.root

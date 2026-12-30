@@ -41,6 +41,7 @@
 #include <caloreco/RawClusterBuilderTemplate.h>
 
 #include <kfparticle_sphenix/KFParticle_sPHENIX.h>
+#include <nnscalemap/nnscalemap.h>
 
 #include <nnscalemap/nnscalemap.h>
 
@@ -54,6 +55,7 @@ R__LOAD_LIBRARY(libfun4all.so)
 R__LOAD_LIBRARY(libffamodules.so)
 R__LOAD_LIBRARY(libphool.so)
 R__LOAD_LIBRARY(libcdbobjects.so)
+R__LOAD_LIBRARY(libNNScaleMap.so)
 
 bool IsListFile = false;
 bool IsDstFile = false;
@@ -403,7 +405,16 @@ void Fun4All_HF_Polyseed(const int nEvents = -1,                                
         Tracking_Reco_Vertex_run2pp();
     }
 
-    // [pkg 20261209] no momentum-scale (NN) correction: KFParticle runs on SvtxTrackMap
+    // [nn 20261230] momentum-scale (NN) correction only if env LFV0_NNMAP (kappa_lookup.csv) is set: NNScaleMap writes
+    // SvtxTrackMapMomentumScaleCorrected and KFParticle reads it (HF_selections_Oct26.C); without it KFParticle runs on SvtxTrackMap
+    if (getenv("LFV0_NNMAP"))
+    {
+        auto *nnmap = new NNScaleMap("NNScaleMap");
+        nnmap->setUseCDB(false);
+        nnmap->setKappaLookupFile(getenv("LFV0_NNMAP"));
+        se->registerSubsystem(nnmap);
+        std::cout << "LFV0 NNMAP applied: " << getenv("LFV0_NNMAP") << std::endl;
+    }
 
     output_dir = outDir;
 
