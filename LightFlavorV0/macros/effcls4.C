@@ -141,14 +141,14 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
   //   the window count S (minus sidebands) is divided by the data fraction of the full signal inside the window (last bin extended to 4.5)
   std::vector<std::vector<std::array<double, 3>>> FW(3); std::vector<std::vector<double>> FWE(3), FWR(3); if (getenv("EFFCLS4_FWIN")) { std::ifstream fin(getenv("EFFCLS4_FWIN")); std::string ln;
     while (std::getline(fin, ln)) { std::istringstream is(ln); std::string tg, a1, a2, a3; int s = -1; double lo, hi, fe, fdv = 0, efd; is >> tg >> s >> lo >> hi >> a1 >> fe >> a2 >> fdv >> a3 >> efd;
-      if (tg == "MCHK4" && s >= 0 && s < 3 && fdv > 0) { FW[s].push_back({lo, hi, std::min(1., fdv)}); FWE[s].push_back(efd > 0 ? efd : 0.05); FWR[s].push_back(fdv); } }
+      if (tg == "MCHK4" && s >= 0 && s < 3 && fdv > 0) { FW[s].push_back({lo, hi, std::min(1., fdv)}); FWE[s].push_back(std::max(efd > 0 ? efd : 0.05, getenv("EFFCLS4_FWFLOOR") ? atof(getenv("EFFCLS4_FWFLOOR")) : 0.)); // [fwfloor] env EFFCLS4_FWFLOOR: floor of the per-bin errors (degenerate 1e-4 fit errors dominated the pol2, p007 K0S 2.4-4.0 0.647 vs measured 0.876) FWR[s].push_back(fdv); } }
     // [emb-fwsm] env EFFCLS4_FWINSM=1: per-bin fit fractions are noisy (up to +-7%); Lambda and Lambdabar are pooled (error-weighted,
     //   same bins) and each group (K0S; Lambda+Lambdabar) is replaced by an error-weighted pol2 fit in pT, capped at 1
     if (getenv("EFFCLS4_FWINSM") && FW[1].size() == FW[2].size()) {
       std::vector<double> pv(FW[1].size()), pe(FW[1].size()); for (size_t i = 0; i < FW[1].size(); i++) { double w1 = 1 / pow(FWE[1][i], 2), w2 = 1 / pow(FWE[2][i], 2); pv[i] = (FWR[1][i] * w1 + FWR[2][i] * w2) / (w1 + w2); pe[i] = 1 / sqrt(w1 + w2); }
       for (int grp = 0; grp < 2; grp++) { TGraphErrors gw; const auto& B = FW[grp ? 1 : 0]; for (size_t i = 0; i < B.size(); i++) gw.SetPoint(i, 0.5 * (B[i][0] + std::min(B[i][1], 4.5)), grp ? pv[i] : FWR[0][i]), gw.SetPointError(i, 0, grp ? pe[i] : FWE[0][i]);
         TF1 f2("fw2", "pol2", 0.3, 4.5); gw.Fit(&f2, "QN0"); printf("EFFCLS4 fwinsm %s pol2 chi2/ndf %.1f/%d:", grp ? "L+Lb" : "K0S", f2.GetChisquare(), f2.GetNDF());
-        for (int s2 : (grp ? std::vector<int>{1, 2} : std::vector<int>{0})) for (auto& w : FW[s2]) { w[2] = std::min(1., f2.Eval(0.5 * (w[0] + std::min(w[1], 4.5)))); if (s2 != 2) printf(" %.2f:%.3f", w[0], w[2]); } printf("\n"); } }
+        for (int s2 : (grp ? std::vector<int>{1, 2} : std::vector<int>{0})) for (auto& w : FW[s2]) { w[2] = std::min(1., f2.Eval(0.5 * (w[0] + std::min(w[1], 4.5)))); if (s2 != 2) printf(" %.2f:%.3f", w[0], w[2]); } printf("\n"); printf("EFFCLS4 fwinmeas %s floor %s:", grp ? "L" : "K0S", getenv("EFFCLS4_FWFLOOR") ? getenv("EFFCLS4_FWFLOOR") : "0"); for (size_t i = 0; i < FW[grp].size(); i++) printf(" %.2f:%.3f+-%.3f", FW[grp][i][0], FWR[grp][i], FWE[grp][i]); printf("\n"); } }
     printf("EFFCLS4 fwin file %s bins %zu %zu %zu\n", getenv("EFFCLS4_FWIN"), FW[0].size(), FW[1].size(), FW[2].size()); }
   auto fwin = [&](int s, double x) { if (FW[s].empty()) return 1.; for (auto& w : FW[s]) if (x >= w[0] && x < w[1]) return w[2]; return x < FW[s].front()[0] ? FW[s].front()[2] : FW[s].back()[2]; };
   TFile FK(fk), FL(fl);
