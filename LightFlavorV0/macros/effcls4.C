@@ -141,7 +141,7 @@ void effcls4_plot(const char* fk, const char* fl, const char* fev, const char* e
   //   the window count S (minus sidebands) is divided by the data fraction of the full signal inside the window (last bin extended to 4.5)
   std::vector<std::vector<std::array<double, 3>>> FW(3); std::vector<std::vector<double>> FWE(3), FWR(3); if (getenv("EFFCLS4_FWIN")) { std::ifstream fin(getenv("EFFCLS4_FWIN")); std::string ln;
     while (std::getline(fin, ln)) { std::istringstream is(ln); std::string tg, a1, a2, a3; int s = -1; double lo, hi, fe, fdv = 0, efd; is >> tg >> s >> lo >> hi >> a1 >> fe >> a2 >> fdv >> a3 >> efd;
-      if (tg == "MCHK4" && s >= 0 && s < 3 && fdv > 0) { FW[s].push_back({lo, hi, std::min(1., fdv)}); FWE[s].push_back(std::max(efd > 0 ? efd : 0.05, getenv("EFFCLS4_FWFLOOR") ? atof(getenv("EFFCLS4_FWFLOOR")) : 0.)); // [fwfloor] env EFFCLS4_FWFLOOR: floor of the per-bin errors (degenerate 1e-4 fit errors dominated the pol2, p007 K0S 2.4-4.0 0.647 vs measured 0.876) FWR[s].push_back(fdv); } }
+      if (tg == "MCHK4" && s >= 0 && s < 3 && fdv > 0) { FW[s].push_back({lo, hi, std::min(1., fdv)}); FWE[s].push_back(std::max(efd > 0 ? efd : 0.05, getenv("EFFCLS4_FWFLOOR") ? atof(getenv("EFFCLS4_FWFLOOR")) : 0.)); /* [fwfloor] env EFFCLS4_FWFLOOR: floor of the per-bin errors (degenerate 1e-4 fit errors dominated the pol2, p007 K0S 2.4-4.0 0.647 vs measured 0.876) */ FWR[s].push_back(fdv); } }
     // [emb-fwsm] env EFFCLS4_FWINSM=1: per-bin fit fractions are noisy (up to +-7%); Lambda and Lambdabar are pooled (error-weighted,
     //   same bins) and each group (K0S; Lambda+Lambdabar) is replaced by an error-weighted pol2 fit in pT, capped at 1
     if (getenv("EFFCLS4_FWINSM") && FW[1].size() == FW[2].size()) {
