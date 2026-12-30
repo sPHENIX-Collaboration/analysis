@@ -194,6 +194,7 @@ void DisplayHelp(){
 	cout<<"  other"<<endl;
 	cout<<"    ntpcNN        track cut ntpc>=NN (default 18; sane range 10-40)"<<endl;
 	cout<<"    noqual        turn OFF the track fit-quality cut (default: quality = chi2/ndf < 5; part of Raw and ZB; tpconly: off)"<<endl;
+	cout<<"    nonotrk       keep events without any accepted particle (default: left out; part of Raw and ZB)"<<endl;
 	cout<<"    qualNN        track fit quality < NN (sane range 2-50)"<<endl;
 	cout<<"    nosiphimask   turn OFF the ana573 vertex-phi mask (README_PID sec 10; default: [70,83) and [94,115) deg)"<<endl;
 	cout<<"    nocmmask      turn OFF the central-membrane mask (default: w in [-0.07,0.10), README_SplitTracks573 sec 38)"<<endl;

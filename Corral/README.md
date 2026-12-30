@@ -292,7 +292,7 @@ case-insensitively; join several with `_`.
 | token | effect |
 |---|---|
 | *(none)* | the defaults: every split-track cleaner, the masks and the crossing correction ON; zero-bias crossing selection (below) |
-| `Raw` | the raw data: every cleaner and correction OFF and the SiPhi mask OFF, all segments, all crossings, multi-vertex crossings kept. Shorthand for `noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_noqual_AllSeg_multivtx` and `AllX` (unless `Xing0` or `NearX0` is given too). The first pass of a new production |
+| `Raw` | the raw data: every cleaner and correction OFF and the SiPhi mask OFF, all segments, all crossings, multi-vertex crossings kept. Shorthand for `noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_noqual_nonotrk_AllSeg_multivtx` and `AllX` (unless `Xing0` or `NearX0` is given too). The first pass of a new production |
 | `ZB` | the same OFF switches as `Raw` (cleaners, corrections, SiPhi mask), but the default event selection: segment veto ON, ZB crossings, multi-vertex crossings skipped (since 2026-10-19). `Raw` and `ZB` together stop the job. After `Raw` or `ZB`, an OFF switch written without its `no` turns that mechanism back ON: `ZB_TFdup_XTF` = ZB with TFdup and XTF on (since 2026-10-21). A value token does the same and sets the value: `ZB_cmmask0508` = ZB with the CM mask on at [-0.05,0.08), `ZB_looper10` = looper veto on at 0.10 (since 2026-10-22; before, a value token left the mechanism OFF). Outputs are named after the run string as given (`corral_ZB_TFdup_XTF.*`), never after the expansion |
 | `TightDCA` | tight track DCA cuts: shorthand for `dcz03_dxy50` (abs(dcaz) < 0.3 cm, abs(dcaxy) < 0.5 cm), applied to every track and so to every pair type. No token = 1.5 cm x 1.5 cm, applied by corral (Collect writes every quality track whatever its DCA, `README_CollectTree_20261013.md`). Used together with the default track quality cut (`noqual` row): with quality < 5, tighter DCA cuts gain nothing (ana591pp scan at three rates, 2026-12-29). An explicit `dczNN` / `dxyNN` in the same run string wins |
 | `nocross` | turn off only the crossing correction (pt-ordering at fill + (dy, dphi) bin correction) |
@@ -373,6 +373,7 @@ split-track ones).
 | **other** | |
 | `ntpcNN` | track cut: at least NN TPC clusters (default 18; 10-40) |
 | `noqual` | turn off the track fit-quality cut. Default since 2026-12-29: quality (chi2/ndf of the full track) < 5, for every track used in pairs; not applied to V0 daughters. Tracks above it are mostly TPC tracks joined to the wrong silicon hits: they make the charge-signed shoulder in dcaxy at 0.1-0.4 cm. Part of `Raw` and `ZB`; off for TPC-only sources |
+| `nonotrk` | keep events without any accepted particle. Default since 2026-12-30: an event needs at least one accepted track or V0 in the pair lists. Vertices whose tracks all fail the cuts are mostly false ones (another vertex at the same z in the same TF, or far from the beam) and more frequent at high rate; they raised 1+R2 by a common factor. Part of `Raw` and `ZB` |
 | `qualNN` | track quality < NN instead of 5 (2-50) |
 | `dczNN` | track abs(dcaz) < NN/10 cm instead of 1.5 cm (sane 0.1-9.9). Under the dcaz peak lies a flat pedestal of tracks from other collisions, 3.5% of the tracks in abs(dcaz) < 1.5 at the 795xx rate and 7.6% at the 8158x rate (`ana573/CutFlow_ana573.C`) |
 | `dxyNN` | track abs(dcaxy) < NN/100 cm instead of 1.5 cm; `dxyNNN` = NNN/100 cm, e.g. `dxy300` = 3 cm (sane 0.05-5.0). Tracks attached from other collisions point back 5-7x worse in xy than the vertex's own (rms 0.2-0.25 cm vs 0.037 cm; `ana573/CutFlow_ana573.C`); 0.10 cm keeps 98.5% of own tracks and removes about a quarter of the attached background |
@@ -394,6 +395,10 @@ choice can be changed without rerunning. R2 per Zvtx slice is flat only at abs(z
 A bin-zvtx enters the Zvtx average only if N_exp = nevt rho2(M) >= N_min (PairTypes.h; env `FINALIZE_NEXPMIN`)
 and rho2(M) >= 0.3 x the bin's largest rho2(M) over the slices (partial-acceptance edges such as the
 central-membrane mask; env `FINALIZE_MFRAC`, 0 = off; README_SplitTracks573.md sec 38). The log counts both.
+The R2 uncertainties come from subgroups of chunks (2026-12-30): one chunk each for the frequent pairs, several neighboring
+chunks joined for the rare ones, chosen per pair type from the mixed pairs per bin (at least 25 subgroups; the log line
+"step 3 pairtype" gives the number). The chunk files stay as they are. Env `FINALIZE_SUBGROUPS`=N fixes the number for all
+pair types, 0 = one chunk per subgroup.
 
 ### A full production
 

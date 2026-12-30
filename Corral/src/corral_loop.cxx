@@ -577,6 +577,7 @@ void corral::Loop(){
 		return it->second; };
 	Int_t sc_run=-1, sc_seg=-1, sc_nevt=0, sc_ntrk=0, sc_nraw=0, sc_veto=0, sc_nmulti=0, sc_nid[6]={0}, sc_nv0[3]={0};
 	Float_t sc_nvtx=0, sc_sumpt=0, sc_sumntpc=0, sc_sadxy=0, sc_sadz=0;
+	Long64_t nEvtPairs=0, nEvtNoTrk=0;	// events offered to the pair code; of these left out without any accepted particle
 	Double_t sc_r2s[6]={0};	// h+h- multiplicity sums of the events given to CalcRm, |zvtx|<8 (as chunkStats): N, sum n+, sum n-,
 							// sum n+ n-, sum n+(n+ - 1), sum n-(n- - 1) -> 1+r2 = <n+ n->/(<n+><n->), LS <n(n-1)>/<n>^2 (2026-10-20)
 	std::vector<Float_t> sc_hits(SC_NCELL,0.f);
@@ -3037,8 +3038,12 @@ void corral::Loop(){
 		++nNchSeen;
 		const bool inNchClass	= (ntrkept>=valNchLo && ntrkept<=valNchHi);
 		if (inNchClass) ++nNchKept;
-		if (!NOCORRELATIONS && inNchClass) hnvtxCR->Fill((*vtxz),(*nvtx));
-		if (!NOCORRELATIONS && inNchClass){
+		//---- 2026-12-30: at least one particle in some pair list (h+, h- hold every accepted track in |eta| < 1.1; V0s count too), else no event
+		bool anyParticle	= !doNoTrkVeto;
+		for (int ipaty=0;ipaty<NPairTypes && !anyParticle;ipaty++) anyParticle = (calcr_n_1[ipaty]>0 || calcr_n_2[ipaty]>0);
+		if (!NOCORRELATIONS && inNchClass){ ++nEvtPairs; if (!anyParticle) ++nEvtNoTrk; }
+		if (!NOCORRELATIONS && inNchClass && anyParticle) hnvtxCR->Fill((*vtxz),(*nvtx));
+		if (!NOCORRELATIONS && inNchClass && anyParticle){
 			for (int ipaty=0;ipaty<NPairTypes;ipaty++){	
 				int ipid1			= PairTypes_Info[ipaty][0];
 				int ipid2			= PairTypes_Info[ipaty][1];
@@ -3210,6 +3215,7 @@ void corral::Loop(){
 	TH2D *hCQKT[NPairTypes]					= {0};		// README_CQ: C(Q) vs (Qinv,kT), STAR's 4 kT bins, Zvtx-averaged
 	TH2D *hQsibKT[NPairTypes]				= {0};		// its sibling numerator, Zvtx-summed
 	TH2D *hQmixKT[NPairTypes]				= {0};		// its mixed denominator, Zvtx-summed
+	cout<<"corral::Loop -- events offered to the pair code "<<nEvtPairs<<", left out without any accepted particle "<<nEvtNoTrk<<(doNoTrkVeto?"":" (nonotrk: none left out)")<<endl;
 	if (!NOCORRELATIONS){
 		TH1::AddDirectory(kFALSE);
 		for (int ipaty=0;ipaty<NPairTypes;ipaty++){

@@ -276,6 +276,7 @@ public :
 	int		NTPCCUT;
 	double	valDcaxyCut;	// README.md "dxyNN" (2026-10-12): track |dcaxy| < NN/100 cm (or dxyNNN), default 1.5 cm (sane 0.05-5.0)
 	bool	doQual;			// README.md "noqual" / "qualNN" (2026-12-29): track fit quality (chi2/ndf) < valQual, default on
+	bool	doNoTrkVeto;	// README.md "nonotrk" (2026-12-30): events without any particle in the pair lists are left out, default on
 	double	valQual;		// default 5 (as d, t), sane 2-50
 	double	valDcazCut;		// README.md "dczNN" (2026-10-12): track |dcaz| < NN/10 cm, default 1.5 cm (sane 0.1-9.9)
 	double	PTMINCUT;	// track pT floor, "ptminNN" = 0.NN GeV/c (default 0.1 = ana573 Collect floor; ana532 trees start at 0.2)

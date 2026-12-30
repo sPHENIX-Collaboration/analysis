@@ -99,6 +99,12 @@ void corral::Finalize(){
 	TString PROJ	= CorralDir();
 	TString SET		= (Dataset!="") ? Dataset : TString(FINALIZE_SET);	// -d <dataset>
 	const int NVALIDMIN	= 10;		// step 3 pick (a): fewer valid subgroups -> error 0
+	//---- 2026-12-30 (user): a subgroup of the R2 errors = one chunk for the frequent pairs, several neighboring chunks joined for the rare ones (the files
+	//---- stay as they are): number of subgroups = (5% lowest N_exp of the used bin-zvtx)/5, between 25 and the number of chunks. FINALIZE_SUBGROUPS=N fixes
+	//---- the number for all (0 = one chunk each, the rule before).
+	const int NCHK1	= 10;			// step 3 check 1: number of chunks compared with their own saved averages
+	const int SGMIN	= 25; const double SGPAIRS = 5.;
+	const int sgFix	= getenv("FINALIZE_SUBGROUPS") ? atoi(getenv("FINALIZE_SUBGROUPS")) : -1;
 	//---- Zvtx-average validity threshold N_min per pairtype = PairTypes_Info[ipaty][2] (PairTypes.h);
 	//---- the environment variable FINALIZE_NEXPMIN overrides it for ALL pairtypes (scans)
 	const bool nexpOverride	= (getenv("FINALIZE_NEXPMIN")!=0);
@@ -256,6 +262,7 @@ void corral::Finalize(){
 		std::vector<std::vector<double>> nc(nlists,std::vector<double>(NZ,0.)), dc(nlists,std::vector<double>(NZ,0.));
 		std::vector<std::vector<double>> zc(nlists,std::vector<double>(NZ,0.));
 		std::vector<double> zentc(nlists,0.), nevc(nlists,0.);
+		std::vector<std::vector<double>> ncA(nlists), dcA(nlists), zcA(nlists); std::vector<double> zentA(nlists,0.);	// all slices, for self-check 1
 		for (int ic=0;ic<nlists;ic++){
 			TH1D *hn	= (TH1D*)fch[ic]->Get(Form("hnevtz_%d",ipaty));
 			TH1D *hd	= (TH1D*)fch[ic]->Get(Form("hdenomz_%d",ipaty));
@@ -267,6 +274,7 @@ void corral::Finalize(){
 				nevc[ic]	+= nc[ic][z];
 			}
 			zentc[ic]	= hz->GetEntries();
+			ncA[ic] = nc[ic]; dcA[ic] = dc[ic]; zcA[ic] = zc[ic]; zentA[ic] = zentc[ic];
 			//---- README_SplitTracks573 sec 30: the physics Zvtx range. A slice outside abs(zvtx) < valFinZMax gets no events
 			//---- and no weight, so every step below (the CF chain, masks, C(Q)) leaves it out; its maps stay in the chunks.
 			for (int z=0;z<NZ;z++){
@@ -619,10 +627,26 @@ void corral::Finalize(){
 			//---- step 2: full statistics, with the N_exp>=nmin validity; its masks and weights are kept
 			CFSet full	= chain(allc, true, TString(""), nexpmin, 0, true);
 			double chk1d[7]={0,0,0,0,0,0,0}, chk1e[7]={0,0,0,0,0,0,0}; int chk1miss[7]={0,0,0,0,0,0,0};
-			//---- check 1: a one-chunk chain with the chunks' own rule (nmin=0) must reproduce that chunk's
-			//---- saved Zvtx averages from CalcRm::Calculate
-			for (int ic=0;ic<nlists;ic++){
+			//---- check 1: a one-chunk chain with the chunks' own rule (nmin=0, ALL zvtx slices) must reproduce that chunk's
+			//---- saved Zvtx averages from CalcRm::Calculate; otherwise the job stops.
+			//---- 2026-12-30 (user): before, the chain had only the physics slices (abs(zvtx) < valFinZMax) and the saved maps all of them, so the
+			//---- check always differed and tested nothing. Now with all slices, on NCHK1 chunks spread over the set (was: every chunk).
+			const int nchk1	= std::min(NCHK1,nlists); bool chk1bad = false;
+			for (int jc=0;jc<nchk1;jc++){
+				const int ic	= (nchk1>1) ? (int)((Long64_t)jc*(nlists-1)/(nchk1-1)) : 0;
+				const std::vector<double> ncS=nc[ic], dcS=dc[ic], zcS=zc[ic]; const double zentS=zentc[ic];
+				nc[ic] = ncA[ic]; dc[ic] = dcA[ic]; zc[ic] = zcA[ic]; zentc[ic] = zentA[ic];
+				std::vector<int> extraz;		// slices outside the physics range, read for this check only
+				for (int z=0;z<NZ;z++){
+					if (cS[ic][z] || !(nc[ic][z]>=2. && dc[ic][z]>0.)) continue;
+					cS[ic][z]	= (TH2D*)fch[ic]->Get(Form("hrho2_%d_z%02d_%d"    ,ir2,z,ipaty));
+					cM[ic][z]	= (TH2D*)fch[ic]->Get(Form("hrho1rho1_%d_z%02d_%d",ir2,z,ipaty));
+					if (!cS[ic][z] || !cM[ic][z]){ cout<<"corral::Finalize -- per-zvtx maps missing in chunk "<<ic<<", exit"<<endl; exit(1); }
+					cS[ic][z]->SetDirectory(0); cM[ic][z]->SetDirectory(0); extraz.push_back(z);
+				}
 				CFSet own	= chain(std::vector<int>(1,ic), false, TString(Form("_own%02d",ic)), 0., 0, false);
+				for (int z : extraz){ delete cS[ic][z]; delete cM[ic][z]; cS[ic][z] = 0; cM[ic][z] = 0; }
+				nc[ic] = ncS; dc[ic] = dcS; zc[ic] = zcS; zentc[ic] = zentS;
 				for (int k=0;k<NK;k++){
 					int kc		= (!chunkCross && k>=4) ? ((k==4) ? 0 : k-3) : k;	// nocross chunks (rho2C,C2C,R2C -> rho2,C2,R2): C must equal the chunk's plain map
 					TString nm	= Form("%s_%d",Form(KINDNAME[kc],ir2),ipaty);
@@ -630,18 +654,21 @@ void corral::Finalize(){
 					if (!hc){ ++chk1miss[k]; continue; }
 					for (int ib=0;ib<hc->GetNcells();ib++){
 						if (hc->IsBinUnderflow(ib) || hc->IsBinOverflow(ib)) continue;
-						chk1d[k]	= std::max(chk1d[k], fabs(own.h[k]->GetBinContent(ib) - hc->GetBinContent(ib)));
-						chk1e[k]	= std::max(chk1e[k], fabs(own.h[k]->GetBinError(ib)   - hc->GetBinError(ib)));
+						const double c = hc->GetBinContent(ib), e = hc->GetBinError(ib), dc1 = fabs(own.h[k]->GetBinContent(ib)-c), de1 = fabs(own.h[k]->GetBinError(ib)-e);
+						chk1d[k]	= std::max(chk1d[k],dc1);
+						chk1e[k]	= std::max(chk1e[k],de1);
+						if (!(dc1<=1e-9*std::max(1.,fabs(c))) || !(de1<=1e-9*std::max(1.,fabs(e)))) chk1bad = true;
 					}
 					delete hc;
 				}
 				own.Delete();
 			}
 			for (int k=0;k<NK;k++){
-				cout<<Form("corral::Finalize -- step 3 check 1 %-16s one-chunk chain (own rule, N_exp>=0) vs the chunk's own map: max |diff| content %.2e uncertainty %.2e (%d chunks missing it)",
-					Form("%s_%d",Form(KINDNAME[k],ir2),ipaty),chk1d[k],chk1e[k],chk1miss[k])<<endl;
+				cout<<Form("corral::Finalize -- step 3 check 1 %-16s one-chunk chain (own rule, all zvtx slices) vs the chunk's own map, %d chunks: max |diff| content %.2e uncertainty %.2e (expect < 1e-9; %d chunks missing it)",
+					Form("%s_%d",Form(KINDNAME[k],ir2),ipaty),nchk1,chk1d[k],chk1e[k],chk1miss[k])<<endl;
 				chk1d[k]=0.; chk1e[k]=0.; chk1miss[k]=0;
 			}
+			if (chk1bad){ cout<<"corral::Finalize -- step 3 check 1 FAILED for pairtype "<<ipaty<<" ir2="<<ir2<<": Finalize and the chunks average the zvtx slices differently, exit"<<endl; exit(1); }
 			//---- check 2: the fixed-mask chain on ALL chunks must reproduce the full-stats result exactly
 			{
 				CFSet fx2	= chain(allc, false, TString("_fx2"), nexpmin, &full, false);
@@ -662,6 +689,29 @@ void corral::Finalize(){
 			std::vector<CFSet> sub(nlists);
 			for (int ic=0;ic<nlists;ic++) sub[ic] = chain(std::vector<int>(1,ic), false, TString(Form("_sg%02d",ic)), nexpmin, &full, false);
 			//
+			//---- subgroups of the R2 errors (see SGMIN): joined neighboring chunks when a single chunk has too few mixed pairs
+			int nsg	= nlists;
+			{
+				std::vector<double> ne;
+				for (int z=0;z<NZ;z++){
+					if (!full.okz[z] || full.wz[z]<=0. || !full.vz[z]) continue;
+					double n=0., nd=0.; for (int ic=0;ic<nlists;ic++) if (cM[ic][z]){ n += nc[ic][z]; nd += nc[ic][z]*dc[ic][z]; }
+					if (nd<=0.) continue;
+					std::vector<double> m(tmpl->GetNcells(),0.);
+					for (int ic=0;ic<nlists;ic++) if (cM[ic][z]) for (int ib=0;ib<tmpl->GetNcells();ib++) m[ib] += cM[ic][z]->GetBinContent(ib)*nc[ic][z]*dc[ic][z]/nd;
+					for (int ib=0;ib<tmpl->GetNcells();ib++) if (!tmpl->IsBinUnderflow(ib) && !tmpl->IsBinOverflow(ib) && full.vz[z]->GetBinContent(ib)>0.) ne.push_back(n*m[ib]);
+				}
+				double lo5	= 0.; if (ne.size()){ std::nth_element(ne.begin(),ne.begin()+ne.size()/20,ne.end()); lo5 = ne[ne.size()/20]; }
+				if (sgFix>0) nsg = std::min(sgFix,nlists);
+				else if (sgFix<0) nsg = (int)std::min((double)nlists,std::max((double)std::min(SGMIN,nlists),lo5/SGPAIRS));
+				cout<<Form("corral::Finalize -- step 3 pairtype %2d ir2=%d: %d subgroups of %.1f chunks (5%% lowest N_exp of the used bin-zvtx %.1f)",ipaty,ir2,nsg,(double)nlists/nsg,lo5)<<endl;
+			}
+			std::vector<CFSet> joined; std::vector<double> nevg(nsg,0.);
+			for (int ig=0;ig<nsg;ig++){
+				std::vector<int> chs; for (int ic=(int)((Long64_t)ig*nlists/nsg);ic<(int)((Long64_t)(ig+1)*nlists/nsg);ic++){ chs.push_back(ic); nevg[ig] += nevc[ic]; }
+				if (nsg<nlists) joined.push_back(chain(chs, false, TString(Form("_jg%02d",ig)), nexpmin, &full, false));
+			}
+			std::vector<CFSet>& sg	= (nsg<nlists) ? joined : sub;
 			//---- step 3: subgroup errors on the full-stats values
 			for (int k=0;k<NK;k++){
 				TH2D *hf	= full.h[k];
@@ -673,13 +723,13 @@ void corral::Finalize(){
 					if (vf->GetBinContent(ib)<=0.) continue;			// not valid at full stats: sentinel, error 0
 					double sx=0, sw=0, swx=0; int n=0;
 					std::vector<double> xv, wv;
-					for (int ic=0;ic<nlists;ic++){
-						TH2D *vs	= (k<4) ? sub[ic].V : sub[ic].VC;
+					for (int ic=0;ic<nsg;ic++){
+						TH2D *vs	= (k<4) ? sg[ic].V : sg[ic].VC;
 						bool linear	= (k!=3 && k!=6);				// S, M, C2, rho2C, C2C: defined in every chunk (fixed mode)
 						if (!linear && vs->GetBinContent(ib)<=0.) continue;	// pick (a), R2/R2C only: undefined in this chunk -> skipped
-						double x	= sub[ic].h[k]->GetBinContent(ib);
-						xv.push_back(x); wv.push_back(nevc[ic]);
-						sx += x; sw += nevc[ic]; swx += nevc[ic]*x; ++n;
+						double x	= sg[ic].h[k]->GetBinContent(ib);
+						xv.push_back(x); wv.push_back(nevg[ic]);
+						sx += x; sw += nevg[ic]; swx += nevg[ic]*x; ++n;
 					}
 					double eold	= hf->GetBinError(ib);
 					double err	= 0.;
@@ -702,7 +752,7 @@ void corral::Finalize(){
 			for (int iv=0;iv<((ir2==1)?2:1);iv++){
 				TH2D *hnv	= (TH2D*)tmpl->Clone(Form("%s_%d_%d",(iv==0)?"hNvalid":"hNvalidC",ir2,ipaty)); hnv->SetDirectory(0); hnv->Reset();
 				hnv->SetTitle(Form("%s: N_{valid} subgroups%s;%s;%s",hnv->GetName(),(iv==0)?"":" (crossing-corrected)",tmpl->GetXaxis()->GetTitle(),tmpl->GetYaxis()->GetTitle()));
-				for (int ic=0;ic<nlists;ic++) hnv->Add((iv==0) ? sub[ic].V : sub[ic].VC);
+				for (int ic=0;ic<nsg;ic++) hnv->Add((iv==0) ? sg[ic].V : sg[ic].VC);
 				extra.push_back(hnv);
 			}
 			//
@@ -713,23 +763,23 @@ void corral::Finalize(){
 				TAxis *ax	= tmpl->GetXaxis(), *ay = tmpl->GetYaxis();
 				int nx		= ax->GetNbins(), ny = ay->GetNbins();
 				//---- mean over the full-stats-valid bins mapped to each output bin; the same inside every chunk
-				//---- (a chunk bin that is not usable takes the full-stats value); error = s/sqrt(N_chunks).
+				//---- (a chunk bin that is not usable takes the full-stats value); error = s/sqrt(N_subgroups).
 				//---- mean=false: the sum over those bins instead (C2 projections, pairs per event)
 				auto project	= [&](int kind, bool corr, auto outbin, TH1D* hout, bool mean=true){
 					TH2D *vfull	= corr ? full.VC : full.V;
 					int nb		= hout->GetNbinsX();
 					std::vector<double> vf(nb+2,0.), nf(nb+2,0.);
-					std::vector<std::vector<double>> vc(nlists,std::vector<double>(nb+2,0.));
+					std::vector<std::vector<double>> vc(nsg,std::vector<double>(nb+2,0.));
 					for (int ix=1;ix<=nx;ix++) for (int iy=1;iy<=ny;iy++){
 						if (vfull->GetBinContent(ix,iy)<=0.) continue;
 						int ob	= outbin(ix,iy);
 						if (ob<1 || ob>nb) continue;
 						double f	= full.h[kind]->GetBinContent(ix,iy);
 						vf[ob] += f; nf[ob] += 1.;
-						for (int ic=0;ic<nlists;ic++){
-							if (!mean){ vc[ic][ob] += sub[ic].h[kind]->GetBinContent(ix,iy); continue; }	// C2: linear, every chunk counts
-							bool u	= ((corr ? sub[ic].VC : sub[ic].V)->GetBinContent(ix,iy)>0.);
-							vc[ic][ob]	+= u ? sub[ic].h[kind]->GetBinContent(ix,iy) : f;
+						for (int ic=0;ic<nsg;ic++){
+							if (!mean){ vc[ic][ob] += sg[ic].h[kind]->GetBinContent(ix,iy); continue; }	// C2: linear, every chunk counts
+							bool u	= ((corr ? sg[ic].VC : sg[ic].V)->GetBinContent(ix,iy)>0.);
+							vc[ic][ob]	+= u ? sg[ic].h[kind]->GetBinContent(ix,iy) : f;
 							++fillT[ipaty]; if (!u) ++fillN[ipaty];
 						}
 					}
@@ -737,10 +787,10 @@ void corral::Finalize(){
 						if (nf[ob]<=0.) continue;
 						double s=0,s2=0;
 						double nrm	= mean ? nf[ob] : 1.;
-						for (int ic=0;ic<nlists;ic++){ double x = vc[ic][ob]/nrm; s += x; s2 += x*x; }
-						double var	= (s2-s*s/nlists)/(nlists-1.);
+						for (int ic=0;ic<nsg;ic++){ double x = vc[ic][ob]/nrm; s += x; s2 += x*x; }
+						double var	= (s2-s*s/nsg)/(nsg-1.);
 						hout->SetBinContent(ob, vf[ob]/nrm);
-						hout->SetBinError(ob, sqrt(std::max(0.,var))/sqrt((double)nlists));
+						hout->SetBinError(ob, sqrt(std::max(0.,var))/sqrt((double)nsg));
 					}
 				};
 				//---- README_SplitTracks573 sec 26.1: R2(dy) from (y1,y2) as sum S / sum M - 1 along each dy diagonal (an
@@ -750,28 +800,28 @@ void corral::Finalize(){
 				auto projectRatio	= [&](auto outbins, TH1D* hout){
 					int nb		= hout->GetNbinsX();
 					std::vector<double> sf(nb+2,0.), mf(nb+2,0.);
-					std::vector<std::vector<double>> sc(nlists,std::vector<double>(nb+2,0.)), mc(nlists,std::vector<double>(nb+2,0.));
+					std::vector<std::vector<double>> sc(nsg,std::vector<double>(nb+2,0.)), mc(nsg,std::vector<double>(nb+2,0.));
 					std::vector<std::pair<int,double>> ov;
 					for (int ix=1;ix<=nx;ix++) for (int iy=1;iy<=ny;iy++){
 						if (full.V->GetBinContent(ix,iy)<=0.) continue;
 						outbins(ix,iy,ov);
 						double fs	= full.h[0]->GetBinContent(ix,iy), fm = full.h[1]->GetBinContent(ix,iy);
-						for (int ic=0;ic<nlists;ic++){ ++fillT[ipaty]; if (sub[ic].V->GetBinContent(ix,iy)<=0.) ++fillN[ipaty]; }
+						for (int ic=0;ic<nsg;ic++){ ++fillT[ipaty]; if (sg[ic].V->GetBinContent(ix,iy)<=0.) ++fillN[ipaty]; }
 						for (auto &o : ov){
 							int ob	= o.first; double w = o.second;
 							if (ob<1 || ob>nb) continue;
 							sf[ob] += w*fs; mf[ob] += w*fm;
-							for (int ic=0;ic<nlists;ic++){
-								bool u	= (sub[ic].V->GetBinContent(ix,iy)>0.);
-								sc[ic][ob]	+= w*(u ? sub[ic].h[0]->GetBinContent(ix,iy) : fs);
-								mc[ic][ob]	+= w*(u ? sub[ic].h[1]->GetBinContent(ix,iy) : fm);
+							for (int ic=0;ic<nsg;ic++){
+								bool u	= (sg[ic].V->GetBinContent(ix,iy)>0.);
+								sc[ic][ob]	+= w*(u ? sg[ic].h[0]->GetBinContent(ix,iy) : fs);
+								mc[ic][ob]	+= w*(u ? sg[ic].h[1]->GetBinContent(ix,iy) : fm);
 							}
 						}
 					}
 					for (int ob=1;ob<=nb;ob++){
 						if (mf[ob]<=0.) continue;
 						double s=0,s2=0; int n=0;
-						for (int ic=0;ic<nlists;ic++){ if (mc[ic][ob]<=0.) continue; double x = sc[ic][ob]/mc[ic][ob]-1.; s += x; s2 += x*x; ++n; }
+						for (int ic=0;ic<nsg;ic++){ if (mc[ic][ob]<=0.) continue; double x = sc[ic][ob]/mc[ic][ob]-1.; s += x; s2 += x*x; ++n; }
 						hout->SetBinContent(ob, sf[ob]/mf[ob]-1.);
 						if (n>1) hout->SetBinError(ob, sqrt(std::max(0.,(s2-s*s/n)/(n-1.)))/sqrt((double)n));
 					}
@@ -1011,7 +1061,8 @@ void corral::Finalize(){
 				result[nm]	= full.h[k]; full.h[k] = 0;
 			}
 			full.Delete();
-			for (int ic=0;ic<nlists;ic++) sub[ic].Delete();		// README_Finalize step 1b will use sub[] here
+			for (int ic=0;ic<nlists;ic++) sub[ic].Delete();
+			for (CFSet& j : joined) j.Delete();		// README_Finalize step 1b will use sub[] here
 			for (int ic=0;ic<nlists;ic++) for (int z=0;z<NZ;z++){ delete cS[ic][z]; delete cM[ic][z]; }
 			delete tmpl; delete mRef;
 		}

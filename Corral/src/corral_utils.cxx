@@ -112,6 +112,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
   , xingSel(3)				// 2026-10-08: ZB by default -- "AllX" = all crossings, "Xing0" / "NearX0" the other samples
   , ONLY_FIRST_TF(false)		// sec 18.21, OFF by default -- "onlyfirsttf" in RunString turns it on
   , valDcaxyCut(1.5)		// |dcaxy| cut (cm), "dxyNN" = NN/100 cm
+  , doNoTrkVeto(true)	// 2026-12-30: events with no accepted particle left out, ON by default -- "nonotrk" turns it off
   , doQual(true)			// 2026-12-29: track quality < valQual, ON by default -- "noqual" turns it off
   , valQual(5.)				// "qualNN"
   , valDcazCut(1.5)		// |dcaz| cut (cm), "dczNN" = NN/10 cm
@@ -221,7 +222,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 	//---- "_"-separated tokens (case ignored); they are taken out of the internal RunString (some value parsers, e.g. isepPPP,
 	//---- would misread a bare "isep") and only decide which OFF switches are appended. The file name keeps them (RunStringGiven).
 	{
-		static const char* OFF_TOKENS = "noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_noqual";
+		static const char* OFF_TOKENS = "noLS_noulstest_noXTF_noTFdup_nolooper_notsep_noisep_nocross_nocmmask_nosiphimask_noqual_nonotrk";
 		const bool isRaw = RunString.Contains("Raw",TString::kIgnoreCase), isZB = RunString.Contains("ZB",TString::kIgnoreCase);
 		if (isRaw && isZB){ cout<<"reader::reader -- Raw and ZB exclude each other (Raw = all segments and crossings, ZB = good ones)"<<endl; exit(1); }
 		TString offList = OFF_TOKENS;
@@ -322,6 +323,10 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		saneOrDie("qualNN",valQual,2,50);
 	}
 	cout<<"reader::reader -- track quality cut "<<(doQual ? Form("ON, quality < %.0f",valQual) : "OFF (noqual)")<<endl;
+	//---- 2026-12-30 (user): an event enters the correlations only with >= 1 particle (track or V0) in the pair lists. Vertices whose tracks all fail
+	//---- the cuts are mostly false (copies in a wrong crossing, > 1 mm from the beam); more of them at high rate, which raised 1+R2. "nonotrk" = off.
+	if (RunString.Contains("nonotrk",TString::kIgnoreCase)) doNoTrkVeto = false;
+	cout<<"reader::reader -- events without accepted particles "<<(doNoTrkVeto ? "LEFT OUT" : "kept (nonotrk)")<<endl;
 	//---- README.md (2026-10-12): "dczNN" = track |dcaz| < NN/10 cm (default 1.5 cm). A flat pedestal of tracks from other
 	//---- collisions lies under the dcaz peak, twice as high at the 8158x rate (ana573/CutFlow_ana573.C).
 	if (RunString.Contains("dcz",TString::kIgnoreCase)){
@@ -645,6 +650,7 @@ TString corral::SettingsText(){
 	if (!hasEtot) L("calorimeter totals (etotem..etotepd): not in these trees, calorimeter QA empty");
 	L(TString("multi-vertex crossings (nvtxXing > 1): ")+(!hasNvtxXing ? "no nvtxXing branch in these trees (Collect before 2026-10-13), all kept" : doSkipMultiVtx ? "skipped (default; multivtx = keep)" : "kept (multivtx)"));
 	if (valNchHi<9999) L(Form("multiplicity class (nch): %d <= N_ch <= %d",valNchLo,valNchHi));
+	L(TString("events without an accepted particle: ")+(doNoTrkVeto ? "left out" : "kept (nonotrk)"));
 	L(Form("overlapping-TF copies skipped (TFdup) %s;  cross-crossing duplicate cleaner (XTF) %s%s;  adjacent-TF mixing exclusion %s",
 		on(doTFDup),on(doXTFClean),doXTFClean ? (doXTFStrict ? " strict" : " non-strict") : "",on(doMixNoAdjTF)));
 	L(Form("tracks: %.2f < p_{T} < 20.1 GeV/c, ntpc >= %d, |dca_{xy}| < %.2f cm, |dca_{z}| < %.2f cm, quality %s",PTMINCUT,NTPCCUT,valDcaxyCut,valDcazCut,doQual ? Form("< %.0f",valQual) : "cut OFF"));
