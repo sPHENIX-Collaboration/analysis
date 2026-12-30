@@ -364,6 +364,9 @@ The keys in detail:
     underlying event at the same point.
   - `vertex` was the default until 2026-12-28: samples made before without the key used it.
   - With `XING_X=particle` the key is not used; the job stops (rc 2) for an explicit `extra`.
+- **`EMBTRUTH=1`** works in `pythia_mb` and `pythia_v0`, see
+  [Truth association by clusters](#truth-association-by-clusters); in `pythia_sig`, and with
+  `EMBTRUTH=2` or `3`, the job stops (rc 2).
 
 ### HIJING modes (O+O)
 
@@ -415,7 +418,9 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
 - **Chunk tag:** `wHJmb`, `wHJv0`, `wHJsig<species>` or `wHJpy<species>`, followed by the class
   (`m0t10` for `HIJ_CENT="0-10"` by MBD centrality, `c0t10` by impact parameter, `b…` for
   `HIJ_B`), e.g. `wHJmbm0t1082690_s00912_c0` and `wHJmbc0t1082690_s00912_c0`.
-- **`EMBTRUTH`** is not available in these modes (the job stops, as for the PYTHIA modes).
+- **`EMBTRUTH=1`** works in `hijing_mb` and `hijing_v0`, see
+  [Truth association by clusters](#truth-association-by-clusters); in `hijing_sig` and
+  `hijing_pysig`, and with `EMBTRUTH=2` or `3`, the job stops (rc 2).
 - **Status:** tested with 5-event chunks of run 82690 (2026-12-28). No efficiency is quoted yet.
 
 ### Reference samples
@@ -464,8 +469,10 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
 
 `EMBTRUTH=1` (config; default off) adds the association of the official truth evaluation, fitted
 track → seed → cluster → hit → Geant4 hit → particle, next to the kinematic match of
-`ana/trkeff.C`. It runs with the ana591_2026p007 macro set and the single-particle species (π±, K±,
-p, p̄ with `XING_X=particle`); the job stops (rc 2) otherwise. With the key off nothing changes.
+`ana/trkeff.C`. It runs with the ana591_2026p007 macro set, for the single-particle species (π±,
+K±, p, p̄ with `XING_X=particle`) and for `XING_X=pythia_mb`, `pythia_v0`, `hijing_mb` and
+`hijing_v0` (the charged π, K, p of the collision, `efftrkx_<tag>.root`); the job stops (rc 2)
+otherwise. With the key off nothing changes.
 
 - **Pass 1** keeps `TRKR_HITTRUTHASSOC` and the MVTX, INTT and TPC Geant4 hits in the simulation
   files (3–5% larger).
@@ -508,8 +515,24 @@ track's clusters come from the particle.
 - 1.5% of the embedded hits have no Geant4 hit: TPC noise hits of the simulation that pass the zero
   suppression of the merge.
 
-Not covered: V0, charm and PYTHIA species (the efficiency macros of those species do not read the
-table) and the other two macro sets.
+In the PYTHIA and HIJING modes the collision is the second simulation input (`src` = 1), and the
+`[x] TRKEFFC` line and the branches belong to the single-track efficiency of the collision.
+Check with 5-event chunks (2026-12-29): with the key on, the fitted tracks and the kinematic
+efficiency are those of the same chunk without it (2,046 of 2,046 tracks, `hijing_mb` 0–10%).
+
+| mode | run | generated | kinematic match | majority of a track's clusters | same track |
+|---|---|---|---|---|---|
+| `hijing_mb` 0–10% | 82690 | 231 | 160 | 178 | 155 |
+| `hijing_v0` | 82690 | 237 | 170 | 201 | 169 |
+| `pythia_mb` | 81566 | 14 | 9 | 11 | 9 |
+| `pythia_v0` | 81566 | 23 | 15 | 16 | 14 |
+
+- The simulation file of the collision keeps the Geant4 hits: 2.6 times larger in `hijing_mb`
+  0–10% (30 MB instead of 11 MB for 5 events). The truth table is 0.16 MB, the embedded DST is
+  unchanged, the peak memory 3.6 GB instead of 3.5 GB.
+
+Not covered: the V0 and charm species and the signal modes `pythia_sig`, `hijing_sig` and
+`hijing_pysig` (the efficiency macros of those do not read the table), and the other two macro sets.
 
 ### Truth association by the official maps
 

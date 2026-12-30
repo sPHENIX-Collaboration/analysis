@@ -610,8 +610,11 @@ unset EMBTRUTHMAPS EMBTRUTHFULL
 case "${EMBTRUTH:-0}" in
   0) unset EMBTRUTH ;;
   1)
-    if [ $PM != poly_emb591 ] || [ $KIND != trk ] || [ -n "$PYM" ] || [ -n "$EMBDATAONLY" ]; then
-      echo "EMBJOB STOP: EMBTRUTH=1 needs the ana591_2026p007 macro set and a single-particle species (pi, K, p with XING_X=particle), without EMBDATAONLY" >>$LOG
+    # single particles (XING_X=particle), or the PYTHIA / HIJING modes with the single-track efficiency (KIND=pythia) [emb-truthX]
+    TOK=0
+    { [ $KIND = trk ] && [ -z "$PYM" ]; } || [ $KIND = pythia ] && TOK=1
+    if [ $PM != poly_emb591 ] || [ $TOK = 0 ] || [ -n "$EMBDATAONLY" ]; then
+      echo "EMBJOB STOP: EMBTRUTH=1 needs the ana591_2026p007 macro set and a single-particle species (pi, K, p with XING_X=particle) or XING_X=pythia_mb, pythia_v0, hijing_mb or hijing_v0, without EMBDATAONLY" >>$LOG
       st=2
     else
       export EMBTRUTH
@@ -975,7 +978,9 @@ if [ $st = 0 ] && [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ "$PYM" != HSIG ] && [ 
     [ -n "$fp" ] && cp $fp $KP
     [ -n "$fl" ] && cp $fl $KL
     ROOT_INCLUDE_PATH=$T/config:$ROOT_INCLUDE_PATH root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$GV\",\"$PAIRS\",\"$VX\",\"$EV\")" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[x] /"
-    root -l -b -q "trkeff.C(\"$EMB\",\"$GT\",\"$PAIRS\",\"$VX\",\"$ET\",$PT0,$PT1,$Y0,$Y1)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[x] /"
+    TA="" # [emb-truthX] EMBTRUTH=1: the truth table; the collision is merged from the second simulation input (src 1)
+    [ -n "$TRU" ] && TA=",\"$TRU\",1"
+    root -l -b -q "trkeff.C(\"$EMB\",\"$GT\",\"$PAIRS\",\"$VX\",\"$ET\",$PT0,$PT1,$Y0,$Y1$TA)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[x] /"
   ) >>$LOG 2>&1
   rm -rf $WK/kout
   [ -s $EV ] && [ -s $ET ] || {
