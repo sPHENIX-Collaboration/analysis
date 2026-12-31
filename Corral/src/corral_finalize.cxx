@@ -96,6 +96,9 @@ namespace {
 
 void corral::Finalize(){
 	//
+	//---- 2026-12-31 (user): histograms are not registered with ROOT's directories. Registered ones carry the kMustCleanup mark, so every
+	//---- delete searched all open chunk files and their histograms: > 90% of the CPU time, growing faster than the number of chunks.
+	TH1::AddDirectory(kFALSE);
 	TString PROJ	= CorralDir();
 	TString SET		= (Dataset!="") ? Dataset : TString(FINALIZE_SET);	// -d <dataset>
 	const int NVALIDMIN	= 10;		// step 3 pick (a): fewer valid subgroups -> error 0
@@ -234,6 +237,7 @@ void corral::Finalize(){
 				if (!h){ cout<<"corral::Finalize -- "<<name<<" missing in chunk "<<ic<<", exit"<<endl; exit(1); }
 				if (!hsum){ hsum = (TH1*)h->Clone(name.Data()); hsum->SetDirectory(0); }
 				else        hsum->Add(h);
+				delete h;
 			}
 			result[name]	= hsum;
 		}
