@@ -82,6 +82,8 @@
 #include <TROOT.h>
 #include <fun4all/Fun4AllNoSyncDstInputManager.h>  // [emb]
 #include "EmbMerge3.h"  // [emb]
+#include "EmbTruth.h"  // [emb-truthS] truth association in this macro set too
+#include "EmbTruthNodes.h"  // [emb-truthS]
 #include "HitOcc.h"  // [emb]
 
 #include <format>
@@ -273,6 +275,7 @@ void poly_emb585(
 
   se->registerSubsystem(new TpcPolyTrackSeedConverter());           // converts TPC_POLYTRACKS to TpcTrackSeed
   se->registerSubsystem(new TpcPolyClusterTrkrClusterConverter());  // converts TPC_POLYCLUSTERS to TRKR_CLUSTER
+  if (getenv("SIMDST") && getenv("EMBTRUTHFILE")) se->registerSubsystem(new EmbTruth(getenv("EMBTRUTHFILE")));  // [emb-truthS] clusters with a hit of an embedded particle
 
   
   Tpc_LaserEventIdentifying();
@@ -340,10 +343,12 @@ void poly_emb585(
 
   
 
+  if (getenv("SIMDST") && getenv("EMBTRUTHFILE") && getenv("EMBTRUTHMAPS")) se->registerSubsystem(new EmbTruthNodes());  // [emb-truthS] last module
   Fun4AllOutputManager *out = new Fun4AllDstOutputManager("DSTOUT", outfilename);
 
   out->AddNode("Sync");
   out->AddNode("EventHeader");
+  if (getenv("EMBTRUTHMAPS")) for (const char* n : {"G4TruthInfo", "G4HIT_MVTX", "G4HIT_INTT", "G4HIT_TPC", "TRKR_HITTRUTHASSOC", "TRKR_CLUSTERHITASSOC"}) out->AddNode(n);  // [emb-truthS]
   out->AddNode("TRKR_CLUSTER_SEED");
   if (getenv("KEEPCLUS")) out->AddNode("TRKR_CLUSTER");  // [emb-diag] full cluster container
   out->AddNode("TRKR_CLUSTERCROSSINGASSOC");

@@ -6,6 +6,7 @@
 //   G4HIT_MVTX/INTT/TPC  the G4 hits behind the embedded hits that were kept, with the new track ids; hit ids of input 1
 //                        get bit 30 set
 //   TRKR_HITTRUTHASSOC   merged hitset key, merged hit key -> G4 hit id
+#include <cstdlib>
 #include <fun4all/Fun4AllServer.h>
 #include <fun4all/SubsysReco.h>
 #include <g4main/PHG4Hit.h>
@@ -115,6 +116,7 @@ class EmbTruthNodes : public SubsysReco
         auto* p = dynamic_cast<PHG4Particle*>(r.first->second->CloneMe());
         if (!p) continue;
         const int id = mapid(r.first->first, s);
+        if (std::abs(r.first->first) >= OFF) m_nbig++;  // [emb-truthP] the ids of the two inputs could overlap (large HIJING events)
         p->set_track_id(id);
         p->set_vtx_id(mapid(p->get_vtx_id(), s));
         p->set_parent_id(mapid(p->get_parent_id(), s));
@@ -129,6 +131,7 @@ class EmbTruthNodes : public SubsysReco
         auto* v = dynamic_cast<PHG4VtxPoint*>(r.first->second->CloneMe());
         if (!v) continue;
         const int id = mapid(r.first->first, s);
+        if (std::abs(r.first->first) >= OFF) m_nbig++;
         m_ti->AddVertex(id, v);
         if (id > 0) m_ti->AddEmbededVtxId(id, s + 1);
         m_nv++;
@@ -140,7 +143,8 @@ class EmbTruthNodes : public SubsysReco
   {
     std::cout << "EMBTRUTHNODES events " << m_nev << " | particles " << m_np << " (primaries " << m_nprim
               << "), vertices " << m_nv << " | G4 hits " << m_ng4 << " | hit-truth associations " << m_nassoc
-              << " | G4 hit ids of the inputs with bit 30 already set " << m_nbit << std::endl;
+              << " | G4 hit ids of the inputs with bit 30 already set " << m_nbit
+              << " | particle or vertex ids of the inputs with |id| >= " << OFF << " " << m_nbig << std::endl;
     return 0;
   }
 
@@ -149,5 +153,5 @@ class EmbTruthNodes : public SubsysReco
   PHG4TruthInfoContainer* m_ti = nullptr;
   PHG4HitContainer* m_g4[3] = {nullptr, nullptr, nullptr};
   TrkrHitTruthAssoc* m_hta = nullptr;
-  long m_nev = 0, m_np = 0, m_nprim = 0, m_nv = 0, m_ng4 = 0, m_nassoc = 0, m_nbit = 0;
+  long m_nev = 0, m_np = 0, m_nprim = 0, m_nv = 0, m_ng4 = 0, m_nassoc = 0, m_nbit = 0, m_nbig = 0;
 };

@@ -10,6 +10,8 @@
 //           ckey (cluster key, the key the track seeds carry), det (0 MVTX, 1 INTT, 2 TPC)
 //   ptruth: one entry per primary of a merged input: seq, src, trkid, pid, px, py, pz, hits kept by the merge and traced
 //           to it (hm, hi, ht) and clusters with one of its hits (nm, ni, nt), per detector
+//   struth: one entry per secondary (G4 track id < 0) with at least one cluster [emb-truthC]: seq, src, trkid, parent
+//           (G4 id of the parent), pid, px, py, pz (at creation), vx, vy, vz (production point), nm, ni, nt
 // The weight of the official truth-reco table = number of clusters of a track that appear in ctruth for the particle.
 #include <fun4all/SubsysReco.h>
 #include <fun4all/Fun4AllServer.h>
@@ -24,6 +26,7 @@
 #include <g4main/PHG4HitContainer.h>
 #include <g4main/PHG4Particle.h>
 #include <g4main/PHG4TruthInfoContainer.h>
+#include <g4main/PHG4VtxPoint.h>
 #include <TFile.h>
 #include <TTree.h>
 #include <array>
@@ -60,6 +63,21 @@ class EmbTruth : public SubsysReco
     m_p->Branch("nm", &m_n[0]);
     m_p->Branch("ni", &m_n[1]);
     m_p->Branch("nt", &m_n[2]);
+    m_s = new TTree("struth", "secondaries with clusters of the merged simulation inputs");  // [emb-truthC]
+    m_s->Branch("seq", &m_seq);
+    m_s->Branch("src", &m_src);
+    m_s->Branch("trkid", &m_trkid);
+    m_s->Branch("parent", &m_parent);
+    m_s->Branch("pid", &m_pid);
+    m_s->Branch("px", &m_px);
+    m_s->Branch("py", &m_py);
+    m_s->Branch("pz", &m_pz);
+    m_s->Branch("vx", &m_vx);
+    m_s->Branch("vy", &m_vy);
+    m_s->Branch("vz", &m_vz);
+    m_s->Branch("nm", &m_n[0]);
+    m_s->Branch("ni", &m_n[1]);
+    m_s->Branch("nt", &m_n[2]);
     return 0;
   }
   static int det(TrkrDefs::hitsetkey k)
@@ -163,16 +181,37 @@ class EmbTruth : public SubsysReco
         m_npart++;
       }
     }
+    for (auto& [t, n] : pn)
+    {  // [emb-truthC] secondaries with clusters (decay daughters of Geant4 decays, e.g. strange hadrons of HIJING)
+      if (t.second >= 0 || !ti[t.first]) continue;
+      PHG4Particle* p = ti[t.first]->GetParticle(t.second);
+      if (!p) continue;
+      m_src = t.first;
+      m_trkid = t.second;
+      m_parent = p->get_parent_id();
+      m_pid = p->get_pid();
+      m_px = p->get_px();
+      m_py = p->get_py();
+      m_pz = p->get_pz();
+      PHG4VtxPoint* v = ti[t.first]->GetVtx(p->get_vtx_id());
+      m_vx = v ? v->get_x() : 0;
+      m_vy = v ? v->get_y() : 0;
+      m_vz = v ? v->get_z() : 0;
+      for (int d = 0; d < 3; d++) m_n[d] = n[d];
+      m_s->Fill();
+      m_nsec++;
+    }
     return 0;
   }
   int End(PHCompositeNode*) override
   {
     std::cout << "EMBTRUTH events " << m_nev << " | embedded hits kept by the merge " << m_nhit
               << ", not traced to a G4 hit " << m_nlost << " | cluster-particle entries " << m_ncl << " | primaries "
-              << m_npart << " | events without cluster or association node " << m_nonode << std::endl;
+              << m_npart << " | secondaries with clusters " << m_nsec << " | events without cluster or association node " << m_nonode << std::endl;
     m_f->cd();
     m_c->Write();
     m_p->Write();
+    m_s->Write();
     m_f->Close();
     return 0;
   }
@@ -180,9 +219,9 @@ class EmbTruth : public SubsysReco
  private:
   std::string m_file;
   TFile* m_f = nullptr;
-  TTree *m_c = nullptr, *m_p = nullptr;
-  int m_seq = 0, m_src = 0, m_trkid = 0, m_pid = 0, m_det = 0, m_h[3] = {0}, m_n[3] = {0};
-  float m_px = 0, m_py = 0, m_pz = 0;
+  TTree *m_c = nullptr, *m_p = nullptr, *m_s = nullptr;
+  int m_seq = 0, m_src = 0, m_trkid = 0, m_pid = 0, m_det = 0, m_parent = 0, m_h[3] = {0}, m_n[3] = {0};
+  float m_px = 0, m_py = 0, m_pz = 0, m_vx = 0, m_vy = 0, m_vz = 0;
   ULong64_t m_ckey = 0;
-  long m_nev = 0, m_nhit = 0, m_nlost = 0, m_ncl = 0, m_npart = 0, m_nonode = 0;
+  long m_nev = 0, m_nhit = 0, m_nlost = 0, m_ncl = 0, m_npart = 0, m_nsec = 0, m_nonode = 0;
 };

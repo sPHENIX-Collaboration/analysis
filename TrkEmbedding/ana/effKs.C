@@ -29,17 +29,24 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include "EmbTruthMatch.h"  // [emb-truthC] candidate matching by clusters (EMBTRUTH)
 struct GenD
 {
   int nd;
   int seq, mode, vok, pid;
   double pt, y, eta, phi, t, lxy, z;
   int q[3];
+  int dtrk[3];  // [emb-truthC] G4 track ids of the daughters in the truth table (0: absent or not found)
   double dpt[3], deta[3], dphi[3], pa[3], pb[3];
 };
 void effKs(const char* kfp, const char* side0, const char* sidex, const char* pairf, const char* v0f, const char* vxf,
-           const char* outf)
+           const char* outf, const char* truf = "")
 {
+  // [emb-truthC] truf = truth file of EMBTRUTH (ptruth, struth, tassign): gen.dtrk, cand.cmatched / cand.cgen and an EFFDC line
+  //   (candidates whose tracks are majority tracks of the daughters of one generated decay, by clusters; simulation input =
+  //   the crossing mode of the decay)
+  EmbTruthMatch TM;
+  if (truf && truf[0] && !TM.load(truf)) printf("EFFDC cannot read the truth file %s (ptruth, tassign)\n", truf);
   const double WPHI = getenv("EFFD_WPHI") ? atof(getenv("EFFD_WPHI")) : 0.03,
                WETA = getenv("EFFD_WETA") ? atof(getenv("EFFD_WETA")) : 0.03,
                WPT = getenv("EFFD_WPT") ? atof(getenv("EFFD_WPT")) : 0.15;
@@ -112,6 +119,7 @@ void effKs(const char* kfp, const char* side0, const char* sidex, const char* pa
   tg->Branch("dpt", g.dpt, "dpt[3]/D");
   tg->Branch("deta", g.deta, "deta[3]/D");
   tg->Branch("dphi", g.dphi, "dphi[3]/D");
+  if (TM.ok) tg->Branch("dtrk", g.dtrk, "dtrk[3]/I");  // [emb-truthC]
   std::map<int, std::vector<std::pair<int, GenD>>> truth;  // seq -> (gen entry, D)
   long ngen = 0;
   for (auto& [seq, is] : pmap)
@@ -155,6 +163,7 @@ void effKs(const char* kfp, const char* side0, const char* sidex, const char* pa
           }
         }
         if (pid) g.nd++;
+        g.dtrk[k] = (TM.ok && pid) ? TM.find(seq, md, pid, px, py, pz) : 0;  // [emb-truthC]
       }
       tg->Fill();
       truth[seq].push_back({(int) tg->GetEntries() - 1, g});
@@ -170,6 +179,14 @@ void effKs(const char* kfp, const char* side0, const char* sidex, const char* pa
   tc->Branch("mgen", &mgen);
   tc->Branch("mpt", &mpt);
   tc->Branch("my", &my);
+  int cmatched = 0, cgen = -1;  // [emb-truthC]
+  long ncm = 0, nboth = 0;
+  std::set<int> gotc;
+  if (TM.ok)
+  {
+    tc->Branch("cmatched", &cmatched);
+    tc->Branch("cgen", &cgen);
+  }
   tc->Branch("mref", &mref);
   long ncand = 0, nmatch = 0;
   std::set<int> gotgen;
@@ -200,6 +217,9 @@ void effKs(const char* kfp, const char* side0, const char* sidex, const char* pa
     }
     printf("EFFD tracks %d:", NT);
     for (int k = 0; k < NT; k++) printf(" %s(%s)", pre[k].c_str(), qpdg[k] ? "q from PDG_ID" : "charge");
+    TTreeFormula* tkid[3] = {nullptr, nullptr, nullptr};  // [emb-truthC]
+    if (TM.ok)
+      for (int k = 0; k < NT; k++) tkid[k] = F(pre[k] + "track_ID");
     printf("\n");
     for (Long64_t i = 0; i < K->GetEntries(); i++)
     {
@@ -268,6 +288,32 @@ void effKs(const char* kfp, const char* side0, const char* sidex, const char* pa
             break;
           }
         }
+      cmatched = 0;
+      cgen = -1;
+      if (TM.ok && it != truth.end())
+      {  // [emb-truthC] by clusters
+        std::vector<unsigned> tids;
+        for (int k = 0; k < NT; k++) tids.push_back((unsigned) lround(tkid[k]->EvalInstance()));
+        for (auto& [gi, t] : it->second)
+        {
+          if (t.nd != NT) continue;
+          std::vector<int> dv;
+          for (int k = 0; k < 3; k++)
+            if (t.q[k] != 0) dv.push_back(t.dtrk[k]);
+          if (TM.match(seqc, t.mode, dv, tids))
+          {
+            cmatched = 1;
+            cgen = gi;
+            break;
+          }
+        }
+        if (cmatched)
+        {
+          ncm++;
+          gotc.insert(cgen);
+          if (matched && mgen == cgen) nboth++;
+        }
+      }
       if (matched)
       {
         nmatch++;
@@ -282,6 +328,20 @@ void effKs(const char* kfp, const char* side0, const char* sidex, const char* pa
   printf(
       "EFFD phi reference, matched candidates with all daughters inside the window at: decay point %ld | closest approach, sense + %ld | sense - %ld\n",
       nref[0], nref[1], nref[2]);
+  if (TM.ok)
+  {  // [emb-truthC]
+    long ndt = 0;
+    for (auto& [sq, v] : truth)
+      for (auto& [gi, t] : v)
+      {
+        bool all = t.nd > 0;
+        for (int k = 0; k < 3; k++)
+          if (t.q[k] != 0 && !t.dtrk[k]) all = false;
+        ndt += all;
+      }
+    printf("EFFDC generated %ld | all daughters in the truth table %ld | candidates matched by clusters %ld (kinematically %ld, both with the same decay %ld) | generated with >=1 candidate matched by clusters %zu (%.4f)\n",
+           ngen, ndt, ncm, nmatch, nboth, gotc.size(), ngen ? double(gotc.size()) / ngen : 0.);
+  }
   fo->cd();
   tg->Write();
   tc->Write();

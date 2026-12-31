@@ -13,6 +13,7 @@
 // eps = matched candidates (reco variable) / generated V0 in the charged channel within the fiducial region (true
 // variable), same definition as the slim-MC direct efficiency (geo module 'all' truth: correct channel, |z_vtx|<=10,
 // pT/eta/phi/y fiducial).
+#include "EmbTruthMatch.h"  // [emb-truthC] candidate matching by clusters (EMBTRUTH)
 #include "cuts.h"  // config/cuts.h: run/job_emb.sh puts config/ on ROOT_INCLUDE_PATH
 R__LOAD_LIBRARY(libg4dst.so)
 struct Tru
@@ -22,13 +23,18 @@ struct Tru
   int q[2];
   double dpt[2], deta[2], dphi[2];
   double lxy = 0, tau = 0;
+  int dtrk[2] = {0, 0};  // [emb-truthC] G4 track ids of the daughters in the truth table (0: not found)
 };
 static const HistogramInfo PTW("pT", "pT", {0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,  1.0, 1.1,  1.2, 1.3, 1.4, 1.5,
                                             1.8, 2.1, 2.4, 2.6, 2.8, 3.0, 3.25, 3.5, 3.75, 4.0, 4.5, 5.0, 5.99999},
                                "pT [GeV/c]");  // [emb-2v] 0.3-6 GeV/c
 void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char* pairf, const char* vf,
-              const char* outf, int verbose = 0)
+              const char* outf, int verbose = 0, const char* truf = "", int src = 0)
 {
+  // [emb-truthC] truf = truth file of EMBTRUTH (ptruth, struth, tassign), src = simulation input of the V0s (0 = crossing 0,
+  //   1 = crossings 1-359): numc_* histograms and an EFFEMBC line with the candidates matched by clusters
+  EmbTruthMatch TM;
+  if (truf && truf[0] && !TM.load(truf)) printf("EFFEMBC cannot read the truth file %s (ptruth, tassign)\n", truf);
   const std::vector<HistogramInfo> vars4 = {PTW, BinInfo::final_eta_bins, BinInfo::final_rapidity_bins,
                                             BinInfo::final_phi_bins};  // cut strings: unchanged selection
   std::vector<HistogramInfo> vars = vars4;
@@ -42,7 +48,7 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
   std::map<std::string, TH1D*> H;
   for (int s = 0; s < 3; s++)
     for (auto& v : vars)
-      for (std::string w : {"num", "numw", "den"})
+      for (std::string w : TM.ok ? std::vector<std::string>{"num", "numw", "den", "numc"} : std::vector<std::string>{"num", "numw", "den"})
         for (std::string sub : {"", "_vtx"})
         {
           std::string n = w + "_" + spn[s] + "_vs" + v.name + sub;
@@ -138,6 +144,7 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
         t.dpt[k] = pt;
         t.deta[k] = asinh(pz / pt);
         t.dphi[k] = atan2(py, px);
+        if (TM.ok) t.dtrk[k] = TM.find(seq, src, pid, px, py, pz);  // [emb-truthC]
       }
       if (t.pt < 0.3 || t.pt > 6. || fabs(t.eta) > 1. || fabs(t.y) > 0.5) continue;
       vt.push_back(t);
@@ -159,6 +166,7 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
       printf("EFFEMB3T %s generated (fiducial) %ld mean truncation probability P(L_xy<=max) %.4f\n", spn[k], nden[k],
              ptrsum[k] / nden[k]);
   long nnumw[3] = {0, 0, 0}, nnum[3] = {0, 0, 0}, ncand[3] = {0, 0, 0}, nev_match = 0;
+  std::set<std::pair<int, int>> usedk, usedc;  // [emb-truthC] (seq, truth index) matched kinematically / by clusters
   std::set<int> kseq;
   for (int fidx = 0; fidx < 2; fidx++)
   {
@@ -194,6 +202,7 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
       tk[k][2] = F(p + "phi");
       tk[k][3] = F(p + "charge");
     }
+    TTreeFormula* tkid[2] = {TM.ok ? F("track_1_track_ID") : nullptr, TM.ok ? F("track_2_track_ID") : nullptr};  // [emb-truthC]
     std::map<int, TTreeFormula*> fcut, fcutw;
     for (int s : sps)
     {
@@ -233,6 +242,24 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
       {
         if (!getenv("EFFNOCUT") && !getenv("EFFSTEPS") && fcut[s]->EvalInstance() == 0) continue;
         ncand[s]++;
+        if (TM.ok)
+        {  // [emb-truthC] by clusters: both tracks are majority tracks of the two daughters of one generated V0
+          const std::vector<unsigned> tids = {(unsigned) lround(tkid[0]->EvalInstance()), (unsigned) lround(tkid[1]->EvalInstance())};
+          for (size_t j = 0; j < it->second.size(); j++)
+          {
+            const Tru& t = it->second[j];
+            if (t.sp != s || usedc.count({seq, (int) j})) continue;
+            if (!TM.match(seq, src, {t.dtrk[0], t.dtrk[1]}, tids)) continue;
+            usedc.insert({seq, (int) j});
+            double xv[6] = {fpt->EvalInstance(), feta->EvalInstance(), fy->EvalInstance(), fph->EvalInstance(), fdt->EvalInstance(), fdl->EvalInstance()};
+            for (size_t iv = 0; iv < vars.size(); iv++)
+            {
+              H[std::string("numc_") + spn[s] + "_vs" + vars[iv].name]->Fill(xv[iv]);
+              if (vok.count(seq)) H[std::string("numc_") + spn[s] + "_vs" + vars[iv].name + "_vtx"]->Fill(xv[iv]);
+            }
+            break;
+          }
+        }
         for (size_t j = 0; j < it->second.size(); j++)
         {
           const Tru& t = it->second[j];
@@ -260,6 +287,7 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
             nst[s][fst.size() + 1] += ok && fcut[s]->EvalInstance() != 0;
           }
           used.insert({seq, (int) j});
+          usedk.insert({seq, (int) j});
           nnum[s]++;
           bool inw = fcutw[s]->EvalInstance() != 0;
           nnumw[s] += inw;
@@ -295,6 +323,24 @@ void effemb3t(const char* kpipi, const char* kppi, const char* simf, const char*
     printf(
         "EFFEMB %-10s generated (fiducial, charged channel) %6ld | candidates passing data cuts %6ld | truth-matched %5ld | eps %.4f | with data crossing window %5ld\n",
         spn[s], nden[s], ncand[s], nnum[s], nden[s] ? double(nnum[s]) / nden[s] : 0., nnumw[s]);
+  if (TM.ok)
+  {  // [emb-truthC]
+    for (int s = 0; s < 3; s++)
+    {
+      long ndt = 0, nc = 0, nb = 0;
+      for (auto& [sq, vt] : truth)
+        for (size_t j = 0; j < vt.size(); j++)
+        {
+          if (vt[j].sp != s) continue;
+          ndt += vt[j].dtrk[0] && vt[j].dtrk[1];
+          const bool c = usedc.count({sq, (int) j}), k = usedk.count({sq, (int) j});
+          nc += c;
+          nb += c && k;
+        }
+      printf("EFFEMBC %-10s generated %6ld | both daughters in the truth table %6ld | matched by clusters %5ld (eps %.4f) | kinematically %5ld | both %5ld\n",
+             spn[s], nden[s], ndt, nc, nden[s] ? double(nc) / nden[s] : 0., nnum[s], nb);
+    }
+  }
   int nmk = 0;
   for (int q : kseq) nmk += truth.count(q);
   printf("EFFEMB KFP event numbers seen %zu, found in pairs %d\n", kseq.size(), nmk);

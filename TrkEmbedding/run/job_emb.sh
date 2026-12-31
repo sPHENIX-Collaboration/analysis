@@ -605,26 +605,37 @@ esac
 # EMBTRUTH=2: the same, and the truth maps of the official evaluation in the embedded DST (reco/EmbTruthNodes.h,
 #   reco/EmbTruthMaps.h), read by the KFParticle truth matching of the V0 and open-charm species [emb-truthB]
 # EMBTRUTH=3: as 2, with the full tracks (seed pointers, per-cluster states) kept in the embedded DST
+# EMBTRUTH=2 and 3 also work in the PYTHIA and HIJING modes (XING_X=pythia_*, hijing_*) [emb-truthP]
+# Default [emb-truthD]: EMBTRUTH unset or empty = 1 where EMBTRUTH=1 works, off elsewhere; EMBTRUTH=0 = off.
 TRU=""
 unset EMBTRUTHMAPS EMBTRUTHFULL
-case "${EMBTRUTH:-0}" in
+T1OK=0 # EMBTRUTH=1 works with every species and mode and the three macro sets [emb-truthS] [emb-truthC], not with EMBDATAONLY
+[ -z "$EMBDATAONLY" ] && T1OK=1
+if [ -z "$EMBTRUTH" ]; then
+  if [ $T1OK = 1 ]; then
+    EMBTRUTH=1
+    echo "EMBJOB EMBTRUTH not set: 1 (the default where it works)" >>$LOG
+  else
+    EMBTRUTH=0
+    echo "EMBJOB EMBTRUTH not set: off (EMBDATAONLY)" >>$LOG
+  fi
+fi
+case "$EMBTRUTH" in
   0) unset EMBTRUTH ;;
   1)
-    # single particles (XING_X=particle), or the PYTHIA / HIJING modes with the single-track efficiency (KIND=pythia) [emb-truthX]
-    TOK=0
-    { [ $KIND = trk ] && [ -z "$PYM" ]; } || [ $KIND = pythia ] && TOK=1
-    if [ $PM != poly_emb591 ] || [ $TOK = 0 ] || [ -n "$EMBDATAONLY" ]; then
-      echo "EMBJOB STOP: EMBTRUTH=1 needs the ana591_2026p007 macro set and a single-particle species (pi, K, p with XING_X=particle) or XING_X=pythia_mb, pythia_v0, hijing_mb or hijing_v0, without EMBDATAONLY" >>$LOG
+    if [ $T1OK = 0 ]; then
+      echo "EMBJOB STOP: EMBTRUTH=1 does not work with EMBDATAONLY" >>$LOG
       st=2
     else
       export EMBTRUTH
       TRU=$(lio_out $OD/truth_$TAG.root)
-      echo "EMBJOB EMBTRUTH=1: truth association by clusters (truth_$TAG.root, TRKEFFC lines)" >>$LOG
+      echo "EMBJOB EMBTRUTH=1: truth association by clusters (truth_$TAG.root; TRKEFFC, EFFEMBC, EFFDC lines)" >>$LOG
     fi
     ;;
   2 | 3)
-    if [ $PM != poly_emb591 ] || { [ $KIND != trk ] && [ $KIND != charm ] && [ $KIND != v0 ]; } || [ -n "$PYM" ] || [ -n "$EMBDATAONLY" ]; then
-      echo "EMBJOB STOP: EMBTRUTH=$EMBTRUTH needs the ana591_2026p007 macro set and a single-particle, V0 or open-charm species with XING_X=particle, without EMBDATAONLY" >>$LOG
+    # every species and mode, the three macro sets [emb-truthB] [emb-truthP] [emb-truthS]
+    if [ -n "$EMBDATAONLY" ]; then
+      echo "EMBJOB STOP: EMBTRUTH=$EMBTRUTH does not work with EMBDATAONLY" >>$LOG
       st=2
     else
       export EMBTRUTH EMBTRUTHMAPS=1
@@ -867,6 +878,18 @@ if [ $st = 0 ]; then
   }
 fi
 
+# [emb-truthC] EMBTRUTH: the truth particle of every fitted track (tree tassign of the truth file), for the candidate matching
+#   by clusters of effemb3t.C / effD2.C / effKs.C
+if [ $st = 0 ] && [ -n "$TRU" ] && [ -s "$TRU" ] && [ -s $EMB ]; then
+  (
+    source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
+    mkdir ta
+    cd ta
+    cp $T/ana/trkassign.C .
+    root -l -b -q "trkassign.C(\"$EMB\",\"$TRU\")" 2>&1 | grep "TASSIGN\| error"
+  ) >>$LOG 2>&1
+fi
+
 # ==================================================================================================
 # 10. Analysis, V0 species: KFParticle and V0 efficiency
 # ==================================================================================================
@@ -877,7 +900,7 @@ if [ $st = 0 ] && [ $KIND = v0 ] && [ -z "$EMBDATAONLY" ]; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
     mkdir kf
     cd kf
-    cp $T/ana/kfp/Fun4All_HF_Polyseed.C $T/ana/kfp/HF_selections_Oct26.C $T/ana/effemb3t.C .
+    cp $T/ana/kfp/Fun4All_HF_Polyseed.C $T/ana/kfp/HF_selections_Oct26.C $T/ana/effemb3t.C $T/ana/EmbTruthMatch.h .
     KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root
     ln -s $EMB $KIN
     t1=$(date +%s)
@@ -897,7 +920,9 @@ if [ $st = 0 ] && [ $KIND = v0 ] && [ -z "$EMBDATAONLY" ]; then
         SDF=$SDX
         VF=$VX
       }
-      ROOT_INCLUDE_PATH=$T/config:$ROOT_INCLUDE_PATH root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\")" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[$k] /"
+      TA=""
+      [ -n "$TRU" ] && TA=",0,\"$TRU\",$([ $k = x ] && echo 1 || echo 0)" # [emb-truthC]
+      ROOT_INCLUDE_PATH=$T/config:$ROOT_INCLUDE_PATH root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$SDF\",\"$PAIRS\",\"$VF\",\"$EF\"$TA)" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[$k] /"
     done
   ) >>$LOG 2>&1
   rm -rf $WK/kout
@@ -943,7 +968,7 @@ if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
     mkdir kc
     cd kc
-    cp $T/ana/kfp/Fun4All_charm_KFP.C $T/ana/kfp/dstar_skim.C $T/ana/effD2.C $T/ana/effKs.C .
+    cp $T/ana/kfp/Fun4All_charm_KFP.C $T/ana/kfp/dstar_skim.C $T/ana/effD2.C $T/ana/effKs.C $T/ana/EmbTruthMatch.h .
     KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root
     ln -s $EMB $KIN
     t1=$(date +%s)
@@ -954,7 +979,9 @@ if [ $st = 0 ] && [ $KIND = charm ] && [ -z "$EMBDATAONLY" ]; then
     grep -q "^All done" kfp.txt || echo "KFP no All done"
     fd=$(ls $WK/kout/KFP_${KCH}_*.root 2>/dev/null | head -1)
     [ -n "$fd" ] && cp $fd $KC
-    EFFD_TRK="$ETRK" root -l -b -q "$EM.C+(\"$KC\",\"$SD0\",\"$SDX\",\"$PAIRS\",\"$V0\",\"$VX\",\"$DM\")" 2>&1 | grep "EFFD\| error"
+    TA=""
+    [ -n "$TRU" ] && TA=",\"$TRU\"" # [emb-truthC]
+    EFFD_TRK="$ETRK" root -l -b -q "$EM.C+(\"$KC\",\"$SD0\",\"$SDX\",\"$PAIRS\",\"$V0\",\"$VX\",\"$DM\"$TA)" 2>&1 | grep "EFFD\| error"
   ) >>$LOG 2>&1
   rm -rf $WK/kout
   [ -s $KC ] && [ -s $DM ] || {
@@ -977,7 +1004,7 @@ if [ $st = 0 ] && [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ "$PYM" != HSIG ] && [ 
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_ANA >/dev/null 2>&1
     mkdir pa
     cd pa
-    cp $T/ana/kfp/Fun4All_HF_Polyseed.C $T/ana/kfp/HF_selections_Oct26.C $T/ana/effemb3t.C $T/ana/trkeff.C $T/ana/g4side.C .
+    cp $T/ana/kfp/Fun4All_HF_Polyseed.C $T/ana/kfp/HF_selections_Oct26.C $T/ana/effemb3t.C $T/ana/EmbTruthMatch.h $T/ana/trkeff.C $T/ana/g4side.C .
     root -l -b -q "g4side.C(\"$SX\",\"$GV\",\"$GT\")" 2>&1 | grep "G4SIDE\| error"
     KIN=DST_TRKR_TRACKS_${SP}_emb_${TAG//_/x}-$R8-$S5.root
     ln -s $EMB $KIN
@@ -989,7 +1016,9 @@ if [ $st = 0 ] && [ -n "$PYM" ] && [ "$PYM" != SIG ] && [ "$PYM" != HSIG ] && [ 
     fl=$(find $WK/kout -name "*ppi_reco*.root" | grep -v pipi | head -1)
     [ -n "$fp" ] && cp $fp $KP
     [ -n "$fl" ] && cp $fl $KL
-    ROOT_INCLUDE_PATH=$T/config:$ROOT_INCLUDE_PATH root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$GV\",\"$PAIRS\",\"$VX\",\"$EV\")" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[x] /"
+    TA=""
+    [ -n "$TRU" ] && TA=",0,\"$TRU\",1" # [emb-truthC]
+    ROOT_INCLUDE_PATH=$T/config:$ROOT_INCLUDE_PATH root -l -b -q "effemb3t.C(\"$KP\",\"$KL\",\"$GV\",\"$PAIRS\",\"$VX\",\"$EV\"$TA)" 2>&1 | grep "EFFEMB\| error" | sed "s/^/[x] /"
     TA="" # [emb-truthX] EMBTRUTH=1: the truth table; the collision is merged from the second simulation input (src 1)
     [ -n "$TRU" ] && TA=",\"$TRU\",1"
     root -l -b -q "trkeff.C(\"$EMB\",\"$GT\",\"$PAIRS\",\"$VX\",\"$ET\",$PT0,$PT1,$Y0,$Y1$TA)" 2>&1 | grep "TRKEFF\| error" | sed "s/^/[x] /"

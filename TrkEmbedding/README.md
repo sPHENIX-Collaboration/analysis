@@ -36,7 +36,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 | `run/` | `job_emb.sh` (one chunk), `emb.job` (Condor submit file), `mklist.sh` (chunk list of a run), `lists/` (chunk lists made with it, not tracked) |
 | `sim/` | pass 1: Geant4 macro `sim1_v2l.C`, generators (`V0DecayGen.h`, `DDecayGen3.h`, `KsGen.h`), truth of PYTHIA signal events (`PyDTruth.h`, `PyCharmTruth.h`, `KsGen.h`), selection of HIJING events (`hijsel.py`), hit-shift classes |
 | `reco/` | pass 2: hit merging `EmbMerge3.h`, cluster truth table `EmbTruth.h`, truth nodes and maps `EmbTruthNodes.h` and `EmbTruthMaps.h`, occupancy `HitOcc.h`, and one macro set per data production (`prod_ana591_2026p007/`, `prod_ana585_2026p006/`, `prod_ana581_2026p005/`) |
-| `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching; `kfp/` = KFParticle macros |
+| `ana/` | vertex dump, single-track and V0 efficiency, charm truth matching, truth of the fitted tracks (`trkassign.C`) and candidate matching by clusters (`EmbTruthMatch.h`); `kfp/` = KFParticle macros |
 | `maps/` | TPC distortion maps `fwd<run>_static_<tag>.root` and segment maps made in the clone (not tracked). Those of the prepared runs are on shared disk (`SHAREDIR`) |
 | `tables/` | drift-velocity and merge-shift lines of runs prepared in the clone (not tracked). The tables of the prepared runs and the silicon and TPC hit-shift tables are on shared disk (`SHAREDIR`) |
 | `masks/` | occupancy files and TPC dead-pad masks `tpcdead_<run>.txt` made in the clone (not tracked). The masks of the prepared runs are on shared disk (`SHAREDIR`) |
@@ -247,7 +247,7 @@ a different file can be passed as the 5th job argument.
 | `PY_SIG_CARD` | the card of the species | PYTHIA8 card of `pythia_sig` |
 | `PY_PLACE` | `extra` | where the PYTHIA or HIJING event is put |
 | `EMBNODATA`, `EMBDATAONLY` | off | reference samples (simulation only, data only) |
-| `EMBTRUTH` | off | truth association of the embedded particles: 1 = by clusters, see [Truth association by clusters](#truth-association-by-clusters); 2 = also the official truth maps, 3 = the same with full tracks kept, see [Truth association by the official maps](#truth-association-by-the-official-maps) |
+| `EMBTRUTH` | 1 (off with `EMBDATAONLY`) | truth association of the embedded particles: 0 = off, 1 = by clusters, see [Truth association by clusters](#truth-association-by-clusters); 2 = also the official truth maps, 3 = the same with full tracks kept, see [Truth association by the official maps](#truth-association-by-the-official-maps) |
 | `EMBTRUTHSLIM` | off | 1 = with `EMBTRUTH`, the saved simulation files lose the Geant4 hits and the hit association after pass 2, see [Truth association by clusters](#truth-association-by-clusters) |
 | `REL_RECO`, `DBTAG` | `ana.591`, 2026p007 | release and CDB tag of pass 2, see [Reconstruction release and CDB tag](#reconstruction-release-and-cdb-tag-pass-2) |
 | `TPCDEAD` | `own` | dead-pad list, see [Per-run inputs](#per-run-inputs-for-ana591--2026p007) |
@@ -365,9 +365,8 @@ The keys in detail:
     underlying event at the same point.
   - `vertex` was the default until 2026-12-28: samples made before without the key used it.
   - With `XING_X=particle` the key is not used; the job stops (rc 2) for an explicit `extra`.
-- **`EMBTRUTH=1`** works in `pythia_mb` and `pythia_v0`, see
-  [Truth association by clusters](#truth-association-by-clusters); in `pythia_sig`, and with
-  `EMBTRUTH=2` or `3`, the job stops (rc 2).
+- **`EMBTRUTH`** (default 1) works in every PYTHIA mode, with 1, 2 and 3, see
+  [Truth association by clusters](#truth-association-by-clusters).
 
 ### HIJING modes (O+O)
 
@@ -419,9 +418,9 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
 - **Chunk tag:** `wHJmb`, `wHJv0`, `wHJsig<species>` or `wHJpy<species>`, followed by the class
   (`m0t10` for `HIJ_CENT="0-10"` by MBD centrality, `c0t10` by impact parameter, `b…` for
   `HIJ_B`), e.g. `wHJmbm0t1082690_s00912_c0` and `wHJmbc0t1082690_s00912_c0`.
-- **`EMBTRUTH=1`** works in `hijing_mb` and `hijing_v0`, see
-  [Truth association by clusters](#truth-association-by-clusters); in `hijing_sig` and
-  `hijing_pysig`, and with `EMBTRUTH=2` or `3`, the job stops (rc 2).
+- **`EMBTRUTH`** (default 1) works in every HIJING mode, with 1, 2 and 3, see
+  [Truth association by clusters](#truth-association-by-clusters). With 2 or 3 the embedded DST
+  also holds the Geant4 hits of the whole collision: 5.6 or 7.9 times larger in `hijing_mb` 0–10%.
 - **Status:** tested with 5-event chunks of run 82690 (2026-12-28). No efficiency is quoted yet.
 
 ### Reference samples
@@ -468,12 +467,13 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
 
 ### Truth association by clusters
 
-`EMBTRUTH=1` (config; default off) adds the association of the official truth evaluation, fitted
-track → seed → cluster → hit → Geant4 hit → particle, next to the kinematic match of
-`ana/trkeff.C`. It runs with the ana591_2026p007 macro set, for the single-particle species (π±,
-K±, p, p̄ with `XING_X=particle`) and for `XING_X=pythia_mb`, `pythia_v0`, `hijing_mb` and
-`hijing_v0` (the charged π, K, p of the collision, `efftrkx_<tag>.root`); the job stops (rc 2)
-otherwise. With the key off nothing changes.
+`EMBTRUTH=1` adds the association of the official truth evaluation, fitted track → seed → cluster →
+hit → Geant4 hit → particle, next to the kinematic matches of the efficiency macros. It is the
+default (2026-12-31): without the key, or with it empty, a chunk runs with `EMBTRUTH=1` and the log
+says so (`EMBJOB EMBTRUTH not set: 1`); `EMBTRUTH=0` turns it off. It works with every species and
+`XING_X` mode and with the three macro sets; with `EMBDATAONLY` (no simulation) the default is off
+and an explicit 1, 2 or 3 stops the job (rc 2). With the key off nothing changes; with it on, the
+tracks, candidates and kinematic results are those of a job without it.
 
 - **Pass 1** keeps `TRKR_HITTRUTHASSOC` and the MVTX, INTT and TPC Geant4 hits in the simulation
   files (3–5% larger).
@@ -488,6 +488,14 @@ otherwise. With the key off nothing changes.
     negative: secondary), `ckey` = cluster key, `det` = 0 MVTX, 1 INTT, 2 TPC.
   - `ptruth`: one entry per embedded primary: momentum, hits kept by the merge (`hm`, `hi`, `ht`)
     and clusters with one of its hits (`nm`, `ni`, `nt`).
+  - `struth`: one entry per secondary (Geant4 track id < 0) with at least one cluster: parent,
+    pid, momentum and production point, clusters (`nm`, `ni`, `nt`). Decay daughters of Geant4
+    decays (strange hadrons of PYTHIA and HIJING) are secondaries.
+- **Truth of the fitted tracks** (`ana/trkassign.C`, after pass 2): adds the tree `tassign` to the
+  truth file, one entry per fitted track with a cluster of an embedded particle: `track_id`
+  (`SvtxTrackMap` key = KFParticle `track_N_track_ID`), `src`, `trkid` of the particle with most
+  clusters on the track's silicon and TPC seeds, `n` (its clusters there), `tot` (all clusters of
+  the track). Log line `TASSIGN`.
 - **Efficiency** (`ana/trkeff.C`): for each generated particle, the fitted track with most of its
   clusters, counted on the silicon and the TPC seed of the track.
   - New branches of the `gen` tree: `tid`; `pnm`, `pni`, `pnt` (clusters of the particle in the
@@ -495,6 +503,18 @@ otherwise. With the key off nothing changes.
     track); `csame` (1 = the track of the kinematic match); `cq`; `crpt`.
   - The chunk log gets a `TRKEFFC` line. The `TRKEFF` line, the histograms and the other branches
     are those of a job without the key.
+- **Candidates** (`ana/EmbTruthMatch.h`, used by `ana/effemb3t.C`, `ana/effD2.C`, `ana/effKs.C`):
+  a candidate is matched by clusters when each of its daughter tracks takes more than half of its
+  clusters from a different daughter of the same generated decay (the generated daughter is found
+  in `ptruth`, then `struth`, by pid and momentum within 1%). Added next to the kinematic match:
+  - V0 (`effemb3t.C`, V0 species and the PYTHIA / HIJING V0 efficiency): histograms `numc_*` and
+    an `EFFEMBC` line per species (generated, both daughters in the truth table, matched by
+    clusters, kinematically, both).
+  - Open charm and `Kshort_hf` (`effD2.C`, `effKs.C`): `gen.dtrk` (G4 ids of the daughters),
+    `cand.cmatched` and `cand.cgen`, and an `EFFDC` line.
+  - A generated decay in an event without a target vertex is not merged and has no truth entry
+    (counted in "generated", not in "in the truth table"); so is a decay whose daughters leave no
+    hit.
 
 Check on run 81566 (8 π± chunks of 200 events, 2026-12-28). Cluster match = more than half of the
 track's clusters come from the particle.
@@ -539,17 +559,13 @@ efficiency are those of the same chunk without it (2,046 of 2,046 tracks, `hijin
   after). Pass 2 without `EMBTRUTH` can be rerun from the slim file; with `EMBTRUTH` it needs pass
   1 again.
 
-Not covered: the V0 and charm species and the signal modes `pythia_sig`, `hijing_sig` and
-`hijing_pysig` (the efficiency macros of those do not read the table), and the other two macro sets.
-
 ### Truth association by the official maps
 
 `EMBTRUTH=2` does everything `EMBTRUTH=1` does and also fills the truth maps of the official
 evaluation, so that tools that read them work on the embedded DST: `SvtxTruthRecoTableEval` (g4eval)
-runs in the fit stage, and KFParticle does its truth matching. It runs with the ana591_2026p007
-macro set and `XING_X=particle`, for the single-particle, V0 and open-charm species; the job stops
-(rc 2) otherwise. With the key off nothing changes. `EMBTRUTH=3` is the same with the full tracks
-kept in the embedded DST.
+runs in the fit stage, and KFParticle does its truth matching. It works with every species and
+`XING_X` mode and with the three macro sets; with `EMBDATAONLY` the job stops (rc 2). With the key
+off nothing changes. `EMBTRUTH=3` is the same with the full tracks kept in the embedded DST.
 
 - **Seeding stage** (`reco/EmbTruthNodes.h`, last module): puts the truth of the embedded particles
   on the node tree of the data event, from the record the merge keeps and the truth nodes of the two
@@ -599,9 +615,11 @@ Checks on run 81566, segment 700 (2026-12-28), key on against key off:
   true production vertex.
 - KFParticle prints `no truth particle for this track (ghost)` for data tracks and
   `can't find PHHepMCGenEventMap`; both are harmless here.
-
-Not covered: the PYTHIA and HIJING modes and the other two macro sets. Tested with π⁺, `Kshort_hf`,
-`D0`, `Kshort` and `Lambda`.
+- The production QA KFParticle of the track-fit stage runs before `EmbSlim` and sees full tracks
+  without states with `EMBTRUTH=2`: it finds no candidate (QA histograms of that stage only; the
+  analysis KFParticle runs on the embedded DST).
+- Embedded DST in central HIJING (`hijing_mb` 0–10%, 5 events): 2.9 MB without the key and with
+  1, 16.2 MB with 2, 22.8 MB with 3 (the Geant4 hits of the whole collision).
 
 ## Reconstruction release and CDB tag (pass 2)
 

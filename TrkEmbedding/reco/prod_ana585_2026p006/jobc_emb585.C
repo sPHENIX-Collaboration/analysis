@@ -43,6 +43,9 @@
 
 #include <phool/recoConsts.h>
 
+#include <g4eval/SvtxTruthRecoTableEval.h>  // [emb-truthS]
+#include "EmbTruthMaps.h"  // [emb-truthS]
+
 R__LOAD_LIBRARY(libfun4all.so)
 R__LOAD_LIBRARY(libffamodules.so)
 R__LOAD_LIBRARY(libmvtx.so)
@@ -313,7 +316,7 @@ void jobc_emb585(
             << " vdrift: " << G4TPC::tpc_drift_velocity_reco
             << std::endl;
 
-  TRACKING::use_slim_tracks = true;
+  TRACKING::use_slim_tracks = getenv("EMBTRUTHMAPS") == nullptr;  // [emb-truthS] EMBTRUTH=2, 3: full tracks (seed pointers) for the truth table
   
   G4TPC::ENABLE_MODULE_EDGE_CORRECTIONS = false;
 
@@ -344,6 +347,12 @@ void jobc_emb585(
 
   Tracking_Reco_SiTpcTrackMatching_run2pp("TRKR_CLUSTER_SEED");
   Tracking_Reco_TrackFit_run2pp("", "TRKR_CLUSTER_SEED");
+  if (getenv("EMBTRUTHMAPS") && !getenv("EMBTRUTHFULL"))
+  {  // [emb-truthS] EMBTRUTH=2, as the release macro does for slim tracks: no per-cluster track states
+    auto* fit = dynamic_cast<PHActsTrkFitter*>(Fun4AllServer::instance()->getSubsysReco("PHActsTrkFitter"));
+    if (fit) fit->setUpdateSvtxTrackStates(false);
+    std::cout << "EMBJOBC per-cluster track states off: fitter found " << (fit != nullptr) << std::endl;
+  }
   Tracking_Reco_Vertex_run2pp("TRKR_CLUSTER_SEED");
 
   auto *tpcsiliconqa = new TpcSiliconQA;
@@ -357,12 +366,20 @@ void jobc_emb585(
   reconstruct_ppi_mass();
   reconstruct_Kpi_mass();
 
+  if (getenv("EMBTRUTHMAPS"))
+  {  // [emb-truthS] official truth-reco table, then slim copies of the tracks (EMBTRUTH=2); last modules of the stage
+    se->registerSubsystem(new EmbClusNode(true));
+    se->registerSubsystem(new SvtxTruthRecoTableEval());
+    se->registerSubsystem(new EmbSlim(getenv("EMBTRUTHFULL") == nullptr));
+    se->registerSubsystem(new EmbClusNode(false));
+  }
   Fun4AllOutputManager *out = new Fun4AllDstOutputManager("DSTOUT", outfilename);
   out->AddNode("Sync");
   out->AddNode("EventHeader");
   out->AddNode("GL1RAWHIT");
   out->AddNode("SvtxTrackMap");
   out->AddNode("SvtxVertexMap");
+  if (getenv("EMBTRUTHMAPS")) for (const char* n : {"SvtxPHG4ParticleMap", "PHG4ParticleSvtxMap", "G4TruthInfo", "G4HIT_MVTX", "G4HIT_INTT", "G4HIT_TPC", "TRKR_HITTRUTHASSOC"}) out->AddNode(n);  // [emb-truthS]
   if (getenv("KEEPCLUS")) out->AddNode("TRKR_CLUSTER");  // [emb-diag] full cluster container
   for (const char* n : {"SvtxTrackSeedContainer", "TpcTrackSeedContainer", "SiliconTrackSeedContainer", "TRKR_CLUSTER_SEED"}) out->AddNode(n);  // [emb] for trkeff.C
   se->registerOutputManager(out);
