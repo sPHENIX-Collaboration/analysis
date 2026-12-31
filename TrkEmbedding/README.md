@@ -19,6 +19,7 @@ CDB. **New here: go to [Quick start](#quick-start-generating-an-embedding-sample
 1. [Directory layout](#directory-layout)
 2. [Quick start: generating an embedding sample](#quick-start-generating-an-embedding-sample)
 3. [Configuration](#configuration)
+   - [Outputs by `EMBTRUTH` mode](#outputs-by-embtruth-mode)
 4. [Reconstruction release and CDB tag (pass 2)](#reconstruction-release-and-cdb-tag-pass-2)
 5. [Per-run inputs for ana.591 + 2026p007](#per-run-inputs-for-ana591--2026p007)
    - [Preparing a run that is not in the list](#preparing-a-run-that-is-not-in-the-list)
@@ -208,6 +209,8 @@ One directory per chunk:
 | `sim0_<tag>.root`, `simx_<tag>.root` | simulated hits before merging |
 | `vtx0_<tag>.txt`, `vtxx_<tag>.txt`, `pairs_<tag>.root` | data vertices of the segment and the pairing of data events with simulated events |
 | `hijsel_<tag>.txt` | HIJING modes: the events of the sample used by the chunk |
+| `effv0x_<tag>.root`, `efftrkx_<tag>.root`, `sidev0x_<tag>.txt`, `sidetrkx_<tag>.txt` | PYTHIA and HIJING minimum-bias / V0 modes: V0 and single-track efficiency of the collision and their truth lists |
+| `truth_<tag>.root` | with `EMBTRUTH` = 1, 2 or 3 (default 1): truth association by clusters, see [Outputs by `EMBTRUTH` mode](#outputs-by-embtruth-mode) |
 
 Add the chunks and divide numerator by denominator:
 
@@ -464,6 +467,20 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
     vertex, so an efficiency made with `EMBTIER2=1` is that of a different reconstruction. Without
     it the job writes a warning into the chunk log. The data-only output was not compared with the
     production tracks of the same events.
+
+### Outputs by `EMBTRUTH` mode
+
+Each mode adds to the one before; what a lower mode writes is not changed.
+
+| `EMBTRUTH` | added outputs | file sizes |
+|---|---|---|
+| 0 (off) | the outputs of the species and mode ([8. Use the output](#8-use-the-output)); kinematic matches only (`TRKEFF`, `EFFEMB`, `EFFD` lines) | – |
+| 1 (default) | **`truth_<tag>.root`**: trees `ctruth` (cluster ↔ particle), `ptruth` (embedded primaries), `struth` (secondaries with clusters), `tassign` (truth particle of every fitted track). **Single-track efficiency** (`eff0_`/`effx_`, `efftrkx_`): `gen` branches `tid`, `pnm`/`pni`/`pnt`, `cn`/`cnm`/`cni`/`cnt`, `ctot`, `csame`, `cq`, `crpt`. **V0 efficiency** (`eff0_`/`effx_` of the V0 species, `effv0x_`): histograms `numc_*`. **Charm / `Kshort_hf`** (`dmatch_`): `gen.dtrk`, `cand.cmatched`, `cand.cgen`. **Log:** `EMBTRUTH events`, `TASSIGN`, `TRKEFFC`, `EFFEMBC`, `EFFDC`. The embedded DST and `kfp_*` do not change | simulation files keep the Geant4 hits (3–5% larger, central HIJING 2.6×) unless `EMBTRUTHSLIM=1`; truth file 70 kB (200 single particles) to about 1 MB (100 HIJING events) per chunk |
+| 2 | **Embedded DST**: `SvtxPHG4ParticleMap`, `PHG4ParticleSvtxMap`, `G4TruthInfo`, `G4HIT_MVTX`/`INTT`/`TPC`, `TRKR_HITTRUTHASSOC`; the tracks stay slim (as with 0). **`kfp_*`**: KFParticle truth branches `track_N_true_*`. **Log:** `EMBTRUTHNODES`, `EMBTRUTHMAPS`. The QA KFParticle histograms of the track-fit stage are empty | embedded DST +2–6% (single particles), 5.6× (central HIJING) |
+| 3 | as 2, with full tracks in the embedded DST (`SvtxTrack_v4`, seed pointers, per-cluster states); KFParticle selects slightly differently on them | embedded DST 3.5–4× (single particles), 7.9× (central HIJING) |
+
+Details: [Truth association by clusters](#truth-association-by-clusters) (1) and
+[Truth association by the official maps](#truth-association-by-the-official-maps) (2, 3).
 
 ### Truth association by clusters
 
