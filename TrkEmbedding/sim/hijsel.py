@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# [emb-hij] Select the HIJING events of one embedding chunk from the official sHijing HepMC2 sample (.dat or .dat.gz):
+# [emb-hij] Select the HIJING events of one embedding chunk from the official sHijing HepMC2 sample (.hepmc.gz; older copies .dat or .dat.gz):
 # N events after an offset in the first file (continuing in the following files), in an impact-parameter range, optionally
 # with at least one trigger particle. Writes a HepMC2 file with the selected events and a list of them.
 # usage: hijsel.py IN1[,IN2,...] OUT.dat LIST.txt OFFSET N BMIN BMAX [PIDS PTMIN YMAX [CENTDIR CLO CHI]]

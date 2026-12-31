@@ -778,7 +778,10 @@ for k in $SIMK; do
       [ $HIJ = pysig ] || unset SIMPYTHIA
       HF=$(((RUN * 131 + 10#$SEG * 31 + 10#$CH * 7) % 100))
       HO=$((((10#$SEG * 7919 + 10#$CH * 104729 + RUN) % 900) * 100))
-      HL=$(for i in 0 1 2 3; do printf "%s/sHijing_OO_0_15fm-0000000001-%05d.dat.gz," $HIJ_DIR $(((HF + i) % 100)); done)
+      # the official sample was renamed .dat.gz -> .hepmc.gz (2026-12-30; same HepMC2 events): use the name that exists
+      HX=hepmc.gz
+      [ -e $HIJ_DIR/sHijing_OO_0_15fm-0000000001-$(printf %05d $HF).hepmc.gz ] || HX=dat.gz
+      HL=$(for i in 0 1 2 3; do printf "%s/sHijing_OO_0_15fm-0000000001-%05d.$HX," $HIJ_DIR $(((HF + i) % 100)); done)
       HTR=""
       [ $HIJ = v0 ] && HTR="${PY_TRIG_PIDS:-310 3122 -3122}"
       t1=$(date +%s)
