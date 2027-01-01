@@ -86,7 +86,11 @@ void Fun4All_CentralitySkimmer(const int nEvents, const std::string &caloFile, c
   auto *minbias = new MinimumBiasClassifier();
   minbias->setSpecies(spec);
   se->registerSubsystem(minbias);
-  se->registerSubsystem(new CentralityReco());
+  auto *cent = new CentralityReco();
+  // O+O: MBD charge summed over all 128 channels, no charge or time cut per tube. The other species keep the tube cuts.
+  // isMB is not affected: MinimumBiasClassifier always uses the tube cuts.
+  cent->set_sum_all_channels(spec == MinimumBiasInfo::SPECIES::OO);
+  se->registerSubsystem(cent);
 
   auto *skim = new CentralitySkimmer(outFile);
   skim->set_segment(segment);

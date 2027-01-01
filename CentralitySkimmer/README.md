@@ -17,6 +17,10 @@ segment, and runs the standard modules: `CaloTowerBuilder` (ZDC), `MbdReco`, `Ep
 `CentralitySkimmer` then writes their results and the inputs they used, so the minimum bias selection and the
 centrality can be redone from the tree if the calibrations change.
 
+For O+O, `CentralityReco` sums the MBD charge over all 128 channels (`set_sum_all_channels(true)`, since 2027-01-01); for pp and Au+Au, only
+over tubes that pass its charge and time cuts. O+O files made before have `centBin` and `centCharge` with the cuts: do not mix them with new ones.
+`isMB` is the same in both.
+
     root -b -q 'Fun4All_CentralitySkimmer.C(0,"DST_CALOFITTING_...root","DST_ZDC_RAW_...root","cent.root","2026p007","OO")'
 
 The first argument is the number of events (0 = all). The species ("pp", "OO" or "AA", where AA is Au+Au) sets the cuts of the
