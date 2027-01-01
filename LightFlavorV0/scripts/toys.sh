@@ -7,7 +7,7 @@ lfv0_need $G/xs0_s7.txt $VTX $FL_S7 || exit 1; lfv0_prov toys "N $NT"; echo "VTX
 lfv0_py $LFV0_PY vtxtoy.py gen $VTX $TD $NT >> $LOG 2>&1 || { echo "VTXTOY STOP generation failed" | tee -a $LOG; exit 1; }
 E="$ENV_BASE EFFCLS4_FWIN=$FWIN"
 one() { local W=$1 t=$(printf %03d $2) k=$(basename $1); cd $W
-  env $E $RS root -l -b -q -e ".L effcls4.C+" -e "effcls4_plot(\"$FK\",\"$FL_S7\",\"\",\"$EFFDIR\",\"$EFFPRE\",\"$TD/vtx_t$t.txt\",\"$FD\",\"vt$k\",\"$W/out\",\"$NSS\")" > $W/cls.txt 2> $W/cls.err; r1=$?
+  env $E $RS root -l -b -q -e ".L effcls4.C+" -e "effcls4_plot(\"${FK_S7:-$FK}\",\"$FL_S7\",\"\",\"$EFFDIR\",\"$EFFPRE\",\"$TD/vtx_t$t.txt\",\"$FD\",\"vt$k\",\"$W/out\",\"$NSS\")" > $W/cls.txt 2> $W/cls.err; r1=$?
   XSEC0_SINEL=$SINEL $RS root -l -b -q "xsec0.C+(\"$W/out/cls4m_vt${k}_yields.root\",$NB12,$SMBD,\"$W/out/xs0si\")" > $TD/xs0_t$t.txt 2> $W/xs.err; r2=$?
   echo "VTXTOY toy $t stream $k rc $r1 $r2 XS lines $(grep -c '^XS' $TD/xs0_t$t.txt) $(date +%H:%M:%S)" >> $LOG; }
 W1=$(lfv0_work toys/s1) && W2=$(lfv0_work toys/s2) || exit 1; mkdir -p $W1/out $W2/out

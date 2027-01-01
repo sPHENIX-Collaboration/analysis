@@ -20,7 +20,7 @@ def xs(tag):
         elif w[0] == 'XSINT1':
             m = re.search(r'\(0.6-4.5\) ([\d.]+) \+- ([\d.]+) mb \| STAR x [\d.]+ mb ([\d.]+)', l); I[(1, SP[w[1]])] = (float(m[1]), float(m[2]), float(m[3]))
     return R, RR, I
-V = {t: xs(t) for t in ('s7', 's7n25', 's7n35', 's7va', 's6', 's6p3', 's6p5', 's5')}
+V = {t: xs(t) for t in ('s7', 's7n25', 's7n35', 's7va', 's6', 's6p3', 's6p5', 's5', 's7k0')}  # [k7def] + s7k0
 # cut variation (CUTSUM, data/embedding double ratio, s6 selection) and efficiency toys (EFFTOY, embedding statistics, 200 toys)
 CS, CSI = {}, {}
 for l in rd('cutsys6.txt'):
@@ -69,7 +69,7 @@ def sext(k, lo):
     if k == 'BL': return 0.10 if lo < 1.2 - 1e-6 else 0.02
     if k in ('L', 'B'): return (0.10 if lo < 1.2 - 1e-6 else 0.02) / math.sqrt(2)   # split of the Lb/L value
     if k == 'BM': return math.hypot(math.hypot(sext('L', lo), sext('B', lo)) / 2, sext('K', lo))
-COMP = ['cut', 'embstat', 'smooth', 'pid', 'vtxcls', 'vtxstat', 'sigext', 'pool']
+COMP = ['cut', 'embstat', 'smooth', 'pid', 'kpid', 'vtxcls', 'vtxstat', 'sigext', 'pool']  # [k7def] kpid = K0S dE/dx cut on/off
 def comps(x, k, lo):
     """relative systematic components of sPHENIX quantity k (K, L, B, BL, BM) at bin lo, crossing x"""
     c = {}
@@ -81,7 +81,8 @@ def comps(x, k, lo):
     def dev(a, *bs):
         va = val(a); ds = [abs(val(b) / va - 1) for b in bs if va and val(b)]; return max(ds) if ds else 0.0
     c['smooth'] = dev('s6', 's6p3', 's6p5')
-    c['pid'] = dev('s7', 's7n25', 's7n35') if k != 'K' else 0.0
+    c['pid'] = dev('s7', 's7n25', 's7n35')  # [k7def] K0S carries the dE/dx cut too
+    c['kpid'] = dev('s7', 's7k0') if k in ('K', 'BM') else 0.0
     c['vtxcls'] = dev('s7', 's7va')
     c['vtxstat'] = VT[(x, k)][lo]
     c['sigext'] = sext(k, lo)
@@ -118,7 +119,7 @@ for x in (0, 1):
         c['cut'] = CSI[(x, k)]; c['embstat'] = TYI[(x, k)]; c['vtxstat'] = VTI[(x, k)]
         def iv(tag): return V[tag][2].get((x, k), (None,))[0]
         def idev(a, *bs): return max([abs(iv(b) / iv(a) - 1) for b in bs if iv(b) and iv(a)] or [0.0])
-        c['smooth'] = idev('s6', 's6p3', 's6p5'); c['pid'] = idev('s7', 's7n25', 's7n35'); c['vtxcls'] = idev('s7', 's7va')
+        c['smooth'] = idev('s6', 's6p3', 's6p5'); c['pid'] = idev('s7', 's7n25', 's7n35'); c['vtxcls'] = idev('s7', 's7va'); c['kpid'] = idev('s7', 's7k0') if k == 'K' else 0.0  # [k7def]
         c['pool'] = idev('s6', 's5') if (k != 'K' and V['s5'][2].get((x, k))) else (c['pool'] if k != 'K' else 0.0)
         _, se = stardsig(k, 0.6, 4.5); sdv, _ = stardsig(k, 0.6, 4.5)
         INT[(x, k)] = dict(v=r, stat=st / v, sys=math.sqrt(sum(e * e for e in c.values())), star=se / sdv, **c)
@@ -133,7 +134,7 @@ for x in (0, 1):
             if not all(q.values()): return None
             r = {s: q[s][0] / q[s][2] for s in 'KLB'}; return f(r)
         def rdev(a, *bs): return max([abs(rv(b) / rv(a) - 1) for b in bs if rv(b) and rv(a)] or [0.0])
-        c['smooth'] = rdev('s6', 's6p3', 's6p5'); c['pid'] = rdev('s7', 's7n25', 's7n35'); c['vtxcls'] = rdev('s7', 's7va')
+        c['smooth'] = rdev('s6', 's6p3', 's6p5'); c['pid'] = rdev('s7', 's7n25', 's7n35'); c['vtxcls'] = rdev('s7', 's7va'); c['kpid'] = rdev('s7', 's7k0') if k == 'BM' else 0.0  # [k7def]
         if k == 'BL' and rv('s5'): c['pool'] = rdev('s6', 's5')
         sl, sb, sk = INT[(x, 'L')]['star'], INT[(x, 'B')]['star'], INT[(x, 'K')]['star']
         st = math.hypot(INT[(x, 'L')]['stat'], INT[(x, 'B')]['stat']) if k == 'BL' else math.hypot(math.hypot(INT[(x, 'L')]['stat'], INT[(x, 'B')]['stat']) / 2, INT[(x, 'K')]['stat'])
