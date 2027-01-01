@@ -257,6 +257,14 @@ int Fun4All_HFG_x0(std::string processID = "000000", std::string card = "steerin
     std::cout << "X0ZFLAT vertex z uniform +-" << zw << " cm, x/y Gaus 0.01 cm about " << bx << " " << by << " cm" << std::endl;
   }
   else Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
+  if (!x0hepmc && getenv("X0ZFLAT"))  // [x0z] PYTHIA: z flat within +-X0ZFLAT, x/y Gaussian 120 um about X0BEAMXY (p+p data beam spot)
+  {
+    auto *py = INPUTGENERATOR::Pythia8[0]; const double zw = atof(getenv("X0ZFLAT")); double bx = -0.07, by = 0.141;
+    if (getenv("X0BEAMXY")) sscanf(getenv("X0BEAMXY"), "%lf,%lf", &bx, &by);
+    py->set_vertex_distribution_function(PHHepMCGenHelper::Gaus, PHHepMCGenHelper::Gaus, PHHepMCGenHelper::Uniform, PHHepMCGenHelper::Gaus);
+    py->set_vertex_distribution_width(120e-4, 120e-4, zw, 20 / 29.9792); py->set_vertex_distribution_mean(bx, by, 0, 0);
+    std::cout << "X0ZFLAT vertex z uniform +-" << zw << " cm, x/y Gaus 0.012 cm about " << bx << " " << by << " cm" << std::endl;
+  }
 
   if(Input::SIMPLE)
   {
