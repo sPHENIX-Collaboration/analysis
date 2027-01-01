@@ -68,7 +68,7 @@ carries eta and builds its 4-momentum from eta with the pion mass (Q_inv, M_inv,
 track, they stay out when they are a daughter of a V0 in its mass peak.
 
 The pair densities are filled in rapidity y (from the identified mass), inside abs(eta) < 1.1 and each species'
-y window abs(y) < `Species_yu` (fluct_common.h): pi 1.0, K 0.7, p 0.6, d 0.6, t 0.4, K0s / Lambda / Lbar 0.7. Each pair type has
+y window abs(y) < `Species_yu` (fluct_common.h): pi 1.0, K and p 0.5 (since 2027-01-01, were 0.7, 0.6: too few particles at the edges), d 0.4, t 0.4, K0s / Lambda / Lbar 0.7. Each pair type has
 one y bin width (4th field of `PairTypes_Info`, PairTypes.h, units of 0.01) used for y1, y2 and dy; it must divide
 both species' windows (each row lists its allowed values), and dy always has an odd number of bins with dy = 0 at a
 bin centre. Each pair type gets as many bins as its data support (canary: empty mixed-event bins). Protons and antiprotons enter pairs only above pT = 0.4 GeV/c (beam-pipe
@@ -158,9 +158,9 @@ tracks; page 2, stage 3: pairs and the maps, and what is watched; page 3: the V0
   opposite charge. These are removed by a track-level veto on the shared silicon clusters.
   Charts: SplitTrackTypes page 2, panel 4; SplitTrackLogic page 1, stage 2, opposite charge.
 - **V0 daughters.** A V0 inside its mass peak (+-3 sigma) claims its two daughters: they leave every track
-  pair type and are never the loser of a split-track test. For Lambda and anti-Lambda only (not K0S), an
-  accepted track that is a split copy of a daughter is removed: like-sign within dR < 0.05 (except a
-  pion-tagged partner of a p/pbar), opposite-sign by shared silicon, where a proton-tagged partner of the
+  pair type and are never the loser of a split-track test. An accepted track that is a split
+  copy of a daughter is removed: like-sign within dR < 0.05 (except a pion-tagged partner of a p/pbar);
+  for Lambda and anti-Lambda only (not K0S), also opposite-sign by shared silicon, where a proton-tagged partner of the
   (anti)proton daughter is its wrong-sign copy. `nodau` turns this off.
   Charts: SplitTrackLogic page 3.
 - **Looper veto.** A track with pT below ~0.17 GeV/c curls back inside the TPC, and its returning half,

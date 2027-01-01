@@ -249,7 +249,7 @@ void corral::Loop(){
 	double  thisYL		= -1.1;	
 	double  thisYU		= +1.1;
 	//---- 2026-09-30 (user): acceptance = the eta fiducial abs(eta) < 1.1 (the detector edge) and, per species, the rapidity
-	//---- window abs(y) < Species_yu (fluct_common.h: pi 1.0, K 0.7, p 0.6, K0s/Lambda/Lbar 0.7). 2026-10-05 (user): one y bin
+	//---- window abs(y) < Species_yu (fluct_common.h: pi 1.0, K and p 0.5, K0s/Lambda/Lbar 0.7). 2026-10-05 (user): one y bin
 	//---- width per pair type (PairTypes_Info[][3], units of 0.01) for y1, y2 and dy; it must divide both windows.
 	double pairEtaEdge[NPairTypes], pairYL1[NPairTypes], pairYU1[NPairTypes], pairYL2[NPairTypes], pairYU2[NPairTypes], pairDYBW[NPairTypes];
 	int pairYNB1[NPairTypes], pairYNB2[NPairTypes];
@@ -1991,9 +1991,13 @@ void corral::Loop(){
 				const int kvd	= (v0pid[ivd]==310) ? 0 : (v0pid[ivd]==3122) ? 1 : 2;
 				const bool dIsP	= (kvd==1 && chg[d]>0) || (kvd==2 && chg[d]<0);
 				const int dcat	= 2*kvd + (kvd==0 ? (chg[d]>0 ? 0 : 1) : (dIsP ? 0 : 1));
-				if (kvd==0) continue;	// 2026-10-03 option 2b: K0S daughters out (pi K0S had no v9 excess; removal hurt there)
+				//---- K0S daughters: out since 2026-10-03 (option 2b); like-sign back in 2027-01-01. ana591pp, 4.1e8 events
+				//---- (ana591/work/k0scopy): the pi K0S peak at Q = 0.29 is the same-charge track sharing the daughter's silicon
+				//---- within dR 0.05 (two TPC tracks on one silicon seed), 0.3% of the pairs at Q < 0.5. Opposite charge: no excess, stays out.
+				const bool lsOnly	= (kvd==0);
 				for (int t : pionidx){
 					bool sameCharge	= (chg[d]*chg[t] > 0);
+					if (lsOnly && !sameCharge) continue;
 					int path	= -1;
 					if (!sameCharge && dIsP){	// diagnostic, see hDauP_ulsSkfPid (2026-10-03)
 						const double skf	= SiSplitScore(&siclukey[d*7],&siclukey[t*7],layermask[d],layermask[t]);
@@ -2029,7 +2033,7 @@ void corral::Loop(){
 								&& fabs(1.0/pt[d]-1.0/pt[t])>=valFullMVTXdinv)		path = 2;
 						if (path>=0){
 							const int pidt	= pidOf(t);
-							hDauP_dRLS->Fill(sqrt(dR2), 4*(dcat-2)+pidt);
+							if (dcat>=2) hDauP_dRLS->Fill(sqrt(dR2), 4*(dcat-2)+pidt);	// Lambda/Lbar daughters only
 							const bool wide	= dIsP && pidt==0;	// a pion-tagged LS partner of a p/pbar is its ghost: no cone (2026-10-03)
 							if (!wide && dR2 >= DAU_DRMAX*DAU_DRMAX) path = -1;	// option 2: close copies only
 						}

@@ -148,10 +148,10 @@ inline std::string QBinSummary(const std::vector<double> &e){
 //---- K0S is paired with a copy of its own pi. Q from a toy simulation. Lines in the plots only, not used for the Q bins.
 struct CQMisID { int a, b; double Q; const char* lab; };
 const CQMisID CQ_MISIDS[]	= {
-	{ CQRes::PIP, CQRes::KM, 0.432, "#pi^{+} misID" },		// phi -> K+K-, K+ called pi+
-	{ CQRes::PIM, CQRes::KP, 0.432, "#pi^{-} misID" },		// phi -> K+K-, K- called pi-
-	{ CQRes::PIM, CQRes::PP, 0.627, "#pi^{-} misID" },		// Lambda(1520) -> pK-, K- called pi-
-	{ CQRes::PIP, CQRes::PM, 0.627, "#pi^{+} misID" },		// its antiparticle, K+ called pi+
+	{ CQRes::PIP, CQRes::KM, 0.432, "K^{+}K^{-} (#phi)" },		// phi -> K+K-, K+ called pi+
+	{ CQRes::PIM, CQRes::KP, 0.432, "K^{+}K^{-} (#phi)" },		// phi -> K+K-, K- called pi-
+	{ CQRes::PIM, CQRes::PP, 0.627, "pK^{-} (#Lambda(1520))" },		// Lambda(1520) -> pK-, K- called pi-
+	{ CQRes::PIP, CQRes::PM, 0.627, "#bar{p}K^{+} (#bar{#Lambda}(1520))" },		// its antiparticle, K+ called pi+
 	{ CQRes::KS,  CQRes::PIP, 0.286, "#pi^{+} copy" },		// K0S + copy of its own pi+
 	{ CQRes::KS,  CQRes::PIM, 0.286, "#pi^{-} copy" },
 };

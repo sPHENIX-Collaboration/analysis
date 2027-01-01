@@ -10,8 +10,8 @@
 //				2026-09-26 values: pions and V0-pi 10 (signed off); V0-V0 1 (too sparse for 10 with the
 //				current production: N_min>=5 leaves no valid bin) -- revisit with the bigger dataset.
 //			PairTypes[3][...] is the y bin width in units of 0.01 (2026-10-05, user; 5 = 0.05): y1, y2 and dy all use it.
-//				Each species window (abs(y) < Species_yu, fluct_common.h: full widths pi 2.0, K/K0s/Lambda/Lbar
-//				1.4, p/pbar 1.2) must hold a whole number of bins, so only the values listed after "bw allowed"
+//				Each species window (abs(y) < Species_yu, fluct_common.h: full widths pi 2.0, K, p 1.0,
+//				K0s/Lambda/Lbar 1.4) must hold a whole number of bins, so only the values listed after "bw allowed"
 //				on each row are valid (common divisors of the two windows, >= 2 bins;
 //				finer values are there for when the datasets grow); corral stops
 //				at startup on any other value. Starting values from the ana573_v5 canary (empty mixed bins);
@@ -44,34 +44,35 @@
 // ---- 2026-12-30 (user), from the mixed pairs per bin of a 772-chunk TightDCA test scaled to the full ana591pp sample (no new empty mixed bins with
 // ---- N_min 10): K-K 10 -> 7, p-pbar and pbar-pbar 8 -> 6, K-Lambda types 20 -> 14, K-K0s and p-K0s 20 -> 5, K0s-K0s 35 -> 14, K0s-Lambda types
 // ---- 35 -> 20. N_min 1 -> 10 except Lambda-Lambda types and deuteron pairs (too rare).
+// ---- 2027-01-01 (user): y windows of K and p 0.5 (were 0.7, 0.6; fluct_common.h): K-K 7 -> 5, p-p types 6 -> 5, K-Lambda types 14 -> 10 to fit them.
 static const int NPairTypes		= 67;
 static const int PairTypes_Info[NPairTypes][5]= {
 	{ kParticleIDPionPlus,     kParticleIDPionMinus   ,10,   4, 0 },	// 0  pi+ pi-                  bw: 1 2 4 5 8 10 20 25 40 50 100
 	{ kParticleIDPionMinus,    kParticleIDPionPlus    ,10,   4, 0 },	// 1  pi- pi+  	               bw: 1 2 4 5 8 10 20 25 40 50 100
 	{ kParticleIDPionPlus,     kParticleIDPionPlus    ,10,   4, 0 },	// 2  pi+ pi+                  bw: 1 2 4 5 8 10 20 25 40 50 100
 	{ kParticleIDPionMinus,    kParticleIDPionMinus   ,10,   4, 0 },	// 3  pi- pi-                  bw: 1 2 4 5 8 10 20 25 40 50 100
-	{ kParticleIDKaonPlus,     kParticleIDKaonMinus   ,10,   7, 0 },	// 4  K+ K- (phi)              bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonPlus,     kParticleIDKaonPlus    ,10,   7, 0 },	// 5  K+ K+                    bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonMinus,    kParticleIDKaonMinus   ,10,   7, 0 },	// 6  K- K-                    bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDProton,       kParticleIDAntiProton  ,10,   6, 0 },	// 7  p pbar                   bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDProton,       kParticleIDProton      ,10,   6, 0 },	// 8  p p                      bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDAntiProton,   kParticleIDAntiProton  ,10,   6, 0 },	// 9  pbar pbar                bw: 1 2 3 4 5 6 8 10 12 15 20 24 30 40 60
-	{ kParticleIDPionPlus,     kParticleIDKaonMinus   ,10,   4, 0 },	// 10 pi+ K-                   bw: 1 2 4 5 10 20
-	{ kParticleIDPionMinus,    kParticleIDKaonPlus    ,10,   4, 0 },	// 11 pi- K+                   bw: 1 2 4 5 10 20
-	{ kParticleIDPionPlus,     kParticleIDKaonPlus    ,10,   4, 0 },	// 12 pi+ K+                   bw: 1 2 4 5 10 20
-	{ kParticleIDPionMinus,    kParticleIDKaonMinus   ,10,   4, 0 },	// 13 pi- K-                   bw: 1 2 4 5 10 20
-	{ kParticleIDPionPlus,     kParticleIDAntiProton  ,10,   4, 0 },	// 14 pi+ pbar                 bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDPionMinus,    kParticleIDProton      ,10,   4, 0 },	// 15 pi- p (Lambda, Delta0)   bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDPionPlus,     kParticleIDProton      ,10,   4, 0 },	// 16 pi+ p (Delta++)          bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDPionMinus,    kParticleIDAntiProton  ,10,   4, 0 },	// 17 pi- pbar                 bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDKaonPlus,     kParticleIDAntiProton  ,10,  10, 0 },	// 18 K+ pbar                  bw: 1 2 4 5 10 20
-	{ kParticleIDKaonMinus,    kParticleIDProton      ,10,  10, 0 },	// 19 K- p                     bw: 1 2 4 5 10 20
-	{ kParticleIDKaonPlus,     kParticleIDProton      ,10,  10, 0 },	// 20 K+ p                     bw: 1 2 4 5 10 20
-	{ kParticleIDKaonMinus,    kParticleIDAntiProton  ,10,  10, 0 },	// 21 K- pbar                  bw: 1 2 4 5 10 20
-	{ kParticleIDKaonPlus,     kParticleIDLambda      ,10,  14, 0 },	// 22 K+ Lambda                bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonPlus,     kParticleIDAntiLambda  ,10,  14, 0 },	// 23 K+ Lbar                  bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonMinus,    kParticleIDLambda      ,10,  14, 0 },	// 24 K- Lambda                bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonMinus,    kParticleIDAntiLambda  ,10,  14, 0 },	// 25 K- Lbar                  bw: 1 2 4 5 7 10 14 20 28 35 70
+	{ kParticleIDKaonPlus,     kParticleIDKaonMinus   ,10,   5, 0 },	// 4  K+ K- (phi)              bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonPlus,     kParticleIDKaonPlus    ,10,   5, 0 },	// 5  K+ K+                    bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonMinus,    kParticleIDKaonMinus   ,10,   5, 0 },	// 6  K- K-                    bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDProton,       kParticleIDAntiProton  ,10,   5, 0 },	// 7  p pbar                   bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDProton,       kParticleIDProton      ,10,   5, 0 },	// 8  p p                      bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDAntiProton,   kParticleIDAntiProton  ,10,   5, 0 },	// 9  pbar pbar                bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionPlus,     kParticleIDKaonMinus   ,10,   4, 0 },	// 10 pi+ K-                   bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionMinus,    kParticleIDKaonPlus    ,10,   4, 0 },	// 11 pi- K+                   bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionPlus,     kParticleIDKaonPlus    ,10,   4, 0 },	// 12 pi+ K+                   bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionMinus,    kParticleIDKaonMinus   ,10,   4, 0 },	// 13 pi- K-                   bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionPlus,     kParticleIDAntiProton  ,10,   4, 0 },	// 14 pi+ pbar                 bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionMinus,    kParticleIDProton      ,10,   4, 0 },	// 15 pi- p (Lambda, Delta0)   bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionPlus,     kParticleIDProton      ,10,   4, 0 },	// 16 pi+ p (Delta++)          bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDPionMinus,    kParticleIDAntiProton  ,10,   4, 0 },	// 17 pi- pbar                 bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonPlus,     kParticleIDAntiProton  ,10,  10, 0 },	// 18 K+ pbar                  bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonMinus,    kParticleIDProton      ,10,  10, 0 },	// 19 K- p                     bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonPlus,     kParticleIDProton      ,10,  10, 0 },	// 20 K+ p                     bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonMinus,    kParticleIDAntiProton  ,10,  10, 0 },	// 21 K- pbar                  bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonPlus,     kParticleIDLambda      ,10,  10, 0 },	// 22 K+ Lambda                bw: 1 2 4 5 10 20
+	{ kParticleIDKaonPlus,     kParticleIDAntiLambda  ,10,  10, 0 },	// 23 K+ Lbar                  bw: 1 2 4 5 10 20
+	{ kParticleIDKaonMinus,    kParticleIDLambda      ,10,  10, 0 },	// 24 K- Lambda                bw: 1 2 4 5 10 20
+	{ kParticleIDKaonMinus,    kParticleIDAntiLambda  ,10,  10, 0 },	// 25 K- Lbar                  bw: 1 2 4 5 10 20
 	{ kParticleIDProton,       kParticleIDLambda      ,10,  20, 0 },	// 26 p Lambda                 bw: 1 2 4 5 10 20
 	{ kParticleIDProton,       kParticleIDAntiLambda  ,10,  20, 0 },	// 27 p Lbar                   bw: 1 2 4 5 10 20
 	{ kParticleIDAntiProton,   kParticleIDLambda      ,10,  20, 0 },	// 28 pbar Lambda              bw: 1 2 4 5 10 20
@@ -82,8 +83,8 @@ static const int PairTypes_Info[NPairTypes][5]= {
 	{ kParticleIDPionMinus,    kParticleIDLambda      ,10,   5, 0 },	// 33 pi- Lambda (Sigma*-,Xi-) bw: 1 2 4 5 10 20
 	{ kParticleIDPionPlus,     kParticleIDAntiLambda  ,10,   5, 0 },	// 34 pi+ Lbar                 bw: 1 2 4 5 10 20
 	{ kParticleIDPionMinus,    kParticleIDAntiLambda  ,10,   5, 0 },	// 35 pi- Lbar                 bw: 1 2 4 5 10 20
-	{ kParticleIDKaonPlus,     kParticleIDKshort      ,10,   5, 0 },	// 36 K+ K0s                   bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonMinus,    kParticleIDKshort      ,10,   5, 0 },	// 37 K- K0s                   bw: 1 2 4 5 7 10 14 20 28 35 70
+	{ kParticleIDKaonPlus,     kParticleIDKshort      ,10,   5, 0 },	// 36 K+ K0s                   bw: 1 2 4 5 10 20
+	{ kParticleIDKaonMinus,    kParticleIDKshort      ,10,   5, 0 },	// 37 K- K0s                   bw: 1 2 4 5 10 20
 	{ kParticleIDProton,       kParticleIDKshort      ,10,   5, 0 },	// 38 p K0s                    bw: 1 2 4 5 10 20
 	{ kParticleIDAntiProton,   kParticleIDKshort      ,10,   5, 0 },	// 39 pbar K0s                 bw: 1 2 4 5 10 20
 	{ kParticleIDKshort,       kParticleIDKshort      ,10,  14, 0 },	// 40 K0s K0s                  bw: 1 2 4 5 7 10 14 20 28 35 70
@@ -105,17 +106,17 @@ static const int PairTypes_Info[NPairTypes][5]= {
 	{ kParticleIDKaonMinus,    kParticleIDDeuteron    , 1,  20, 0 },	// 54 K- d (L(1520))             bw: 1 2 4 5 10 20
 	{ kParticleIDKaonPlus,     kParticleIDDeuteron    , 1,  20, 0 },	// 55 K+ d                       bw: 1 2 4 5 10 20
 	{ kParticleIDKaonMinus,    kParticleIDAntiDeuteron, 1,  20, 0 },	// 56 K- dbar                    bw: 1 2 4 5 10 20
-	{ kParticleIDProton,       kParticleIDAntiDeuteron, 1,  20, 0 },	// 57 p dbar                     bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDAntiProton,   kParticleIDDeuteron    , 1,  20, 0 },	// 58 pbar d                     bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDProton,       kParticleIDDeuteron    , 1,  20, 0 },	// 59 p d                        bw: 1 2 4 5 8 10 20 40
-	{ kParticleIDAntiProton,   kParticleIDAntiDeuteron, 1,  20, 0 },	// 60 pbar dbar                  bw: 1 2 4 5 8 10 20 40
+	{ kParticleIDProton,       kParticleIDAntiDeuteron, 1,  20, 0 },	// 57 p dbar                     bw: 1 2 4 5 10 20
+	{ kParticleIDAntiProton,   kParticleIDDeuteron    , 1,  20, 0 },	// 58 pbar d                     bw: 1 2 4 5 10 20
+	{ kParticleIDProton,       kParticleIDDeuteron    , 1,  20, 0 },	// 59 p d                        bw: 1 2 4 5 10 20
+	{ kParticleIDAntiProton,   kParticleIDAntiDeuteron, 1,  20, 0 },	// 60 pbar dbar                  bw: 1 2 4 5 10 20
 	{ kParticleIDDeuteron,     kParticleIDAntiDeuteron, 1,  40, 0 },	// 61 d dbar                     bw: 1 2 4 5 8 10 16 20 40
 	{ kParticleIDDeuteron,     kParticleIDDeuteron    , 1,  40, 0 },	// 62 d d                        bw: 1 2 4 5 8 10 16 20 40
 	{ kParticleIDAntiDeuteron, kParticleIDAntiDeuteron, 1,  40, 0 },	// 63 dbar dbar                  bw: 1 2 4 5 8 10 16 20 40
 //---- whole-band test rows (5th field = 1), to compare with rows 4, 18, 19. Keep band rows after all exclusive rows: Finalize takes a species' singles from its first row.
-	{ kParticleIDKaonPlus,     kParticleIDKaonMinus   ,10,  10, 1 },	// 64 K+ K- [band]               bw: 1 2 4 5 7 10 14 20 28 35 70
-	{ kParticleIDKaonPlus,     kParticleIDAntiProton  ,10,  10, 1 },	// 65 K+ pbar [band]             bw: 1 2 4 5 10 20
-	{ kParticleIDKaonMinus,    kParticleIDProton      ,10,  10, 1 } 	// 66 K- p [band]                bw: 1 2 4 5 10 20
+	{ kParticleIDKaonPlus,     kParticleIDKaonMinus   ,10,  10, 1 },	// 64 K+ K- [band]               bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonPlus,     kParticleIDAntiProton  ,10,  10, 1 },	// 65 K+ pbar [band]             bw: 1 2 4 5 10 20 25 50
+	{ kParticleIDKaonMinus,    kParticleIDProton      ,10,  10, 1 } 	// 66 K- p [band]                bw: 1 2 4 5 10 20 25 50
 };
 
 //---- end of PairTypes.h

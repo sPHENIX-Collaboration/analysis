@@ -208,7 +208,9 @@
 	//---- per pair type in PairTypes.h (PairTypes_Info[][3]).
 	//---- 2026-10-05 (user): K 0.65 -> 0.7 (= the V0s), so K-V0 pairs can share a coarse bin width (1.3 only shares 0.05, 0.1).
 	//---- d: reach 0.35 (pT 0.7, seed p 1.0) -> 0.4 (0.6 until 2026-12-25); t: 0.4 (reach 0.52)
-	static const double Species_yu[NSpecies]			= {  1.0,  0.7,  0.6,  0.6,  0.4,               0.4,                0.7,  0.7,  0.7 };
+	//---- 2027-01-01 (user): K 0.7 -> 0.5, p 0.6 -> 0.5: at the old limits only 3% (K) and 22% (p) of the maximum density was left, and these few
+	//---- pairs dominated the errors of R2(dphi) and R2(dy), where every dy bin has the same weight.
+	static const double Species_yu[NSpecies]			= {  1.0,  0.5,  0.5,  0.5,  0.4,               0.4,                0.7,  0.7,  0.7 };
 	//---- 2026-10-11 (user): h+, h- use pseudorapidity over the whole track acceptance, abs(eta) < 1.1 (= the eta fiducial)
 	static const double Hadron_etau						= 1.1;
 	//---- R2yy(dy) from the (y1,y2) map (a cross-check only; physics is (dy,dphi)): the fraction of a (y1,y2) cell of widths w1, w2
