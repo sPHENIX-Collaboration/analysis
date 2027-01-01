@@ -6,12 +6,12 @@
 //   DDecayGen3.h); proper decay time exponential with the PYTHIA c*tau0 (B0 455, B+ 491 um). PYTHIA decays every particle
 //   with c*tau0 <= 1 mm (B, D, D*, tau, pi0, ...; K0 -> K_S0 / K_L0 at once), as the PYTHIA cards of the package; K_S0,
 //   hyperons, charged pions and kaons are left to Geant4. Every final-state particle except neutrinos becomes a Geant4
-//   primary at its production point. B0 - B0bar mixing by hand with PYTHIA's x_d (ParticleDecays:xBdMix = 0.776): PYTHIA
-//   does not oscillate a B put into the record with ProcessLevel:all = off.
+//   primary at its production point. B0 - B0bar mixing is PYTHIA's (ParticleDecays:mixB, x_d = 0.776): the B keeps its
+//   id as produced, an oscillated B has daughters of status 92 (about 19% of the B0; counted as "B mixed" in End).
 // Side file (layout of DDecayGen3.h / PyCharmTruth.h for the D, read by effD2.C) + 9 columns of the B:
 //   iev pid_D ok x0 y0 z0 Px Py Pz (D) xd yd zd (D decay point) t_ps (D) Lxy (D decay point from x0) eta y (D)
 //   K(pid px py pz) pi(...) pi(... or 0 0 0 0)  0 0  pid_B PxB PyB PzB xb yb zb (B decay point) tB_ps LxyB
-//   (pid_B = flavour at production; after mixing the decaying B is its antiparticle)
+//   (pid_B = flavour at production; an oscillated B0 decays as a B0bar)
 //   If the chain has several such D, the side file has the one with the highest pT (its other D are counted in End).
 #ifndef BDECAYGEN_H
 #define BDECAYGEN_H
@@ -83,7 +83,6 @@ class BDecayGen : public SubsysReco
     }
     for (auto& c : cmd) m_py->readString(c);
     m_py->init();
-    m_xd = m_py->settings.parm("ParticleDecays:xBdMix");
     std::cout << "BDECAYGEN mode " << m_mode << " B " << m_bid << " (m " << m_py->particleData.m0(m_bid) << ", c*tau "
               << m_py->particleData.tau0(m_bid) * 1e3 << " um) -> D " << m_did << " X, D forced to "
               << (m_did == 411 ? "K pi pi" : "K pi") << " | B pT " << ptmin << "-" << ptmax << " |y|<" << ymax
@@ -124,14 +123,12 @@ class BDecayGen : public SubsysReco
     {
       tries++;
       ev.reset();
-      // B0 - B0bar mixing by hand (PYTHIA does not oscillate a B put into the record with ProcessLevel:all = off):
-      //   decay time t from exp(-t/tau0), flavour flipped with probability sin^2(x_d t / 2 tau0), x_d = ParticleDecays:xBdMix
-      const double t = m_py->particleData.tau0(bid) * m_py->rndm.exp();
-      const bool flip = m_bid == 511 && m_rnd.Uniform() < std::pow(std::sin(0.5 * m_xd * t / m_py->particleData.tau0(bid)), 2);
-      const int ib = ev.append(flip ? -bid : bid, 1, 0, 0, pb, m);
-      ev[ib].tau(t);
-      mixed = flip;
+      // proper decay time from exp(-t/tau0); PYTHIA oscillates B0 <-> B0bar itself (ParticleDecays:mixB, x_d =
+      //   ParticleDecays:xBdMix): the B keeps its id as produced, the daughters of an oscillated B have status 92
+      const int ib = ev.append(bid, 1, 0, 0, pb, m);
+      ev[ib].tau(m_py->particleData.tau0(bid) * m_py->rndm.exp());
       if (!m_py->next()) continue;
+      mixed = ev[ib].daughter1() > 0 && std::abs(ev[ev[ib].daughter1()].status()) == 92;
       nd = 0;
       for (int j = 0; j < ev.size(); j++)
         if (std::abs(ev[j].id()) == m_did)
@@ -174,7 +171,7 @@ class BDecayGen : public SubsysReco
     // side file: the D and its K pi (pi), then the B
     const Pythia8::Particle& D = ev[sel];
     const double xd = x0 + D.xDec() * 0.1, yd = y0 + D.yDec() * 0.1, zd = z0 + D.zDec() * 0.1;
-    const Pythia8::Particle& Bd = ev[1];  // the decaying B (flavour after mixing)
+    const Pythia8::Particle& Bd = ev[1];  // the B (id as produced)
     const double xb = x0 + Bd.xDec() * 0.1, yb = y0 + Bd.yDec() * 0.1, zb = z0 + Bd.zDec() * 0.1;
     std::vector<int> dl = D.daughterList();
     std::sort(dl.begin(), dl.end(), [&](int a, int b) { return (std::abs(ev[a].id()) == 321) > (std::abs(ev[b].id()) == 321); });
@@ -228,6 +225,6 @@ class BDecayGen : public SubsysReco
   unsigned int m_i = 0;
   int m_nset = 0, m_multi = 0, m_mix = 0;
   long m_tries = 0, m_nd = 0, m_np = 0;
-  double m_lxyd = 0, m_lxyb = 0, m_dm = 0, m_xd = 0;
+  double m_lxyd = 0, m_lxyb = 0, m_dm = 0;
 };
 #endif

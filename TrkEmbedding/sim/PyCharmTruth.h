@@ -8,8 +8,9 @@
 //   bpd0  : [emb-b] D0 / D0bar -> K-+ pi+- from a B+- decay chain        card pythia8_bbbar_Detroit_Bp_D0_Kpi.cfg
 //   In the B modes the side-file D is a D of the chain of a B of the mode (nearest B ancestor through D*, D**, ...);
 //   ptmin / ymax select on the B (the event trigger), the highest-pT such B is taken, and its highest-pT D; the side line
-//   gets 9 more columns: pid_B PxB PyB PzB xb yb zb (B decay point) tB_ps LxyB (as sim/BDecayGen.h). After B0 mixing
-//   pid_B / momentum / production point are those of the first B of the chain, the decay point that of the last.
+//   gets 9 more columns: pid_B PxB PyB PzB xb yb zb (B decay point) tB_ps LxyB (as sim/BDecayGen.h). pid_B is the flavour at
+//   production: PYTHIA oscillates B0 <-> B0bar in place (~20% of the B0 with the b bbar card), which the HepMC record
+//   (status 1 / 2) does not mark; the B1 / B split below only matters for a record with explicit B -> B entries.
 // Runs after the generator (register after InputRegister()). Reads PHHepMCGenEventMap; positions = collision vertex (cm) + HepMC position.
 // Side file (layout of DDecayGen3.h, read by effD2.C; one line per event: the highest-pT signal particle with pT > ptmin, |y| < ymax
 // and the decay chain of the mode):
@@ -331,7 +332,7 @@ class PyCharmTruth : public SubsysReco
               << (m_nsel ? m_lxy / m_nsel * 1e4 : 0.) << " um mean primaries " << (m_i ? double(m_nprim) / m_i : 0.)
               << " | max |m(daughters) - m| " << m_dm * 1e6 << " keV";
     if (m_bid)
-      std::cout << " | [B " << m_bid << "] D not from such a B " << m_nob << ", selected B mixed " << m_mixb << ", mean L_xy of the B "
+      std::cout << " | [B " << m_bid << "] D not from such a B " << m_nob << ", B -> B entries in the record " << m_mixb << ", mean L_xy of the B "
                 << (m_nsel ? m_lxyb / m_nsel * 1e4 : 0.) << " um";
     std::cout << std::endl;
     return 0;

@@ -1240,8 +1240,9 @@ reconstructed and truth-matched as for that species, and the B is recorded with 
   - PYTHIA decays every particle with cτ₀ ≤ 1 mm, as the PYTHIA cards of the package (K⁰ → K⁰S/K⁰L at
     once); K⁰S, hyperons, charged π and K go to Geant4. Every final-state particle except neutrinos is a
     Geant4 primary at its production point.
-  - B⁰–B̄⁰ mixing is added by hand (flavour flipped with probability sin²(x_d t / 2τ₀), x_d = 0.776 of
-    PYTHIA): PYTHIA does not oscillate a B given to it alone.
+  - B⁰–B̄⁰ mixing is PYTHIA's (`ParticleDecays:mixB`, x_d = 0.776). PYTHIA keeps the id of the B as
+    produced and gives the daughters of an oscillated B status 92 (log: `BDECAYGEN ... B mixed`). The
+    side file and `bpid` hold the flavour at production.
     The side file keeps the flavour at production.
   - Typical setting: `PTMIN_B0_Dplus=0`, `PTMAX_B0_Dplus=20` (same keys for `Bplus_D0`).
 - **PYTHIA mode** (`XING_X=pythia_sig`, or `hijing_pysig` in O+O): one PYTHIA8 p+p event per
@@ -1253,7 +1254,9 @@ reconstructed and truth-matched as for that species, and the B is recorded with 
   - **Truth** (`sim/PyCharmTruth.h`, modes `b0dp`, `bpd0`): the D of the chain of the highest-pT such B
     (nearest B ancestor through D*, ...); D not from such a B are skipped (counted in the
     `PYCHARMTRUTH` line). Events whose B has no such D have no side-file line.
-  - Mixing: not checked in this mode (the PYTHIA record shows no B⁰ → B̄⁰ entry).
+  - Mixing: PYTHIA's, as in the single-particle mode. The HepMC record does not mark an oscillated
+    B (no B⁰ → B̄⁰ entry, status 1 / 2 only), so `bpid` is the flavour at production and an event
+    does not tell whether its B oscillated.
   - Chunk tag `wPYsigB0_Dplus<run>_s…`, `wPYsigBplus_D0<run>_s…`.
 - **Side file:** the D line of the charm species (D momentum, D decay point, D proper time, L_xy of the
   D decay point from the primary vertex, the K and π) plus 9 columns: pid of the B (at production),
