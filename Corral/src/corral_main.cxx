@@ -163,6 +163,8 @@ void DisplayHelp(){
 	cout<<"                  plus AllX unless Xing0 / NearX0 / ZB is given too (e.g. Raw_Xing0)"<<endl;
 	cout<<"    nocross       turn OFF the crossing correction (pt-ordering at fill + (dy,dphi) bin correction)"<<endl;
 	cout<<"    Xing0         keep only crossing==0 events (the triggered collision, not zero bias)"<<endl;
+	cout<<"    centXX_YY     O+O: centrality XX to YY % (any whole numbers, 00 = most central), crossing 0; needs the skimmed trees"<<endl;
+	cout<<"                  (README_Centrality.md); centtubeXX_YY = MBD charge with tube cuts (default: all 128 channels)"<<endl;
 	cout<<"    NearX0        keep only -4<=crossing<=2 without 0 (neighbours of the trigger, for monitoring)"<<endl;
 	cout<<"    AllX          keep all crossings (ZB, the default, is also accepted as a token)"<<endl;
 	cout<<"    AllSeg        segment veto OFF: read every DST segment (default: skip those in bad_segments.txt)"<<endl;

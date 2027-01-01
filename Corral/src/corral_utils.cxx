@@ -257,7 +257,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		if (isRaw){
 			RunString += TString("_")+offList+"_AllSeg_multivtx";
 			//---- all crossings, unless a crossing sample is asked for too (e.g. "Raw_Xing0")
-			if (!RunString.Contains("Xing0",TString::kIgnoreCase) && !RunString.Contains("NearX0",TString::kIgnoreCase)) RunString += "_AllX";
+			if (!RunString.Contains("Xing0",TString::kIgnoreCase) && !RunString.Contains("NearX0",TString::kIgnoreCase) && !RunString.Contains("cent",TString::kIgnoreCase)) RunString += "_AllX";
 			cout<<"reader::reader -- Raw = "<<offList<<"_AllSeg_multivtx (+ AllX unless Xing0/NearX0)  -> RunString="<<RunString<<endl;
 		}
 		if (isZB){
@@ -607,6 +607,21 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		if (RunString.Contains("NearX0",TString::kIgnoreCase)){	xingSel = 2; ++nsel; }
 		if (RunString.Contains("ZB",TString::kIgnoreCase)){		xingSel = 3; ++nsel; }
 		if (nsel>1){ cout<<"reader::reader -- more than one of Xing0 / NearX0 / ZB / AllX given, they exclude each other"<<endl; exit(1); }
+		//---- "centXX_YY" (2027-01-01): centrality XX < c <= YY in %, any whole numbers 0 <= XX < YY <= 100; only crossing 0 has a centrality
+		TString rl	= RunString; rl.ToLower(); int ic = rl.Index("cent");
+		if (ic>=0){
+			const char *q	= rl.Data()+ic+4; if (!strncmp(q,"tube",4)){ centTube = true; q += 4; }
+			int n = 0;
+			if (!isdigit(q[0]) || sscanf(q,"%d_%d%n",&centLo,&centHi,&n)!=2 || centLo<0 || centHi>100 || centLo>=centHi || rl.Index("cent",ic+4)>=0){
+				cout<<"reader::reader -- bad centrality token in "<<RunString<<": use centXX_YY once, whole numbers, 0 <= XX < YY <= 100"<<endl; exit(1); }
+			if (nsel>0 && xingSel!=1){ cout<<"reader::reader -- centXX_YY needs crossing 0, it excludes NearX0 / ZB / AllX"<<endl; exit(1); }
+			xingSel	= 1;
+			const char *bn	= centTube ? "centBinTube" : "centBin";
+			TChain cc(fChain->GetName()); if (fChain->GetListOfFiles()->GetEntries()>0) cc.Add(fChain->GetListOfFiles()->At(0)->GetTitle()); cc.LoadTree(0);
+			if (!cc.GetBranch(bn)){ cout<<"reader::reader -- "<<RunString<<": no branch "<<bn<<" in these trees, use the skimmed O+O trees (README_Centrality.md)"<<endl; exit(1); }
+			centBin.reset(new TTreeReaderValue<Int_t>(fReader,bn));
+			cout<<"reader::reader -- centrality "<<centLo<<"-"<<centHi<<"% ("<<(centTube?"MBD charge with tube cuts":"MBD charge, all channels")<<")"<<endl;
+		}
 	}
 	cout<<"reader::reader -- crossing selection: "<<(xingSel==1?TString("Xing0 -- crossing==0 only (triggered collision)"):
 		xingSel==2?TString::Format("NearX0 -- %d<=crossing<=%d, crossing!=0 (trigger neighbours)",XNEAR_LO,XNEAR_HI):
@@ -657,6 +672,7 @@ TString corral::SettingsText(){
 	L(Form("events: |vtx x|,|vtx y| < %.1f cm, |z_{vtx}| < %.0f cm in %d slices (the physics range is chosen in Finalize, fz)",valVxyMax,valVzMax,valZvtxNB));
 	L(TString("crossing selection: ")+(xingSel==0 ? TString("AllX (all crossings)") : xingSel==1 ? TString("Xing0 (crossing 0, the triggered collision)") :
 		xingSel==2 ? TString::Format("NearX0 (%d..%d without 0)",XNEAR_LO,XNEAR_HI) : TString::Format("ZB (%d..%d)",zbLo,zbHi)));
+	if (centHi>0) L(Form("centrality: %d-%d%% (%s)",centLo,centHi,centTube ? "MBD charge with tube cuts" : "MBD charge, all channels"));
 	L(Form("segment veto (default; AllSeg = off) %s;  isolated vertices (isovtx) %s",on(doSegVeto),doIsoVtx ? Form("ON: +-%d crossings, |dz| < %.0f cm",valIsoNX,valIsoDZ) : "OFF"));
 	if (!hasEtot) L("calorimeter totals (etotem..etotepd): not in these trees, calorimeter QA empty");
 	L(TString("multi-vertex crossings (nvtxXing > 1): ")+(!hasNvtxXing ? "no nvtxXing branch in these trees (Collect before 2026-10-13), all kept" : doSkipMultiVtx ? "skipped (default; multivtx = keep)" : "kept (multivtx)"));
@@ -698,7 +714,7 @@ void corral::WriteInfo(TDirectory *top, const std::vector<std::pair<TString,TStr
 	for (auto &c : counts) TParameter<double>(("count_"+c.first).Data(),c.second).Write("",TObject::kOverwrite);
 	//---- cut values for Finalize's QA pages (drawn on the summed histograms); Finalize takes them from the first chunk
 	const std::vector<std::pair<const char*,double>> cuts	= {{"ptmin",PTMINCUT},{"ntpc",(double)NTPCCUT},{"dcaxy",valDcaxyCut},{"dcaz",valDcazCut},{"quality",doQual ? valQual : 0.},
-		{"vzmax",valVzMax},{"vxymax",valVxyMax},{"xingsel",(double)xingSel},{"zbhi",(double)zbHi},{"zblo",(double)zbLo},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
+		{"vzmax",valVzMax},{"vxymax",valVxyMax},{"xingsel",(double)xingSel},{"zbhi",(double)zbHi},{"zblo",(double)zbLo},{"centlo",(double)centLo},{"centhi",(double)centHi},{"siphimask",doSiPhiMask ? (double)nSiPhiMask : 0.}};
 	for (auto &c : cuts) TParameter<double>(Form("cut_%s",c.first),c.second).Write("",TObject::kOverwrite);
 	keep->cd();
 }

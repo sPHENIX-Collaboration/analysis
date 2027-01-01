@@ -297,6 +297,7 @@ case-insensitively; join several with `_`.
 | `TightDCA` | tight track DCA cuts: shorthand for `dcz03_dxy50` (abs(dcaz) < 0.3 cm, abs(dcaxy) < 0.5 cm), applied to every track and so to every pair type. No token = 1.5 cm x 1.5 cm, applied by corral (Collect writes every quality track whatever its DCA, `README_CollectTree_20261013.md`). Used together with the default track quality cut (`noqual` row): with quality < 5, tighter DCA cuts gain nothing (ana591pp scan at three rates, 2026-12-29). An explicit `dczNN` / `dxyNN` in the same run string wins |
 | `nocross` | turn off only the crossing correction (pt-ordering at fill + (dy, dphi) bin correction) |
 | `Xing0` | keep only crossing 0: the triggered collision (not zero bias) |
+| `centXX_YY` | O+O: centrality above XX and up to YY %, any whole numbers 0 ≤ XX < YY ≤ 100 (`cent00_05` = the most central 5%), crossing 0 only. One run per centrality bin. Needs the skimmed trees that carry the centrality (`README_Centrality.md`); use with `multivtx`. `centtubeXX_YY` = centrality from the MBD charge with tube cuts (default: sum of all 128 channels) |
 | `NearX0` | keep only −4 ≤ crossing ≤ 2 without 0: the neighbours of the trigger (monitoring) |
 | `AllX` | keep all crossings |
 

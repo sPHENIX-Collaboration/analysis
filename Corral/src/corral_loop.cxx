@@ -1301,6 +1301,7 @@ void corral::Loop(){
 	int lastPosTF_evt	= -1;
 	long nSkippedXingPos	= 0;
 	long nSkippedXing		= 0;	// Xing0 / NearX0 / ZB
+	long nSkippedCent		= 0;	// centXX_YY
 	//---- README.md "segveto" (2026-10-12): the (run, DST segment)s of bad_segments.txt (ana573/SegCellsView_ana573.C:
 	//---- segments below their run's live-fraction band) are skipped before ANY processing. File = $CORRAL_SEGVETO, else
 	//---- the ONE file of the production, lists/<production>/bad_segments.txt, <production> = the leading "anaNNN" of the -l
@@ -1403,6 +1404,7 @@ void corral::Loop(){
 				continue;
 			}
 		}
+		if (centHi>0 && ((**centBin)<=centLo || (**centBin)>centHi)){ ++nSkippedCent; continue; }	// centXX_YY
 		//
 		//---- get runindex...		
 		if ((*run)!=runprev || (*segment)!=segmentprev ){
@@ -4999,6 +5001,7 @@ void corral::Loop(){
 	cout<<"doTFDup="<<doTFDup<<" -- rows skipped as overlapping-TF collision copies="<<nTFDup_rows<<endl;
 	cout<<"sec 18.21 -- ONLY_FIRST_XINGPOS="<<ONLY_FIRST_XINGPOS<<" rows skipped (crossing<=0 or not first crossing>0 in TF)="<<nSkippedXingPos<<endl;
 	cout<<"crossing selection xingSel="<<xingSel<<" (1 Xing0, 2 NearX0, 3 ZB) -- events skipped="<<nSkippedXing<<endl;
+	if (centHi>0) cout<<"centrality "<<centLo<<"-"<<centHi<<"% -- events outside skipped="<<nSkippedCent<<endl;
 	if (doIsoVtx) cout<<"isovtx -- rows skipped (not isolated: another vertex within +-"<<valIsoNX<<" crossings and |dz| < "<<valIsoDZ<<" cm) = "<<nSkippedIso<<endl;
 	cout<<"multi-vertex crossings (nvtxXing > 1) -- "<<(!hasNvtxXing ? "no nvtxXing branch" : doSkipMultiVtx ? Form("events skipped = %ld",nSkippedMultiVtx) : "kept (multivtx)")<<endl;
 	if (doSegVeto) cout<<"segveto -- rows skipped (vetoed segments) = "<<nSkippedSegVeto<<" ("<<segVeto.size()<<" segments in "<<segVetoFile<<")"<<endl;

@@ -230,6 +230,8 @@ public :
 							// Complement of the old exactly-crossing-0 cut (pure triggered, <=1 row/TF). Rows within a
 							// TF are written in ascending crossing order (checked: 4681/4681 TFs,
 							// outputCollect_79510_0.root), so "first positive row" == lowest crossing>0.
+	int		centLo = -1, centHi = -1;	// "centXX_YY" (2027-01-01): keep XX < centrality <= YY (%, whole numbers), crossing 0 only; -1 = off. Needs the skimmed O+O trees (README_Centrality.md)
+	bool	centTube = false;	// "centtubeXX_YY": centrality from the MBD charge with tube cuts (branch centBinTube); default = all 128 channels (centBin)
 	int		xingSel;	// 2026-10-08: crossing selection, three distinct samples; DEFAULT = 3 (ZB), "AllX" -> 0 = all crossings.
 						// 1 "Xing0"     crossing==0 only: the triggered collision (biased by jet/photon triggers:
 						//               <N_trk> 6.2 vs 4.3, <pT> 0.59 vs 0.48 in jet-trigger TFs).
@@ -310,6 +312,7 @@ public:
 	TTreeReaderValue<Int_t>            crossing;
 	//---- calorimeter totals: optional (ana578 Collect trees do not have them), made in the constructor only if present
 	std::unique_ptr<TTreeReaderValue<Double_t> > etotem, etotih, etotoh, etotioh, etotepd;
+	std::unique_ptr<TTreeReaderValue<Int_t> > centBin;	// only with centXX_YY
 	TTreeReaderValue<Int_t>            ntr;
 	TTreeReaderArray<Char_t>           pid;
 	TTreeReaderArray<Short_t>          indv0;
