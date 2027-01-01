@@ -342,21 +342,28 @@ inline TTree* SegmentPages(TCanvas *c, const char* pdf, const std::vector<TFile*
 	//---- one panel: quantity f(s) vs segment index, valid where f >= 0 and the segment has events; y range = 0.5-99.5% quantiles
 	auto panel	= [&](std::vector<std::function<double(const Seg&)>> fs, std::vector<int> cols, std::vector<const char*> labs, const char* title, bool needEvt = true){
 		std::vector<double> all;
-		std::vector<TGraph*> g;
-		for (size_t q=0;q<fs.size();q++){
-			TGraph *x = new TGraph(); x->SetMarkerStyle(1); x->SetMarkerColor(cols[q]);
-			for (int i=0;i<N;i++){ const Seg &s = v[i]; if (needEvt && s.nevt<=0) continue; double y = fs[q](s); if (y<0) continue; x->SetPoint(x->GetN(),i,y); all.push_back(y); }
-			g.push_back(x);
-		}
+		for (size_t q=0;q<fs.size();q++) for (int i=0;i<N;i++){ const Seg &s = v[i]; if (needEvt && s.nevt<=0) continue; double y = fs[q](s); if (y>=0) all.push_back(y); }
 		if (all.empty()){ gPad->DrawFrame(0.,0.,1.,1.,""); TLatex t; t.SetNDC(); t.SetTextSize(0.06); t.DrawLatex(0.1,0.5,Form("%s: not in these chunks",title)); return; }
 		std::sort(all.begin(),all.end());
 		double lo = all[(size_t)(0.005*(all.size()-1))], hi = all[(size_t)(0.995*(all.size()-1))], d = hi-lo; if (d<=0) d = fabs(hi)*0.1+1e-6;
 		lo -= 0.15*d; hi += 0.30*d;
+		//---- 2026-12-31: points on the same spot (1/2500 of the frame in x, 1/1000 in y) are drawn once. 1.7 million segments x 10 graphs made one PDF
+		//---- page larger than ROOT can write (std::bad_alloc at the end of the all-data Finalize); the page looks the same, outliers included.
+		const int NPX = 2500, NPY = 1000;
+		std::vector<TGraph*> g;
+		for (size_t q=0;q<fs.size();q++){
+			TGraph *x = new TGraph(); x->SetMarkerStyle(1); x->SetMarkerColor(cols[q]);
+			std::vector<char> used((size_t)NPX*NPY,0);
+			for (int i=0;i<N;i++){ const Seg &s = v[i]; if (needEvt && s.nevt<=0) continue; double y = fs[q](s); if (y<0 || y<lo || y>=hi) continue;
+				char &u = used[(size_t)((double)i*NPX/N)*NPY+std::min(NPY-1,(int)((y-lo)/(hi-lo)*NPY))]; if (u) continue; u = 1; x->SetPoint(x->GetN(),i,y); }
+			g.push_back(x);
+		}
 		TH1F *fr = gPad->DrawFrame(-0.5,lo,N-0.5,hi,Form("%s;DST segment index (time order);",title));
 		fr->GetXaxis()->SetLabelSize(0.045); fr->GetYaxis()->SetLabelSize(0.045);
 		//---- segveto-skipped segments: gray strip at the bottom of the frame
-		TH1D *hv	= new TH1D(Form("hveto_%p",(void*)fr),"",N,-0.5,N-0.5); hv->SetDirectory(0);
-		int nv = 0; for (int i=0;i<N;i++){ hv->SetBinContent(i+1,lo); if (v[i].veto){ hv->SetBinContent(i+1,lo+0.08*(hi-lo)); ++nv; } }
+		TH1D *hv	= new TH1D(Form("hveto_%p",(void*)fr),"",std::min(N,NPX),-0.5,N-0.5); hv->SetDirectory(0);
+		int nv = 0; for (int b=1;b<=hv->GetNbinsX();b++) hv->SetBinContent(b,lo);
+		for (int i=0;i<N;i++) if (v[i].veto){ hv->SetBinContent(hv->FindFixBin(i),lo+0.08*(hi-lo)); ++nv; }
 		if (nv){ hv->SetFillColorAlpha(kGray+1,0.6); hv->SetLineWidth(0); hv->SetMinimum(lo); hv->Draw("hist same"); }
 		for (int i=1;i<N;i++) if (v[i].run!=v[i-1].run){ TLine *l = new TLine(i-0.5,lo,i-0.5,hi); l->SetLineColor(kGray+2); l->SetLineStyle(2); l->Draw(); }
 		for (auto x : g) x->Draw("P");

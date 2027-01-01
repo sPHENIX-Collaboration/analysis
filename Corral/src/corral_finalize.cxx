@@ -141,6 +141,47 @@ void corral::Finalize(){
 		if (!f || f->IsZombie()){ cout<<"corral::Finalize -- cannot open "<<fn<<", exit"<<endl; exit(1); }
 		fch.push_back(f);
 	}
+	//---- 2026-12-31 (user): common correction of 1+R2 to rate 0 and a fully live TPC. lists/<src>/correction.txt (format: README.md) has the
+	//---- coefficients and the rate and dead TPC of every chunk; the sibling pairs of a chunk are multiplied by exp(-(b rate + cS dead_S + cN dead_N)),
+	//---- the same for all pair types, before the chunks are added. The run set of a chunk is the directory its file is in (links followed).
+	//---- FINALIZE_CORR=0 = off; no table for this source, or a Raw / ZB set: no correction.
+	std::vector<double> cfac(nlists,1.);
+	bool corrOn	= false;
+	{
+		const bool off	= getenv("FINALIZE_CORR") && atoi(getenv("FINALIZE_CORR"))==0;
+		std::map<std::string,std::map<std::string,double>> tab;		// source -> "run_set chunk" -> factor
+		int nset = 0; double cmin=1e9, cmax=-1e9; TString why = off ? "FINALIZE_CORR=0" : "";
+		for (int ic=0;ic<nlists && why=="";ic++){
+			char *rp	= realpath(fch[ic]->GetName(),0);
+			if (!rp){ cout<<"corral::Finalize -- cannot resolve "<<fch[ic]->GetName()<<", exit"<<endl; exit(1); }
+			TString full(rp); free(rp);
+			TString dir	= gSystem->BaseName(gSystem->DirName(gSystem->DirName(full.Data())));		// <run set>[_<variant>]
+			TString fil	= gSystem->BaseName(full.Data());
+			const int nn	= TString(fil(fil.Last('_')+1,fil.Length())).Atoi();
+			int p = -1; for (int i=0;i+5<dir.Length() && p<0;i++) if (dir[i]=='_' && TString(dir(i+1,5)).IsDigit() && TString(dir(i+1,5)).Length()==5) p = i;
+			if (p<0){ why = "chunks not in per-run sets"; break; }
+			TString var	= dir(p+6,dir.Length()); const bool part = (var.Length()>0 && var[0]=='b');
+			TString rset	= dir(0,p+6+(part?1:0)), src = dir(0,p); if (part) var = var(1,var.Length());
+			if (var.Contains("Raw") || var.Contains("ZB")){ why = "a Raw or ZB set"; break; }
+			if (!tab.count(src.Data())){
+				auto &t	= tab[src.Data()];
+				std::ifstream fc((PROJ+"lists/"+src+"/correction.txt").Data()); std::string line; double b=0,cs=0,cn=0; bool have=false;
+				while (std::getline(fc,line)){
+					std::istringstream is(line); std::string key, rs; int k; double r,ds,dn;
+					if (!(is>>key)) continue;
+					if (key=="coef"){ have = (bool)(is>>b>>cs>>cn); if (have) cout<<"corral::Finalize -- rate / dead-TPC correction: "<<src<<" ln(1+R2) "<<b<<" per 100 kHz, "<<cs<<" x dead South, "<<cn<<" x dead North"<<endl; }
+					if (key=="chunk" && have && (is>>rs>>k>>r>>ds>>dn)) t[Form("%s %d",rs.c_str(),k)] = exp(-(b*r/100.+cs*ds+cn*dn));
+				}
+				if (t.empty()){ why = "no lists/"+src+"/correction.txt"; break; }
+			}
+			auto it	= tab[src.Data()].find(Form("%s %d",rset.Data(),nn));
+			if (it==tab[src.Data()].end()){ cout<<"corral::Finalize -- correction.txt of "<<src<<" has no line for "<<rset<<" chunk "<<nn<<" (remake the table, or FINALIZE_CORR=0), exit"<<endl; exit(1); }
+			cfac[ic]	= it->second; ++nset; cmin = std::min(cmin,cfac[ic]); cmax = std::max(cmax,cfac[ic]);
+		}
+		corrOn	= (why=="" && nset==nlists);
+		if (!corrOn){ cfac.assign(nlists,1.); cout<<"corral::Finalize -- rate / dead-TPC correction OFF: "<<why<<endl; }
+		else cout<<Form("corral::Finalize -- rate / dead-TPC correction ON: sibling pairs of each chunk x %.4f to %.4f",cmin,cmax)<<endl;
+	}
 	TString REF	= PROJ+"root/"+SET+"/"+CorralFilePrefix(SET.Data())+".root";	// per-dataset convention
 	//---- a whole-dataset job is optional (most chunked passes have none, user 2026-10-02): without it, no reference pages
 	TFile *fref	= gSystem->AccessPathName(REF.Data()) ? nullptr : TFile::Open(REF.Data());
@@ -163,6 +204,11 @@ void corral::Finalize(){
 	std::map<TString,TH1*> result;
 	std::vector<TH1*> extra;
 	std::vector<TObject*> extraW;		// written only (step 1b maps and graphs)
+	if (corrOn){
+		TH1D *hc	= new TH1D("hRateLiveCorr","factor on the sibling pairs of each chunk (rate #rightarrow 0, TPC fully live);chunk;factor",nlists,-0.5,nlists-0.5);
+		for (int ic=0;ic<nlists;ic++) hc->SetBinContent(ic+1,cfac[ic]);
+		extraW.push_back(hc);
+	}
 	//
 	//---- README_Finalize step 1b: crossing loss = dphi-mirror asymmetry of C2 on the near side, per pairtype.
 	//---- Tested half: the pions' dirty side (dirty side sign; dphi<0 here) for ALL pairtypes, so the V0
@@ -346,7 +392,7 @@ void corral::Finalize(){
 							else { hs->Rebin(rebin); hm->Rebin(rebin); }
 						}
 						double w	= dc[ic][z]*Nz[z]/NDz[z];
-						for (int ib=0;ib<nce;ib++){ Sc[ic][ib] += hs->GetBinContent(ib); Dc[ic][ib] += w*hm->GetBinContent(ib); }
+						for (int ib=0;ib<nce;ib++){ Sc[ic][ib] += cfac[ic]*hs->GetBinContent(ib); Dc[ic][ib] += w*hm->GetBinContent(ib); }
 						delete hs; delete hm;
 					}
 				}
@@ -366,9 +412,9 @@ void corral::Finalize(){
 					if (TString(sname)=="hQsib") extraW.push_back(new TParameter<double>(Form("nevtQ_%d",ipaty),nevQ));
 				}
 				for (int ib=0;ib<nce;ib++){
-					double S=0, D=0;
-					for (int ic=0;ic<nlists;ic++){ S += Sc[ic][ib]; D += Dc[ic][ib]; }
-					if (hS){ hS->SetBinContent(ib,S); hS->SetBinError(ib,sqrt(S)); hD->SetBinContent(ib,D); hD->SetBinError(ib,0.); }
+					double S=0, D=0, S2=0;		// S2 = sum c^2 N (= S without the correction)
+					for (int ic=0;ic<nlists;ic++){ S += Sc[ic][ib]; D += Dc[ic][ib]; S2 += cfac[ic]*Sc[ic][ib]; }
+					if (hS){ hS->SetBinContent(ib,S); hS->SetBinError(ib,sqrt(S2)); hD->SetBinContent(ib,D); hD->SetBinError(ib,0.); }
 					if (D<=0.){ out->SetBinContent(ib,0.); out->SetBinError(ib,0.); continue; }
 					double C	= S/D;
 					double v	= 0.;
@@ -450,6 +496,7 @@ void corral::Finalize(){
 					cM[ic][z]	= (TH2D*)fch[ic]->Get(Form("hrho1rho1_%d_z%02d_%d",ir2,z,ipaty));
 					if (!cS[ic][z] || !cM[ic][z]){ cout<<"corral::Finalize -- per-zvtx maps missing in chunk "<<ic<<", exit"<<endl; exit(1); }
 					cS[ic][z]->SetDirectory(0); cM[ic][z]->SetDirectory(0);
+					if (cfac[ic]!=1.) cS[ic][z]->Scale(cfac[ic]);		// rate / dead-TPC correction of this chunk
 				}
 			}
 			TH2D *tmpl	= (TH2D*)fch[0]->Get(Form("hrho2_%d_z%02d_%d",ir2,0,ipaty));	// binning template
@@ -654,6 +701,9 @@ void corral::Finalize(){
 				const int ic	= (nchk1>1) ? (int)((Long64_t)jc*(nlists-1)/(nchk1-1)) : 0;
 				const std::vector<double> ncS=nc[ic], dcS=dc[ic], zcS=zc[ic]; const double zentS=zentc[ic];
 				nc[ic] = ncA[ic]; dc[ic] = dcA[ic]; zc[ic] = zcA[ic]; zentc[ic] = zentA[ic];
+				//---- the chunk's own maps are not corrected: the check uses its sibling maps as they are in the file
+				std::vector<TH2D*> keepS(NZ,(TH2D*)0);
+				if (cfac[ic]!=1.) for (int z=0;z<NZ;z++) if (cS[ic][z]){ keepS[z] = cS[ic][z]; cS[ic][z] = (TH2D*)fch[ic]->Get(Form("hrho2_%d_z%02d_%d",ir2,z,ipaty)); }
 				std::vector<int> extraz;		// slices outside the physics range, read for this check only
 				for (int z=0;z<NZ;z++){
 					if (cS[ic][z] || !(nc[ic][z]>=2. && dc[ic][z]>0.)) continue;
@@ -664,6 +714,7 @@ void corral::Finalize(){
 				}
 				CFSet own	= chain(std::vector<int>(1,ic), false, TString(Form("_own%02d",ic)), 0., 0, false);
 				for (int z : extraz){ delete cS[ic][z]; delete cM[ic][z]; cS[ic][z] = 0; cM[ic][z] = 0; }
+				for (int z=0;z<NZ;z++) if (keepS[z]){ delete cS[ic][z]; cS[ic][z] = keepS[z]; }
 				nc[ic] = ncS; dc[ic] = dcS; zc[ic] = zcS; zentc[ic] = zentS;
 				for (int k=0;k<NK;k++){
 					int kc		= (!chunkCross && k>=4) ? ((k==4) ? 0 : k-3) : k;	// nocross chunks (rho2C,C2C,R2C -> rho2,C2,R2): C must equal the chunk's plain map

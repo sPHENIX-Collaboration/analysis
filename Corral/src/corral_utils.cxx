@@ -330,7 +330,7 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		TString sq	= RunString(ij+4,2);
 		if (sq.Length()!=2 || !sq.IsDigit()){ cout<<"RunString="<<RunString<<": nmix needs 2 digits (nmixNN)"<<endl; exit(1); }
 		valNMix	= atoi(sq.Data());
-		saneOrDie("nmixNN",valNMix,3,50);
+		saneOrDie("nmixNN",valNMix,2,50);
 	}
 	cout<<"reader::reader -- NMIX = "<<valNMix<<" events per mixing group"<<endl;
 	cout<<"reader::reader -- track quality cut "<<(doQual ? Form("ON, quality < %.0f",valQual) : "OFF (noqual)")<<endl;

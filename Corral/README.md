@@ -372,7 +372,7 @@ split-track ones).
 | `XingPos` | keep only the first event with crossing > 0 of each TF |
 | **other** | |
 | `ntpcNN` | track cut: at least NN TPC clusters (default 18; 10-40) |
-| `nmixNN` | number of events per mixing group, all pair types (default 10; 3-50). Every event pair of a group is used once, so NN gives (NN-1)/2 mixed event pairs per event. |
+| `nmixNN` | number of events per mixing group, all pair types (default 10; 2-50). Every event pair of a group is used once, so NN gives (NN-1)/2 mixed event pairs per event. |
 | `noqual` | turn off the track fit-quality cut. Default since 2026-12-29: quality (chi2/ndf of the full track) < 5, for every track used in pairs; not applied to V0 daughters. Tracks above it are mostly TPC tracks joined to the wrong silicon hits: they make the charge-signed shoulder in dcaxy at 0.1-0.4 cm. Part of `Raw` and `ZB`; off for TPC-only sources |
 | `nonotrk` | keep events without any accepted particle. Default since 2026-12-30: an event needs at least one accepted track or V0 in the pair lists. Vertices whose tracks all fail the cuts are mostly false ones (another vertex at the same z in the same TF, or far from the beam) and more frequent at high rate; they raised 1+R2 by a common factor. Part of `Raw` and `ZB` |
 | `qualNN` | track quality < NN instead of 5 (2-50) |
@@ -400,6 +400,13 @@ The R2 uncertainties come from subgroups of chunks (2026-12-30): one chunk each 
 chunks joined for the rare ones, chosen per pair type from the mixed pairs per bin (at least 25 subgroups; the log line
 "step 3 pairtype" gives the number). The chunk files stay as they are. Env `FINALIZE_SUBGROUPS`=N fixes the number for all
 pair types, 0 = one chunk per subgroup.
+
+**Correction to rate 0 and a fully live TPC** (2026-12-31): 1+R2 depends weakly on the collision rate and on the dead part of the TPC, by the
+same factor for all pair types. If the table `lists/<src>/correction.txt` exists, the sibling pairs of every chunk are multiplied by
+exp(-(b rate/100kHz + cS dead_S + cN dead_N)) before the chunks are added; R2, C2, C(Q) and their errors follow (C(Q)/(1+r2) hardly changes).
+Without the table nothing is corrected. The table is made per production from a fit of ln(1+r2) of h+h- and is not in the repository; its lines are
+`coef b cS cN` and, for every chunk, `chunk <run set> <chunk> <rate in kHz> <dead_S> <dead_N>` (e.g. `chunk ana591pp_79433 0 97.9 0.0148 0.0206`).
+The factors used are kept in `work/hRateLiveCorr`. Env `FINALIZE_CORR`=0 turns it off; Raw and ZB sets are never corrected. The log says ON or OFF.
 
 ### A full production
 
