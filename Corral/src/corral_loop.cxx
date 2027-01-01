@@ -57,6 +57,15 @@ void DrawCQSignposts(int ipid1, int ipid2, double ymin, double ymax, double xmax
 		tx->SetTextFont(42); tx->SetTextSize(0.030); tx->SetTextColor(kGray+2); tx->Draw();
 		++iy;
 	}
+	//---- peaks that are no resonance of this pair (red, no Q value in the label)
+	for (const CQMisID &p : CQ_MISIDS){
+		if (!((p.a==ipid1 && p.b==ipid2) || (p.a==ipid2 && p.b==ipid1)) || p.Q>=xmax) continue;
+		TLine *ln	= new TLine(p.Q,ymin,p.Q,ymax);
+		ln->SetLineStyle(2); ln->SetLineColor(kRed+1); ln->Draw();
+		TLatex *tx	= new TLatex(p.Q,ymax-(0.16+0.06*iy)*(ymax-ymin),Form(" %s",p.lab));
+		tx->SetTextFont(42); tx->SetTextSize(0.030); tx->SetTextColor(kRed+1); tx->Draw();
+		++iy;
+	}
 }
 
 //---- offline "worse-daughter-track PV_DCA" -- see README_treeHandoff.md section 6:
