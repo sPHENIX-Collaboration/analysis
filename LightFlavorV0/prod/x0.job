@@ -1,5 +1,5 @@
 # Crossing-0 simulation (prod/x0/job_x0.sh): one job = one file of NEV PYTHIA8 inelastic events. Submit with
-#   scripts/prod_submit.sh x0 <list> [NEV=1000]      (list lines: segment card(det|cra) mask(m|u) run-of-the-masks)
+#   scripts/prod_submit.sh x0 <list> [NEV=1000]      (list lines: segment card(det|cra|detv0|crav0) mask(m|u) run-of-the-masks; *v0 = V0-filtered)
 Universe           = vanilla
 Executable         = $(PKG)/prod/x0/job_x0.sh
 Arguments          = $(seg) $(card) $(m) $(NEV:1000) $(mrun)

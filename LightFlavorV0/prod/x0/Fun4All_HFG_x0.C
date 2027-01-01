@@ -216,8 +216,17 @@ int Fun4All_HFG_x0(std::string processID = "000000", std::string card = "steerin
     // analysis-region Lambda comes from a cascade decay are kept (feed-down population unbiased)
     for (int pid : {3312, -3312, 3322, -3322, 3334, -3334}) v0_trigger->AddParticles(pid);
     v0_trigger->PrintConfig();
-    // [inel] V0 filter NOT registered: inelastic events without generator-level selection
-    delete v0_trigger;
+    // [inel] V0 filter NOT registered by default: inelastic events without generator-level selection.
+    // [x0v0] X0V0TRIG=<pT min> (set by job_x0.sh for the cards detv0 / crav0): register it with that pT threshold
+    // -> crossing-0 PYTHIA events that contain a V0 (same species, |eta| < 1.1, |y| < 0.6)
+    if (const char *v0pt = getenv("X0V0TRIG"))
+    {
+      v0_trigger->SetPtLow(atof(v0pt));
+      v0_trigger->PrintConfig();
+      INPUTGENERATOR::Pythia8[0]->register_trigger(v0_trigger);
+      std::cout << "X0V0TRIG V0 filter registered, pT > " << atof(v0pt) << " GeV/c" << std::endl;
+    }
+    else delete v0_trigger;
 /*
     PHPy8ParticleTrigger* p8_lktrigger = new PHPy8ParticleTrigger("lktrigger");
     p8_lktrigger->SetEtaHighLow(abs_eta,-1*abs_eta);
