@@ -39,6 +39,7 @@ unset X0HEPMC; if [ -n "$HK" ]; then HD=${HIJ_DIR:-/sphenix/lustre01/sphnxpro/md
   HTR=""; HPT=0.0; HY=1.1; case $HK in hijv0) HTR="${X0HIJ_PIDS:-310 3122 -3122}"; HPT=${X0HIJ_PTMIN:-0.0}; HY=${X0HIJ_YMAX:-1.1};;
     hijl) HTR="3122 -3122"; HPT=${X0HIJL_PTMIN:-0.3}; HY=${X0HIJL_YMAX:-0.6};; esac; HSEL=$WK/hijsel_$SEG.txt
   python3 $WK/hijsel.py $HF $WK/hij.dat $HSEL $HO $NEV 0 100 "$HTR" $HPT $HY $SHAREDIR/hijing $HC0 $HC1 > $WK/hijsel.log 2>&1; r=$?; cat $WK/hijsel.log | cut -c1-250 >> $LOG
+  export X0ZFLAT=${X0ZFLAT:-10} X0BEAMXY=${X0BEAMXY:--0.051,0.134}  # [x0hij] vertex: z flat +-10 cm, x/y about the O+O data beam spot
   [ $r = 0 ] || { echo "X0JOB STOP hijsel rc $r" >> $LOG; lio_flush; exit 7; }; export X0HEPMC=$WK/hij.dat; cp $HSEL $(lio_outd $O/logs/hijsel_$SEG.txt); fi
 if [ $M = m ]; then export SIMTPCDEAD=$SHAREDIR/masks/tpcdead_$MRUN.txt SIMINTTDEAD=$WK/inttdead_static.txt
   [ -s $SIMTPCDEAD ] || { echo "X0JOB STOP no TPC mask $SIMTPCDEAD" >> $LOG; lio_flush; exit 2; }; fi
@@ -46,6 +47,7 @@ if [ $M = m ]; then export SIMTPCDEAD=$SHAREDIR/masks/tpcdead_$MRUN.txt SIMINTTD
   sed "s|\"read_dir_list\": *\[|\"read_dir_list\": [\"$WK/cdbold/\", |" $NOPAYLOADCLIENT_CONF > $WK/cdb_old.json; export NOPAYLOADCLIENT_CONF=$WK/cdb_old.json
   root -l -q -b "Fun4All_HFG_x0.C(\"$SEG\",\"$CF\",$NEV,\"$WK/out/\")" > sim.log 2>&1; echo "SIM rc $? wall $(($(date +%s) - t0)) s" ) >> $LOG
 grep -v "MASKSIM END" sim.log | grep -m5 "MASKSIM\|error:\|\*\*\* Break" | cut -c1-200 >> $LOG; grep -m1 "MASKSIM END" sim.log >> $LOG
+[ -n "$X0ZFLAT" ] && { grep -m1 "^X0ZFLAT" sim.log >> $LOG || { echo "X0JOB STOP flat z requested but not applied" >> $LOG; lio_flush; exit 6; }; }
 [ -n "$X0V0TRIG" ] && { grep -m1 "^X0V0TRIG" sim.log >> $LOG || { echo "X0JOB STOP V0 filter requested but not registered" >> $LOG; lio_flush; exit 6; }; }
 grep -m2 "Using Acts material file\|Using Acts TGeoResponse file" sim.log | sed "s|$WK|WK|; s|^|PIN |" | cut -c1-200 >> $LOG
 [ "$(grep -c "^PIN Using Acts .* file : WK/cdbold/" $LOG)" = 2 ] || { echo "X0JOB STOP Acts payloads not pinned" >> $LOG; grep -m4 "Using Acts" sim.log | cut -c1-250 >> $LOG; tail -15 sim.log | cut -c1-250 >> $LOG; lio_flush; exit 5; }

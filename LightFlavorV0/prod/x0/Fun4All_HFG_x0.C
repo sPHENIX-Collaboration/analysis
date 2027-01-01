@@ -248,6 +248,14 @@ int Fun4All_HFG_x0(std::string processID = "000000", std::string card = "steerin
   Enable::MVTX_APPLYMISALIGNMENT = true;
 
   if (x0hepmc) Input::ApplysPHENIXBeamParameter(INPUTMANAGER::HepMCInputManager);  // [x0hij]
+  if (x0hepmc && getenv("X0ZFLAT"))  // [x0hij] z flat within +-X0ZFLAT, x/y Gaussian 100 um about X0BEAMXY (data beam spot)
+  {
+    auto *hm = INPUTMANAGER::HepMCInputManager; const double zw = atof(getenv("X0ZFLAT")); double bx = -0.058, by = 0.133;
+    if (getenv("X0BEAMXY")) sscanf(getenv("X0BEAMXY"), "%lf,%lf", &bx, &by);
+    hm->set_vertex_distribution_function(PHHepMCGenHelper::Gaus, PHHepMCGenHelper::Gaus, PHHepMCGenHelper::Uniform, PHHepMCGenHelper::Gaus);
+    hm->set_vertex_distribution_width(100e-4, 100e-4, zw, 20 / 29.9792); hm->set_vertex_distribution_mean(bx, by, 0, 0);
+    std::cout << "X0ZFLAT vertex z uniform +-" << zw << " cm, x/y Gaus 0.01 cm about " << bx << " " << by << " cm" << std::endl;
+  }
   else Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
 
   if(Input::SIMPLE)
