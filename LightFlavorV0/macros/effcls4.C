@@ -9,6 +9,11 @@
 //   embedding vertex eff, x0: pure-sim bit 12 + vertex).  Merged class = sum over its original classes of yields and of N_coll.
 #include "cutvars.h"
 #include "pid7eff.h"  /* [emb-s7] */
+#if __has_include("pid7keff.h")  /* [pid7k] K0S dE/dx-cut efficiency table; only stage k7 of job_fill.sh provides it */
+#include "pid7keff.h"
+#else
+inline double pid7k_eff(int, double, double) { printf("EFFCLS4 ERROR: pid7k_eff called without a K0S PID table\n"); exit(7); return 1; }
+#endif
 #include <TFriendElement.h>
 #include <TParameter.h>
 #include "nss_friend.h"
@@ -71,6 +76,7 @@ void effcls4_fill(const char* list, int t, const char* gl1f, const char* out) { 
   // [emb-sel1] env EFFCLS4_SEL=1: V0 primary vertex |z|<10 cm and exactly one vertex in its crossing (nss.nVtxInXing == 1)
   const bool SEL = getenv("EFFCLS4_SEL"); TTreeFormula fpz("pz", "primary_vertex_z", &ch), fnv("nv", "nss.nVtxInXing", &ch); long nsel = 0;
   const double (*W)[2] = t ? CV::WL : CV::WK; const double PID7N = CV::pid7_nsig(); printf("EFFCLS4 s7 PID cut n sigma %.2f (0 = off), Lambda weight 1/eps_PID\n", PID7N);
+  const double PID7K = CV::pid7k_nsig(); if (PID7K > 0) printf("EFFCLS4 K0S PID cut n sigma %.2f, K0S weight 1/eps_PIDK\n", PID7K);  // [pid7k]
   for (Long64_t i = 0; i < ch.GetEntries(); i++) { ch.LoadTree(i); if (ch.GetTreeNumber() != cur) { cur = ch.GetTreeNumber(); e.update(); fns.UpdateFormulaLeaves(); fb.UpdateFormulaLeaves(); fpz.UpdateFormulaLeaves(); fnv.UpdateFormulaLeaves(); }
     if (e.f[0]->GetNdata() <= 0) continue; double pt, y, m; int sp = e.allpass(pt, y, m); if (sp < 0) continue;
     int c1 = (int) e.f[CV::Eval::CR1]->EvalInstance(), c2 = (int) e.f[CV::Eval::CR2]->EvalInstance(); if (c1 != c2 || c1 < 0 || c1 > 359) continue;
@@ -78,7 +84,7 @@ void effcls4_fill(const char* list, int t, const char* gl1f, const char* out) { 
     int r = -1; for (int q = 0; q < 3; q++) if (m >= W[q][0] && m < W[q][1]) r = q; if (r < 0) continue;
     if (SEL) { if (fabs(fpz.EvalInstance()) >= 10. || (int) fnv.EvalInstance() != 1) { nsel++; continue; } }
     int k = 2; if (c1 == 0) { Long64_t q = (Long64_t) fb.EvalInstance(); auto it = std::lower_bound(b12.begin(), b12.end(), std::make_pair(q, (char) -1)); if (it == b12.end() || it->first != q) { nog++; continue; } k = it->second == 1 ? 0 : 1; }
-    { double w = 1; if (PID7N > 0 && t) w = 1. / pid7_eff(sp, k == 2 ? 1 : 0, pt, PID7N); H[t ? sp - 1 : 0][k]->Fill(pt, cl, r, w); } nc++; }  // [emb-s7] weight 1/eps_PID
+    { double w = 1; if (PID7N > 0 && t) w = 1. / pid7_eff(sp, k == 2 ? 1 : 0, pt, PID7N); if (PID7K > 0 && !t) w = 1. / pid7k_eff(k == 2 ? 1 : 0, pt, PID7K); H[t ? sp - 1 : 0][k]->Fill(pt, cl, r, w); } nc++; }  // [emb-s7] weight 1/eps_PID
   printf("EFFCLS4 fill t %d entries %lld filled %ld crossing-0 without GL1 %ld sel %d rejected %ld\n", t, ch.GetEntries(), nc, nog, (int) SEL, nsel);
   TFile O(out, "RECREATE"); for (int s = 0; s < NS; s++) for (int k = 0; k < 3; k++) H[s][k]->Write(); O.Close(); }
 // ---- <nSiSeeds> (nominal DD count of the vertex, as the class variable) and counts per original class from the nss tables

@@ -15,11 +15,13 @@
 #   cvk, cvl, dx18, dxk, dxl, mpt   fills behind the cut-variation systematics, the PID-cut efficiency and the signal-window fractions
 #           (macros/in3fill.C: effcls4_cutv K0S / Lambda, dedx18, dedx19 K0S / Lambda, mbdx)  ->  $SETDIR/fill/<stage>/<stage>_<run>_<first>.root ;
 #           WHAT=in3 = friend + these six, log $SETDIR/fill/logs/fill_<run>_<first>_in3.txt
+#   k7      K0S fills WITH the dE/dx cut (both pion legs) at 3 / 2.5 / 3.5 sigma, weighted 1/eps_PIDK (table PID7KEFF_H)  ->  $SETDIR/fill/k7_{3,25,35}/
 #   l7      Lambda fills WITH the dE/dx cut at 3 / 2.5 / 3.5 sigma, weighted 1/eps_PID (table PID7EFF_H of the set)  ->  $SETDIR/fill/l7_{3,25,35}/
 # args: JOBS FIRST N [WHAT = all (friend,k,l6,nss,nb), in3, or a comma-separated subset]
 # env (tests): FILL_OUT (instead of $SETDIR/fill), FILL_FRIENDS (instead of .../merged/friends), FILL_ROOT (root command)
 JL=$1; FIRST=$2; N=$3; WHAT=${4:-${FILL_WHAT:-all}}; [ "$WHAT" = all ] && WHAT=friend,k,l6,nss,nb
 SFX=${FILL_SFX:-}; [ "$WHAT" = in3 ] && { WHAT=friend,cvk,cvl,dx18,dxk,dxl,mpt; SFX=_in3; }; [ "$WHAT" = l7 ] && SFX=_l7   # [lfv0-l7] own log
+[ "$WHAT" = k7 ] && SFX=_k7   # [pid7k] own log
 export USER="$(id -u -n)"; export LOGNAME=${USER}; export HOME=/sphenix/u/${LOGNAME}
 LFV0_PKG=${LFV0_PKG:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}
 source $LFV0_PKG/scripts/env.sh
@@ -78,6 +80,12 @@ if [ $nbad = 0 ]; then
       for ns in 3 2.5 3.5; do nt=${ns/./}; export CV_PID7=$ns; echo "FILLPID l7_$nt CV_PID7 $CV_PID7 table $(md5sum < pid7eff.h | cut -c1-12)" >> $LOG
         fill l7_$nt $FO/l7_$nt/fl7_${nt}_$TAG.root "effcls4_fill(\"l.in\",1,\"$GL1\",\"@O@\")" ".L effcls4.C+"; done; unset CV_PID7; cd $WK
     else echo "FILL2 FAIL l7 no PID table $PID7EFF_H" >> $LOG; st=4; fi; fi
+  # [pid7k] K0S fills WITH the dE/dx cut (both pion legs within n sigma of the pion band, env CV_PID7K) at 3 / 2.5 / 3.5 sigma, each
+  #   candidate weighted 1/eps_PIDK (table PID7KEFF_H of the set), own directory as l7  ->  $FO/k7_<n>/fk7_<n>_<tag>.root (n = 3, 25, 35)
+  if has k7; then if [ -s "$PID7KEFF_H" ]; then mkdir -p $WK/k7w; cp $LFV0_PKG/macros/* $WK/k7w/; cp pid7eff.h $WK/k7w/pid7eff.h; cp $PID7KEFF_H $WK/k7w/pid7keff.h; cp k.in $WK/k7w/; cd $WK/k7w
+      for ns in 3 2.5 3.5; do nt=${ns/./}; export CV_PID7K=$ns; echo "FILLPID k7_$nt CV_PID7K $CV_PID7K table $(md5sum < pid7keff.h | cut -c1-12)" >> $LOG
+        fill k7_$nt $FO/k7_$nt/fk7_${nt}_$TAG.root "effcls4_fill(\"k.in\",0,\"$GL1\",\"@O@\")" ".L effcls4.C+"; done; unset CV_PID7K; cd $WK
+    else echo "FILL2 FAIL k7 no K0S PID table $PID7KEFF_H" >> $LOG; st=4; fi; fi
   has nss && fill nss $FO/nss/nss_$TAG.root "effcls4_nss(\"t.in\",\"$GL1\",\"@O@\")" ".L effcls4.C+"
   has nb && fill nb $FO/nb/nb_$TAG.root "nb12.C+(\"t.in\",\"$GL1\",\"@O@\")"
   has cvk && fill cvk $FO/cvk/cvk_$TAG.root "effcls4_cutv(\"k.in\",0,\"$GL1\",\"@O@\")" ".L in3fill.C+"
