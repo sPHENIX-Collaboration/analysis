@@ -169,10 +169,13 @@
 	static const int    Species_A[NSpecies]				= { 0,          0,        1,          1,            2,          3,          0,        1,     1     };	// number of nucleons (baryons)
 	static const char  *SpeciesNames[NSpecies]			= { "#pi",      "K",      "p",        "n",          "d",        "t",        "K^{0}_{S}","#Lambda_{0}","#bar{#Lambda}_{0}" };
 	//
-	//---- README_PID.md sec 11: V0 mass peaks (ana573, fit gaus+pol2 to hKSmass/hLAmass/hALmass, PID573_v4_mask2). A track is
+	//---- README_PID.md sec 11: V0 mass peaks. A track is
 	//---- treated as a V0 daughter (kept out of the pair types) only if its V0 is within +-V0PEAK_NSIG sigma of the peak.
-	static const double		V0PEAK_MU[3]		= { 0.4884, 1.1143, 1.1134 };	// K0s, Lambda, Lbar (GeV)
-	static const double		V0PEAK_SIG[3]		= { 0.0076, 0.0035, 0.0028 };
+	//---- 2027-01-01 (user): ana591 values. Peaks of all 109 pp runs: K0s 0.4940-0.4947, Lambda 1.1152-1.1155, Lbar 1.1154-1.1156; O+O within 0.3 MeV;
+	//---- windows 0.4945 +- 0.014 and 1.1155 +- 0.006 (the same for Lambda and Lbar) keep 98% of the peak. SIG = a third of the half width, not a fit.
+	//---- (ana573 values, used until then: 0.4884, 1.1143, 1.1134 +- 3 x 0.0076, 0.0035, 0.0028)
+	static const double		V0PEAK_MU[3]		= { 0.4945, 1.1155, 1.1155 };	// K0s, Lambda, Lbar (GeV)
+	static const double		V0PEAK_SIG[3]		= { 0.0140/3., 0.0020, 0.0020 };
 	static const double		V0PEAK_NSIG			= 3.0;
 	//---- README_PID.md sec 10.3: ana573 vertex-phi windows (deg) of large abs(dca), fixed at the silicon radius; for THIS data only
 	//---- the first NSIPHIMASK_MAIN are the default; "siphimaskall" uses all eight (sec 10.4: six small track dips at 0.5-0.8 of the
