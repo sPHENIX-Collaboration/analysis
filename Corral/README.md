@@ -408,6 +408,12 @@ Without the table nothing is corrected. The table is made per production from a 
 `coef b cS cN` and, for every chunk, `chunk <run set> <chunk> <rate in kHz> <dead_S> <dead_N>` (e.g. `chunk ana591pp_79433 0 97.9 0.0148 0.0206`).
 The factors used are kept in `work/hRateLiveCorr`. Env `FINALIZE_CORR`=0 turns it off; Raw and ZB sets are never corrected. The log says ON or OFF.
 
+**Systematic errors** (2026-12-31): with the correction on and a table `lists/<src>/systematics.txt` (not in the repository), every result hX at the
+top level of the root file has a copy hX_sys (e.g. `hR2Cdphi_1_0_sys`): same values, systematic errors. Draw hX_sys first with "E2" (boxes), then hX.
+One line per pair type, `syst <particle 1> <particle 2> <% of 1+R2> <% of C(Q)/(1+r2)>`; the first number = what is left between the run epochs after the
+correction. It is one factor per pair type, common to all bins: R2: s(1+R2), C(Q): s C(Q), C2: s x sibling pairs; it does not average down in
+projections. The sizes are kept in `work/sysR2_<k>`, `work/sysCQn_<k>`, the correction used in `work/rateLiveCorrection`.
+
 ### A full production
 
 Everything belonging to one dataset (for example `ana532`) uses the dataset name as its folder, see

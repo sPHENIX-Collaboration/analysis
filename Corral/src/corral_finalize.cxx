@@ -90,6 +90,12 @@ namespace {
 			for (TH2D* h2 : m0) delete h2; m0.clear();
 		}
 	};
+	//---- copy of h with the errors s x (off + content): off = 1 for R2, 0 for C(Q)
+	TH1D* SysCopy(const TH1D* h, double s, double off){
+		TH1D *b	= (TH1D*)h->Clone(Form("%s_sys",h->GetName())); b->SetDirectory(0);
+		for (int i=0;i<b->GetNcells();i++) b->SetBinError(i, (h->GetBinError(i)>0. || h->GetBinContent(i)!=0.) ? s*fabs(off+h->GetBinContent(i)) : 0.);
+		return b;
+	}
 	double Median(std::vector<double> v){
 		if (v.empty()) return 0.;
 		std::sort(v.begin(),v.end());
@@ -147,6 +153,7 @@ void corral::Finalize(){
 	//---- FINALIZE_CORR=0 = off; no table for this source, or a Raw / ZB set: no correction.
 	std::vector<double> cfac(nlists,1.);
 	bool corrOn	= false;
+	TString corrSrc = "", corrText = "";		// the source, and the coefficients and chunk conditions used (kept in work/rateLiveCorrection)
 	{
 		const bool off	= getenv("FINALIZE_CORR") && atoi(getenv("FINALIZE_CORR"))==0;
 		std::map<std::string,std::map<std::string,double>> tab;		// source -> "run_set chunk" -> factor
@@ -169,19 +176,39 @@ void corral::Finalize(){
 				while (std::getline(fc,line)){
 					std::istringstream is(line); std::string key, rs; int k; double r,ds,dn;
 					if (!(is>>key)) continue;
-					if (key=="coef"){ have = (bool)(is>>b>>cs>>cn); if (have) cout<<"corral::Finalize -- rate / dead-TPC correction: "<<src<<" ln(1+R2) "<<b<<" per 100 kHz, "<<cs<<" x dead South, "<<cn<<" x dead North"<<endl; }
+					if (key=="coef"){ have = (bool)(is>>b>>cs>>cn); if (have) corrText = "coef (ln(1+R2) per 100 kHz, x dead South, x dead North): "+TString(line.c_str())+"\nchunk, run set, chunk of the run set, factor\n"; if (have) cout<<"corral::Finalize -- rate / dead-TPC correction: "<<src<<" ln(1+R2) "<<b<<" per 100 kHz, "<<cs<<" x dead South, "<<cn<<" x dead North"<<endl; }
 					if (key=="chunk" && have && (is>>rs>>k>>r>>ds>>dn)) t[Form("%s %d",rs.c_str(),k)] = exp(-(b*r/100.+cs*ds+cn*dn));
 				}
 				if (t.empty()){ why = "no lists/"+src+"/correction.txt"; break; }
 			}
 			auto it	= tab[src.Data()].find(Form("%s %d",rset.Data(),nn));
 			if (it==tab[src.Data()].end()){ cout<<"corral::Finalize -- correction.txt of "<<src<<" has no line for "<<rset<<" chunk "<<nn<<" (remake the table, or FINALIZE_CORR=0), exit"<<endl; exit(1); }
+			corrSrc		= src; corrText += Form("%d %s %d %.5f\n",ic,rset.Data(),nn,it->second);
 			cfac[ic]	= it->second; ++nset; cmin = std::min(cmin,cfac[ic]); cmax = std::max(cmax,cfac[ic]);
 		}
 		corrOn	= (why=="" && nset==nlists);
 		if (!corrOn){ cfac.assign(nlists,1.); cout<<"corral::Finalize -- rate / dead-TPC correction OFF: "<<why<<endl; }
 		else cout<<Form("corral::Finalize -- rate / dead-TPC correction ON: sibling pairs of each chunk x %.4f to %.4f",cmin,cmax)<<endl;
 	}
+	//---- 2026-12-31 (user): systematic errors. lists/<src>/systematics.txt: per pair type what is left between the epochs after the correction, in % of 1+R2
+	//---- (and of C(Q), which carries the same factor) and of C(Q)/(1+r2). Every 1-D and 2-D result hX gets a copy hX_sys: same values, systematic errors.
+	//---- R2, C(Q): s x (1+R2), s x C(Q);  C2: s x (sibling pairs in the bin). Common to all bins of a pair type. Only with the correction on.
+	std::vector<double> sysR2(NPairTypes,0.), sysCQ(NPairTypes,0.);
+	bool sysOn	= false;
+	if (corrOn){
+		std::ifstream fs((PROJ+"lists/"+corrSrc+"/systematics.txt").Data()); std::string line; int nf=0;
+		while (std::getline(fs,line)){
+			std::istringstream is(line); std::string key, a, b; double x, y;
+			if (!(is>>key) || key!="syst" || !(is>>a>>b>>x>>y)) continue;
+			for (int k=0;k<NPairTypes;k++){
+				TString n1 = ParticleIDNames[PairTypes_Info[k][0]], n2 = PairLeg2Name(k); n1.ReplaceAll(" ",""); n2.ReplaceAll(" ","");
+				if ((n1==a.c_str() && n2==b.c_str()) || (n1==b.c_str() && n2==a.c_str())){ if (sysR2[k]<=0.) ++nf; sysR2[k] = 0.01*x; sysCQ[k] = 0.01*y; }
+			}
+		}
+		sysOn	= (nf==NPairTypes);
+		if (nf>0 && !sysOn){ cout<<"corral::Finalize -- lists/"<<corrSrc<<"/systematics.txt has only "<<nf<<" of "<<NPairTypes<<" pair types, exit"<<endl; exit(1); }
+	}
+	cout<<"corral::Finalize -- systematic errors (hX_sys): "<<(sysOn ? "ON, sizes from lists/"+corrSrc+"/systematics.txt" : TString("none (no table, or the correction is off)"))<<endl;
 	TString REF	= PROJ+"root/"+SET+"/"+CorralFilePrefix(SET.Data())+".root";	// per-dataset convention
 	//---- a whole-dataset job is optional (most chunked passes have none, user 2026-10-02): without it, no reference pages
 	TFile *fref	= gSystem->AccessPathName(REF.Data()) ? nullptr : TFile::Open(REF.Data());
@@ -243,6 +270,7 @@ void corral::Finalize(){
 	struct Phys {
 		TH1D	*R2yy;							// R2(dy) from R2(y1,y2)
 		TH1D	*pU[2], *pC[2], *nU[2], *nC[2];	// [0] R2(dy), [1] R2(dphi): whole range / narrow window, uncorrected / corrected
+		TH1D	*qS[2];							// rho2C (sibling pairs) summed like C2C(dy), C2C(dphi): for the systematic errors
 		TH1D	*qU[2], *qC[2];					// [0] C2(dy), [1] C2(dphi): sums over the valid bins, uncorrected / corrected
 		TH2D	*dC2;							// C2C - C2 (full stats; bins valid in both)
 		TH1D	*dC2dy, *dC2dphi;				// its sums over dphi / over dy
@@ -256,7 +284,7 @@ void corral::Finalize(){
 		TH2D	*CQvarPT, *QPTsib, *QPTmix;		// ir2=2: C(Q,pT_pair) and its zvtx sums (variable width in Q)
 		TH1D	*CQvar;							// ir2=2: C(Q) over all pT_pair (variable width in Q)
 		TH1D	*MinvS, *MinvM;					// hMinvFS/FM plain sums (counts)
-		Phys(){ R2yy=0; for (int k=0;k<2;k++){ pU[k]=pC[k]=nU[k]=nC[k]=qU[k]=qC[k]=0; } dC2=0; dC2dy=dC2dphi=0; I=eI=Sfull=frac=efrac=0; hy1=hy2=0; fillin=0; CQ=CQ5=CQ20=0; CQKT=CQKT10=0; MinvS=MinvM=0; }
+		Phys(){ R2yy=0; for (int k=0;k<2;k++){ pU[k]=pC[k]=nU[k]=nC[k]=qU[k]=qC[k]=qS[k]=0; } dC2=0; dC2dy=dC2dphi=0; I=eI=Sfull=frac=efrac=0; hy1=hy2=0; fillin=0; CQ=CQ5=CQ20=0; CQKT=CQKT10=0; MinvS=MinvM=0; }
 	};
 	std::vector<Phys> ph(NPairTypes);
 	std::vector<long> fillN(NPairTypes,0), fillT(NPairTypes,0);
@@ -930,6 +958,8 @@ void corral::Finalize(){
 					project(2,false,[&](int ix,int iy){ return ix; },P.qU[0],false);
 					project(5,true ,[&](int ix,int iy){ return ix; },P.qC[0],false);
 					project(2,false,[&](int ix,int iy){ return iy; },P.qU[1],false);
+					if (sysOn) for (int k=0;k<2;k++){ P.qS[k] = (TH1D*)P.qC[k]->Clone(Form("qS%d_%d",k,ipaty)); P.qS[k]->SetDirectory(0); P.qS[k]->Reset();
+						project(4,true,[&,k](int ix,int iy){ return k==0 ? ix : iy; },P.qS[k],false); }
 					project(5,true ,[&](int ix,int iy){ return iy; },P.qC[1],false);
 					project(3,false,[&](int ix,int iy){ return ix; },P.pU[0]);
 					project(6,true ,[&](int ix,int iy){ return ix; },P.pC[0]);
@@ -1196,6 +1226,12 @@ void corral::Finalize(){
 		for (int ic=0;ic<nlists;ic++) if (std::find(runsP.begin(),runsP.end(),chunkRun[ic])==runsP.end()) runsP.push_back(chunkRun[ic]);
 		const int runcolP[6]	= {kBlack,kRed+1,kBlue+1,kGreen+2,kMagenta+1,kOrange+1};
 		std::vector<double> slopeX(NPairTypes,0.), eslopeX(NPairTypes,0.);
+		//---- gray boxes = systematic errors, under the points (redrawn on top)
+		auto sysBoxes	= [&](TH1D* h, double s, double off){
+			if (!sysOn || s<=0.) return;
+			h->SetTitle(TString(h->GetTitle()).ReplaceAll("#pm subgroup err","#pm subgroup err, gray: syst").Data());
+			TH1D *b	= SysCopy(h,s,off); b->SetFillColorAlpha(kGray+1,0.5); b->SetFillStyle(1001); b->SetLineWidth(0); b->SetMarkerSize(0); b->Draw("E2 same"); h->Draw("E1 same");
+		};
 		for (int ipaty=0;ipaty<NPairTypes;ipaty++){
 			Phys &P	= ph[ipaty];
 			if (!P.pU[0] || !P.R2yy) continue;
@@ -1226,7 +1262,7 @@ void corral::Finalize(){
 			cph->cd(3);
 			{ TH1D *d = (TH1D*)P.pC[1]->Clone(Form("pC1page_%d",ipaty)); d->SetDirectory(0);
 			  d->SetTitle(Form("%s, R_{2C}(d#phi) crossing-corrected (#pm subgroup err);d#phi (deg);R_{2}",nm.Data()));
-			  d->SetMarkerStyle(20); d->SetMarkerSize(0.5); d->Draw("E1"); }
+			  d->SetMarkerStyle(20); d->SetMarkerSize(0.5); d->Draw("E1"); sysBoxes(d,sysR2[ipaty],1.); }
 			//---- V0 mass pads (as corral_m: one per distinct V0 species of the pair)
 			{
 				std::vector<int> v0s;
@@ -1277,7 +1313,7 @@ void corral::Finalize(){
 				};
 				cph->cd(1);
 				{ TH1D *h = (TH1D*)P.CQ5->Clone(Form("CQ5page_%d",ipaty)); h->SetDirectory(0);
-				  yrange(h,0.0201,QPT_QMAX-1e-6,0.25); h->Draw(); gPad->Update();
+				  yrange(h,0.0201,QPT_QMAX-1e-6,0.25); h->Draw(); sysBoxes(h,sysR2[ipaty],0.); gPad->Update();
 				  DrawCQSignposts(pid1,pid2,gPad->GetUymin(),gPad->GetUymax(),h->GetXaxis()->GetXmax()); }
 				cph->cd(2);
 				{
@@ -2023,6 +2059,36 @@ void corral::Finalize(){
 		dwork->cd(); o->Write();
 		TString nc	= physCopy(o->GetName());
 		if (nc!=""){ fout->cd(); o->Write(nc.Data()); }
+	}
+	//---- hX_sys for every result hX at the top level: same values, systematic errors (see systematics.txt above)
+	if (corrOn){ dwork->cd(); TNamed("rateLiveCorrection",corrText.Data()).Write(); }
+	if (sysOn){
+		auto writeSys	= [&](const TH1* h, const TString& name, std::function<double(int)> err){		// err(i) = systematic error of cell i
+			TH1 *b	= (TH1*)h->Clone((name+"_sys").Data()); b->SetDirectory(0);
+			b->SetTitle(TString(h->GetTitle()).ReplaceAll("#pm subgroup err","systematic errors").Data());
+			for (int i=0;i<b->GetNcells();i++) b->SetBinError(i, (h->GetBinError(i)>0. || h->GetBinContent(i)!=0.) ? err(i) : 0.);
+			fout->cd(); b->Write((name+"_sys").Data()); delete b;
+		};
+		std::map<TString,TH1*> w; for (TObject* o : extraW) if (TH1 *h = dynamic_cast<TH1*>(o)) w[o->GetName()] = h;
+		for (int k=0;k<NPairTypes;k++){
+			const double s = sysR2[k], sc = sysCQ[k];
+			TH1 *r2 = result[Form("hR2C_1_%d",k)], *c2 = result[Form("hC2C_1_%d",k)], *sib = result[Form("hrho2C_1_%d",k)];
+			if (r2) writeSys(r2,Form("hR2C_1_%d",k),[&](int i){ return s*fabs(1.+r2->GetBinContent(i)); });
+			if (c2 && sib && r2) writeSys(c2,Form("hC2C_1_%d",k),[&](int i){ return s*fabs(sib->GetBinContent(i)); });
+			for (const char* d : {"dy","dphi"}){
+				TH1 *h	= w[Form("hFin_R2%s_C_%d",d,k)];
+				if (h) writeSys(h,Form("hR2C%s_1_%d",d,k),[&](int i){ return s*fabs(1.+h->GetBinContent(i)); });
+				TH1 *hc	= w[Form("hFin_C2%s_C_%d",d,k)], *hs = ph[k].qS[d[1]=='y' ? 0 : 1];
+				if (hc && hs) writeSys(hc,Form("hC2C%s_1_%d",d,k),[&](int i){ return s*fabs(hs->GetBinContent(i)); });
+			}
+			for (const char* q : {"hCQ","hCQ5","hCQ20","hCQ20n","hCQvar","hCQvarPT"}){
+				TH1 *h	= w[Form("hFin_%s_%d",q+1,k)];
+				const double sq = (TString(q)=="hCQ20n") ? sc : s;
+				if (h) writeSys(h,Form("%s_%d",q,k),[&](int i){ return sq*fabs(h->GetBinContent(i)); });
+			}
+			dwork->cd(); TParameter<double>(Form("sysR2_%d",k),s).Write(); TParameter<double>(Form("sysCQn_%d",k),sc).Write();
+		}
+		cout<<"corral::Finalize -- hX_sys written for "<<NPairTypes<<" pair types"<<endl;
 	}
 	fout->cd();
 	fout->Close();
