@@ -19,8 +19,8 @@ source $LFV0_PKG/scripts/env.sh
 source $LFV0_PKG/util/localio.sh
 CD=/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb
 case $CARD in det|detv0) CF=steeringCards/pythia8_MB_Detroit_Tony_K0decay.cfg; S=0;; cra|crav0) CF=steeringCards/pythia8_MB_CR2ALICE_Zhenyu_K0decay.cfg; S=1;;
-  hij_*|hijv0_*) CF=none; S=2; IFS=_ read -r HK HC0 HC1 <<< "$CARD";;  # [x0hij] HIJING O+O, MBD centile HC0-HC1
-  *) echo "job_x0.sh: card det|cra|detv0|crav0|hij_<lo>_<hi>|hijv0_<lo>_<hi>"; exit 2;; esac
+  hij_*|hijv0_*|hijl_*) CF=none; S=2; IFS=_ read -r HK HC0 HC1 <<< "$CARD";;  # [x0hij] HIJING O+O, MBD centile HC0-HC1
+  *) echo "job_x0.sh: card det|cra|detv0|crav0|hij_<lo>_<hi>|hijv0_<lo>_<hi>|hijl_<lo>_<hi>"; exit 2;; esac
 case $CARD in hij*) unset X0V0TRIG;; *v0) export X0V0TRIG=${X0V0PT:-0.2};; *) unset X0V0TRIG;; esac
 SHAREDIR=${SHAREDIR:-/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared}  # [x0hij] not in the O+O set cfg
 WK=${_CONDOR_SCRATCH_DIR:-$LFV0_SCRATCH/x0_$$}/w; mkdir -p $WK; cp -r $LFV0_PKG/prod/x0/* $LFV0_PKG/src/nsiseedtable/SiSeedCount.h $WK/; cd $WK; O=$SETDIR/x0/$CARD${M}_$MRUN
@@ -32,11 +32,13 @@ pin ACTSMATERIALMAP/44/1e/441e50febf2355f954338b6e4434be27_sphenix-mm-acts-ifcbo
   { echo "X0JOB STOP payload file missing on cvmfs" >> $LOG; lio_flush; exit 5; }
 # [x0hij] HIJING: events of HepMC file k = SEG mod 100 (continuing in file k+50), from offset (SEG / 100) x 10000, MBD centile HC0-HC1
 #   of the official simulation (tables $SHAREDIR/hijing); hijv0 also requires a trigger particle as the PYTHIA V0 embedding (prod/emb/pyv0_*.cfg): X0HIJ_PIDS (310 3122 -3122) with
-#   pT > X0HIJ_PTMIN (0.0), |y| < X0HIJ_YMAX (1.1), any status (pilot 1060299: 3122 -3122, pT > 0.6, |y| < 0.5)
+#   pT > X0HIJ_PTMIN (0.0), |y| < X0HIJ_YMAX (1.1), any status (pilot 1060299: 3122 -3122, pT > 0.6, |y| < 0.5);
+#   hijl (Lambda-enriched set): a Lambda / Lambda-bar with pT > X0HIJL_PTMIN (0.3), |y| < X0HIJL_YMAX (0.6), any status
 unset X0HEPMC; if [ -n "$HK" ]; then HD=${HIJ_DIR:-/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO}; k=$((10#$SEG % 100)); k2=$(((k + 50) % 100))
   HF=$HD/sHijing_OO_0_15fm-0000000001-$(printf %05d $k).hepmc.gz,$HD/sHijing_OO_0_15fm-0000000001-$(printf %05d $k2).hepmc.gz; HO=$(((10#$SEG / 100) * 10000))
-  HTR=""; [ $HK = hijv0 ] && HTR="${X0HIJ_PIDS:-310 3122 -3122}"; HSEL=$WK/hijsel_$SEG.txt
-  python3 $WK/hijsel.py $HF $WK/hij.dat $HSEL $HO $NEV 0 100 "$HTR" ${X0HIJ_PTMIN:-0.0} ${X0HIJ_YMAX:-1.1} $SHAREDIR/hijing $HC0 $HC1 > $WK/hijsel.log 2>&1; r=$?; cat $WK/hijsel.log | cut -c1-250 >> $LOG
+  HTR=""; HPT=0.0; HY=1.1; case $HK in hijv0) HTR="${X0HIJ_PIDS:-310 3122 -3122}"; HPT=${X0HIJ_PTMIN:-0.0}; HY=${X0HIJ_YMAX:-1.1};;
+    hijl) HTR="3122 -3122"; HPT=${X0HIJL_PTMIN:-0.3}; HY=${X0HIJL_YMAX:-0.6};; esac; HSEL=$WK/hijsel_$SEG.txt
+  python3 $WK/hijsel.py $HF $WK/hij.dat $HSEL $HO $NEV 0 100 "$HTR" $HPT $HY $SHAREDIR/hijing $HC0 $HC1 > $WK/hijsel.log 2>&1; r=$?; cat $WK/hijsel.log | cut -c1-250 >> $LOG
   [ $r = 0 ] || { echo "X0JOB STOP hijsel rc $r" >> $LOG; lio_flush; exit 7; }; export X0HEPMC=$WK/hij.dat; cp $HSEL $(lio_outd $O/logs/hijsel_$SEG.txt); fi
 if [ $M = m ]; then export SIMTPCDEAD=$SHAREDIR/masks/tpcdead_$MRUN.txt SIMINTTDEAD=$WK/inttdead_static.txt
   [ -s $SIMTPCDEAD ] || { echo "X0JOB STOP no TPC mask $SIMTPCDEAD" >> $LOG; lio_flush; exit 2; }; fi
