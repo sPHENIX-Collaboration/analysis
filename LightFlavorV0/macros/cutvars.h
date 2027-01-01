@@ -50,6 +50,12 @@ const double P7MU[11] = {771.5, 515.5, 372.7, 297.6, 258.5, 234.2, 219.0, 208.2,
 const double I7MU[24] = {210.2, 199.0, 193.8, 191.6, 190.8, 191.7, 193.1, 194.8, 195.8, 197.1, 199.3, 203.1, 205.2, 207.8, 209.0, 210.4, 211.5, 212.4, 212.2, 213.1, 212.0, 213.3, 217.5, 216.4};
 const double I7SG[24] = {39.9, 40.5, 39.7, 38.4, 36.9, 36.3, 35.9, 35.9, 35.8, 35.2, 35.5, 36.6, 37.6, 37.4, 37.8, 38.7, 38.8, 39.2, 38.5, 38.4, 38.1, 40.3, 41.0, 39.7};
 inline double pid7_nsig() { const char* e = getenv("CV_PID7"); return e && *e ? atof(e) : 0; }
+// [pid7k] K0S dE/dx cut (user 01-01, p+p and O+O): BOTH daughters within n sigma of the DATA pion band (the I7MU/I7SG table of the
+// Lambda pion leg), enabled by env CV_PID7K = n sigma. Unset or 0 = no cut, so every result before 2027-01-01 is reproduced.
+// Its efficiency comes from data (macros/pidk.C: sideband-subtracted retention per pT bin at 2.5 / 3 / 3.5 sigma), not from the embedding.
+inline double pid7k_nsig() { const char* e = getenv("CV_PID7K"); return e && *e ? atof(e) : 0; }
+inline bool pid7k_leg(double p, double d, double n) { const int j = p < 0.2 ? 0 : std::min(23, (int) ((p - 0.2) / 0.1)); return fabs(d - I7MU[j]) < n * I7SG[j]; }
+inline bool pid7k_ok(double p1, double d1, double p2, double d2, double n) { return pid7k_leg(p1, d1, n) && pid7k_leg(p2, d2, n); }
 // [lfv0-etad] daughter pseudorapidity cut: both daughters |eta| <= CV_ETADAU (env, e.g. 1.0; unset or 0 = no cut, as in ana581_2026p005).
 // Set per result set (ETADAU in config/sets/<set>.cfg, exported by scripts/env.sh). This header selects the data candidates and, through
 // macros/embeff.C, the embedding candidates of the V0 efficiency: one code for both.
@@ -64,13 +70,13 @@ inline bool pid7_ok(double pp, double dp, double pi, double di, double n) {
   bool okp = true; if (pp >= 0.4 && pp < 2.6) { int i = std::min(10, (int) ((pp - 0.4) / 0.2)); okp = fabs(dp - P7MU[i]) < n * P7SG[i]; }
   int j = pi < 0.2 ? 0 : std::min(23, (int) ((pi - 0.2) / 0.1)); return okp && fabs(di - I7MU[j]) < n * I7SG[j]; }
 struct Eval {
-  int mode; bool lam; double pid7 = 0, etad = 0, ptd = 0.2; std::vector<TTreeFormula*> f; TTree* K;
-  enum { MASS, PT, ETA, Y, Q1, Q2, CR1, CR2, MV1, MV2, IN1, IN2, TP1, TP2, D1, D2, P1, P2, DCA12, DCA12XY, DIRA, VVOL, PVZ, SX, SY, MPP, LXY, Y1, Y2, E1, E2, F1, F2, PHI, TAU, NF, DE1 = NF, PM1, DE2, PM2, NF7 };  // [emb-s7] DE/PM: track dE/dx and p, only booked when CV_PID7 is set
+  int mode; bool lam; double pid7 = 0, pid7k = 0, etad = 0, ptd = 0.2; std::vector<TTreeFormula*> f; TTree* K;
+  enum { MASS, PT, ETA, Y, Q1, Q2, CR1, CR2, MV1, MV2, IN1, IN2, TP1, TP2, D1, D2, P1, P2, DCA12, DCA12XY, DIRA, VVOL, PVZ, SX, SY, MPP, LXY, Y1, Y2, E1, E2, F1, F2, PHI, TAU, NF, DE1 = NF, PM1, DE2, PM2, NF7 };  // [emb-s7] DE/PM: track dE/dx and p, only booked when CV_PID7 or CV_PID7K is set
   Eval(TTree* t, const char* mn, int md) : mode(md), K(t) { std::string m = mn; lam = m == "Lambda0";
     std::vector<std::string> ex = {m + "_mass", m + "_pT", m + "_pseudorapidity", m + "_rapidity", "track_1_charge", "track_2_charge", "track_1_bunch_crossing", "track_2_bunch_crossing",
       "track_1_MVTX_nHits", "track_2_MVTX_nHits", "track_1_INTT_nHits", "track_2_INTT_nHits", "track_1_TPC_nHits", "track_2_TPC_nHits", "abs(track_1_PV_DCA_xy)", "abs(track_2_PV_DCA_xy)",
       "track_1_pT", "track_2_pT", "track_1_track_2_DCA", "track_1_track_2_DCA_xy", m + "_DIRA", m + "_vertex_volume", "primary_vertex_z", m + "_x", m + "_y", lam ? pipi_mass_expression : std::string("0"), m + "_decayLength_xy", "track_1_rapidity", "track_2_rapidity", "track_1_pseudorapidity", "track_2_pseudorapidity", "track_1_phi", "track_2_phi", m + "_phi", m + "_decayTime"};
-    etad = etadau_max(); ptd = ptdau_min(); { static bool once = false; if (!once) { once = true; if (etad > 0) printf("CV daughter |eta| cut %.2f\n", etad); if (ptd != 0.2) printf("CV daughter pT cut %.3f (not the default 0.2)\n", ptd); } } pid7 = pid7_nsig(); if (pid7 > 0) for (const char* q : {"track_1_calculated_dEdx", "track_1_p", "track_2_calculated_dEdx", "track_2_p"}) ex.push_back(q);
+    etad = etadau_max(); ptd = ptdau_min(); { static bool once = false; if (!once) { once = true; if (etad > 0) printf("CV daughter |eta| cut %.2f\n", etad); if (ptd != 0.2) printf("CV daughter pT cut %.3f (not the default 0.2)\n", ptd); } } pid7 = pid7_nsig(); pid7k = pid7k_nsig(); if (pid7 > 0 || pid7k > 0) for (const char* q : {"track_1_calculated_dEdx", "track_1_p", "track_2_calculated_dEdx", "track_2_p"}) ex.push_back(q);
     for (auto& e : ex) f.push_back(new TTreeFormula(e.c_str(), e.c_str(), t)); }
   void update() { for (auto* x : f) x->UpdateFormulaLeaves(); }
   // species: 0 K0S; Lambda (track_1 negative, track_2 positive) = 1; Lambdabar = 2 (as data_Lambda0_pos/neg cuts)
@@ -80,6 +86,7 @@ struct Eval {
     double x[NF7]; for (size_t i = 0; i < f.size(); i++) x[i] = f[i]->EvalInstance();
     int s = !lam ? 0 : (x[Q1] < 0 && x[Q2] > 0 ? 1 : (x[Q1] > 0 && x[Q2] < 0 ? 2 : -1)); if (s < 0) return -1;
     if (pid7 > 0 && s > 0 && !pid7_ok(x[PM2], x[DE2], x[PM1], x[DE1], pid7)) return -1;  // [emb-s7]
+    if (pid7k > 0 && s == 0 && !pid7k_ok(x[PM1], x[DE1], x[PM2], x[DE2], pid7k)) return -1;  // [pid7k]
     double svd = std::hypot(x[SX] - SV_L0_CX, x[SY] - SV_L0_CY) - SV_L0_R0; double vmax = mode == 1 ? 1e-7 / (lam ? MC_VVOL_K_LAMBDA : MC_VVOL_K_K0S) : 1e-7;
     bool pass[NC];
     pass[C_MVTX] = x[MV1] > 2 && x[MV2] > 2; pass[C_INTT] = x[IN1] >= 1 && x[IN2] >= 1; pass[C_TPC] = x[TP1] >= 20 && x[TP2] >= 20; pass[C_DCAPV] = x[D1] >= 0.02 && x[D2] >= 0.02;
@@ -92,6 +99,7 @@ struct Eval {
     double x[NF7]; for (size_t i = 0; i < f.size(); i++) x[i] = f[i]->EvalInstance();
     int s = !lam ? 0 : (x[Q1] < 0 && x[Q2] > 0 ? 1 : (x[Q1] > 0 && x[Q2] < 0 ? 2 : -1)); if (spforce >= 0) s = spforce; if (s < 0) return false;
     if (pid7 > 0 && s > 0 && !pid7_ok(x[PM2], x[DE2], x[PM1], x[DE1], pid7)) return false;  // [emb-s7]
+    if (pid7k > 0 && s == 0 && !pid7k_ok(x[PM1], x[DE1], x[PM2], x[DE2], pid7k)) return false;  // [pid7k]
     if (x[PT] < PB[0] || x[PT] >= PB[NB] || x[PT] < (lam ? ptl_min() : ptk_min()) || fabs(x[Y]) > 0.6) return false; int b = -1; for (int k = 0; k < NB; k++) if (x[PT] >= PB[k] && x[PT] < PB[k + 1]) b = k;
     int r = rforce; const double (*W)[2] = lam ? WL : WK; if (r < 0) { r = -1; for (int k = 0; k < 3; k++) if (x[MASS] >= W[k][0] && x[MASS] < W[k][1]) r = k; }
     double svd = std::hypot(x[SX] - SV_L0_CX, x[SY] - SV_L0_CY) - SV_L0_R0; double vmax = mode == 1 ? 1e-7 / (lam ? MC_VVOL_K_LAMBDA : MC_VVOL_K_K0S) : 1e-7;
