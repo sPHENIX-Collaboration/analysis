@@ -1202,17 +1202,6 @@ void corral::Finalize(){
 	//==== 4 dC2 = C2C - C2 page. Diagnostic pages follow after the summary.
 	{
 		TCanvas *cph	= new TCanvas("cph","cph",1200,800);
-		//---- V0 mass histograms (global, counts): plain sums over chunks
-		std::map<TString,TH1*> v0m;
-		for (const char* n : {"hKSmass","hLAmass","hLAmass_clean","hALmass","hALmass_clean"}){
-			for (int ic=0;ic<nlists;ic++){
-				TH1 *h	= (TH1*)fch[ic]->Get(n);
-				if (!h) continue;
-				if (!v0m[n]){ v0m[n] = (TH1*)h->Clone(Form("%s_fin",n)); v0m[n]->SetDirectory(0); }
-				else v0m[n]->Add(h);
-				delete h;
-			}
-		}
 		auto pn	= [&](int ipaty){ return TString(Form("%s%s",ParticleIDNames[PairTypes_Info[ipaty][0]],PairLeg2Name(ipaty))); };
 		auto clone2	= [&](const char* nm, const char* tit){
 			TH2D *h	= (TH2D*)result[nm];
@@ -1227,10 +1216,10 @@ void corral::Finalize(){
 		const int runcolP[6]	= {kBlack,kRed+1,kBlue+1,kGreen+2,kMagenta+1,kOrange+1};
 		std::vector<double> slopeX(NPairTypes,0.), eslopeX(NPairTypes,0.);
 		//---- gray boxes = systematic errors, under the points (redrawn on top)
-		auto sysBoxes	= [&](TH1D* h, double s, double off){
+		auto sysBoxes	= [&](TH1D* h, double s, double off, const char* opt="E1"){
 			if (!sysOn || s<=0.) return;
 			h->SetTitle(TString(h->GetTitle()).ReplaceAll("#pm subgroup err","#pm subgroup err, gray: syst").Data());
-			TH1D *b	= SysCopy(h,s,off); b->SetFillColorAlpha(kGray+1,0.5); b->SetFillStyle(1001); b->SetLineWidth(0); b->SetMarkerSize(0); b->Draw("E2 same"); h->Draw("E1 same");
+			TH1D *b	= SysCopy(h,s,off); b->SetFillColorAlpha(kGray+1,0.5); b->SetFillStyle(1001); b->SetLineWidth(0); b->SetMarkerSize(0); b->Draw("E2 same"); h->Draw(Form("%s same",opt));
 		};
 		for (int ipaty=0;ipaty<NPairTypes;ipaty++){
 			Phys &P	= ph[ipaty];
@@ -1258,26 +1247,15 @@ void corral::Finalize(){
 				if (hm2){ tx.SetTextColor(kRed+1); tx.DrawLatex(0.88,0.60,Form("<N_{2}>=%.4g",hm2->GetMean())); }
 				if (P.hy2) tx.DrawLatex(0.88,0.53,Form("INT #rho_{1}(2)=%.4g",P.hy2->Integral()));
 			}
-			cph->cd(2); P.R2yy->SetMarkerStyle(20); P.R2yy->SetMarkerSize(0.5); P.R2yy->Draw("E1");
+			cph->cd(2);
+			{ TH1D *d = (TH1D*)P.pC[0]->Clone(Form("pC0page_%d",ipaty)); d->SetDirectory(0);
+			  d->SetTitle(Form("%s, R_{2C}(dy) crossing-corrected (#pm subgroup err);dy;R_{2}",nm.Data()));
+			  d->SetMarkerStyle(20); d->SetMarkerSize(0.2); d->Draw("E1"); sysBoxes(d,sysR2[ipaty],1.); }	// small markers: the gray boxes (0.4% of 1+R2) are thin
 			cph->cd(3);
 			{ TH1D *d = (TH1D*)P.pC[1]->Clone(Form("pC1page_%d",ipaty)); d->SetDirectory(0);
 			  d->SetTitle(Form("%s, R_{2C}(d#phi) crossing-corrected (#pm subgroup err);d#phi (deg);R_{2}",nm.Data()));
 			  d->SetMarkerStyle(20); d->SetMarkerSize(0.5); d->Draw("E1"); sysBoxes(d,sysR2[ipaty],1.); }
-			//---- V0 mass pads (as corral_m: one per distinct V0 species of the pair)
-			{
-				std::vector<int> v0s;
-				for (int pid : {pid1,pid2}){
-					if (std::find(v0s.begin(),v0s.end(),pid)!=v0s.end()) continue;
-					if (pid==kParticleIDKshort || pid==kParticleIDLambda || pid==kParticleIDAntiLambda) v0s.push_back(pid);
-				}
-				for (size_t iv=0;iv<v0s.size() && iv<2;iv++){
-					cph->cd(iv==0 ? 4 : 8);
-					const char* b	= (v0s[iv]==kParticleIDKshort) ? "hKSmass" : (v0s[iv]==kParticleIDLambda) ? "hLAmass" : "hALmass";
-					if (v0m[b]) v0m[b]->Draw();
-					TString cl	= TString(b)+"_clean";
-					if (v0s[iv]!=kParticleIDKshort && v0m[cl]) v0m[cl]->Draw("same");
-				}
-			}
+			//---- pad 4: empty for now (V0 mass pads 4 and 8 removed, user 2027-01-01)
 			//---- row 2: (y1,y2), not crossing-correctable
 			{
 				TH2D *a	= clone2(Form("hrho2_0_%d",ipaty),    Form("%s, #rho_{2}(y_{1},y_{2});y_{1};y_{2}",nm.Data()));
@@ -1285,7 +1263,9 @@ void corral::Finalize(){
 				TH2D *c	= clone2(Form("hR2_0_%d",ipaty),      Form("%s, R_{2}(y_{1},y_{2});y_{1};y_{2}",nm.Data()));
 				cph->cd(5); if (a) a->Draw("surf3");
 				cph->cd(6); if (b) b->Draw("surf3");
+				TH2D *e	= clone2(Form("hR2_0_%d",ipaty),      Form("%s, R_{2}(y_{1},y_{2});y_{1};y_{2}",nm.Data()));
 				cph->cd(7); if (c) c->Draw("lego2");
+				cph->cd(8); if (e){ gPad->SetRightMargin(0.14); e->Draw("colz"); }
 			}
 			//---- row 3: (dy,dphi), crossing-corrected
 			{
@@ -1299,8 +1279,8 @@ void corral::Finalize(){
 				cph->cd(12); if (e){ gPad->SetRightMargin(0.14); e->Draw("colz"); }
 			}
 			cph->cd(); cph->Update(); EtaLabelsIf(cph,ipaty); cph->Print(PdfFileName.Data());
-			//---------------- page 2: C(Q) (2x2, as corral_m): C(Q) 0-3.0 GeV (5 MeV) with signposts | C(Q) in the
-			//---------------- 4 kT bins (10 MeV) | C(Q) 0-0.3 GeV (1 MeV) | Minv near threshold, sibling vs mixed
+			//---------------- page 2: C(Q) (2x2; one page since 2027-01-01, user): C(Q) 0-3.0 GeV (5 MeV) with signposts | C(Q) in the
+			//---------------- 4 kT bins (10 MeV) | C(Q,pT_pair) map | C(Q) in pT_pair slices
 			if (P.CQ && P.CQ5 && P.CQKT10){
 				cph->Clear(); cph->Divide(2,2,0.0001,0.0001);
 				auto yrange	= [&](TH1D* h, double qlo, double qhi, double top){
@@ -1313,7 +1293,8 @@ void corral::Finalize(){
 				};
 				cph->cd(1);
 				{ TH1D *h = (TH1D*)P.CQ5->Clone(Form("CQ5page_%d",ipaty)); h->SetDirectory(0);
-				  yrange(h,0.0201,QPT_QMAX-1e-6,0.25); h->Draw(); sysBoxes(h,sysR2[ipaty],0.); gPad->Update();
+				  yrange(h,0.0201,QPT_QMAX-1e-6,0.25); h->SetLineWidth(1); h->Draw("hist"); sysBoxes(h,sysR2[ipaty],0.,"hist");
+				  h->SetTitle(TString(h->GetTitle()).ReplaceAll("#pm subgroup err, ","").ReplaceAll(", #pm subgroup err","").Data()); gPad->Update();
 				  DrawCQSignposts(pid1,pid2,gPad->GetUymin(),gPad->GetUymax(),h->GetXaxis()->GetXmax()); }
 				cph->cd(2);
 				{
@@ -1327,7 +1308,7 @@ void corral::Finalize(){
 							ymn	= std::min(ymn,hk[ik]->GetBinContent(ib)); ymx = std::max(ymx,hk[ik]->GetBinContent(ib));
 						}
 					}
-					hk[0]->SetTitle(Form("%s, C(Q) in k_{T} bins (10 MeV bins, #pm subgroup err);Q_{inv} (GeV)",nm.Data()));
+					hk[0]->SetTitle(Form("%s, C(Q) in k_{T} bins (10 MeV bins);Q_{inv} (GeV)",nm.Data()));
 					if (ymx>ymn){ hk[0]->SetMinimum(ymn-0.05*(ymx-ymn)); hk[0]->SetMaximum(ymx+0.05*(ymx-ymn)); }
 					hk[0]->Draw("hist");
 					for (int ik=1;ik<4;ik++) hk[ik]->Draw("hist same");
@@ -1340,34 +1321,10 @@ void corral::Finalize(){
 					}
 					lgk->Draw();
 				}
-				cph->cd(3);
-				{ TH1D *h = (TH1D*)P.CQ->Clone(Form("CQzoompage_%d",ipaty)); h->SetDirectory(0);
-				  h->GetXaxis()->SetRangeUser(0.,0.3);
-				  h->SetTitle(Form("%s, C(Q) (1 MeV bins, zoom, #pm subgroup err);Q_{inv} (GeV);C(Q)",nm.Data()));
-				  yrange(h,0.0201,0.2999,0.05); h->Draw(); }
-				cph->cd(4);
-				if (P.MinvS && P.MinvM){
-					TH1D *ms	= (TH1D*)P.MinvS->Clone(Form("MinvSpage_%d",ipaty)); ms->SetDirectory(0);
-					TH1D *mm	= (TH1D*)P.MinvM->Clone(Form("MinvMpage_%d",ipaty)); mm->SetDirectory(0);
-					int b1		= ms->GetXaxis()->FindBin(ms->GetXaxis()->GetXmax()-0.150+1e-6), b2 = ms->GetNbinsX();
-					double im	= mm->Integral(b1,b2);
-					double fmix	= (im>0.) ? ms->Integral(b1,b2)/im : 0.;
-					if (fmix>0.) mm->Scale(fmix);
-					ms->SetLineColor(kGreen+2); mm->SetLineColor(kBlue);
-					ms->SetMinimum(0.); ms->SetMaximum(1.1*std::max(ms->GetMaximum(),mm->GetMaximum()));
-					ms->Draw("hist"); mm->Draw("hist same");
-					TLegend *lgm	= new TLegend(0.30,0.11,0.89,0.21);
-					lgm->SetBorderSize(0); lgm->SetFillColor(kWhite); lgm->SetTextSize(0.030);
-					TLegendEntry *l1	= lgm->AddEntry(ms,"sibling (raw counts)","l"); l1->SetLineColor(kGreen+2);
-					TLegendEntry *l2	= lgm->AddEntry(mm,Form("mixed #times %.4g (sib/mix, top 150 MeV)",fmix),"l"); l2->SetLineColor(kBlue);
-					lgm->Draw();
-				}
+				//---- frames 2 and 3 of the (Q_inv, pT_pair) page: map | C(Q) in pT_pair slices (QPTPage.h)
+				const int qpads[4]	= {0,3,4,0};
+				if (P.QPTsib && P.QPTmix) DrawQPTPage(cph,P.QPTsib,P.QPTmix,P.CQvar,pid1,pid2,nm,"#Sigma_{z} sib / #Sigma_{z} mix",Form("fin_%d",ipaty),qpads);
 				cph->cd(); cph->Update(); EtaLabelsIf(cph,ipaty); cph->Print(PdfFileName.Data());
-			}
-			//---------------- page 2b: ir2=2 (Q_inv, pT_pair), 2x2, the same page as in corral_m (QPTPage.h); frame 1 with subgroup errors
-			if (P.QPTsib && P.QPTmix){
-				DrawQPTPage(cph,P.QPTsib,P.QPTmix,P.CQvar,pid1,pid2,nm,"#Sigma_{z} sib / #Sigma_{z} mix",Form("fin_%d",ipaty));
-				EtaLabelsIf(cph,ipaty); cph->Print(PdfFileName.Data());
 			}
 			//---------------- page 3: crossing page (3x2), maps from Finalize, projections with subgroup errors
 			{

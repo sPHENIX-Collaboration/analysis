@@ -12,6 +12,7 @@
 #include <TLine.h>
 #include <TBox.h>
 #include <TGraph.h>
+#include <TProfile.h>
 #include <TH1D.h>
 #include <TH2D.h>
 #include <TKey.h>
@@ -159,8 +160,8 @@ inline void TitlePage(TCanvas *c, const TString &set, const Info &I, const TStri
 		"Versus DST segment (time order): events, vertices,",
 		"     tracks, DCA, TPC live fraction (segveto shaded)",
 		"Versus DST segment: identified particles and V0s per event",
-		"Per pair type, in the order below: overview, C(Q),",
-		"     resonance CF C(Q,p_{T}), crossing page",
+		"Per pair type, in the order below: overview,",
+		"     C(Q) with k_{T} bins and C(Q,p_{T}), crossing page",
 		"Crossing-correction summary",
 		haveRef ? "Pages vs the whole-dataset reference" : "(no whole-dataset reference: no reference pages)",
 		"Crossing-loss (step 1b) pages per pair type, summaries",
@@ -339,25 +340,30 @@ inline TTree* SegmentPages(TCanvas *c, const char* pdf, const std::vector<TFile*
 		cout<<"corral::Finalize -- vs-segment pages: "<<v.size()<<" segments, live fraction for "<<L.live.size()<<" ("<<(L.feeMode?"FEE":"generic")<<" cells)"<<endl;
 	}
 	const int N	= v.size();
-	//---- one panel: quantity f(s) vs segment index, valid where f >= 0 and the segment has events; y range = 0.5-99.5% quantiles
-	auto panel	= [&](std::vector<std::function<double(const Seg&)>> fs, std::vector<int> cols, std::vector<const char*> labs, const char* title, bool needEvt = true){
-		std::vector<double> all;
-		for (size_t q=0;q<fs.size();q++) for (int i=0;i<N;i++){ const Seg &s = v[i]; if (needEvt && s.nevt<=0) continue; double y = fs[q](s); if (y>=0) all.push_back(y); }
-		if (all.empty()){ gPad->DrawFrame(0.,0.,1.,1.,""); TLatex t; t.SetNDC(); t.SetTextSize(0.06); t.DrawLatex(0.1,0.5,Form("%s: not in these chunks",title)); return; }
-		std::sort(all.begin(),all.end());
-		double lo = all[(size_t)(0.005*(all.size()-1))], hi = all[(size_t)(0.995*(all.size()-1))], d = hi-lo; if (d<=0) d = fabs(hi)*0.1+1e-6;
-		lo -= 0.15*d; hi += 0.30*d;
-		//---- 2026-12-31: points on the same spot (1/2500 of the frame in x, 1/1000 in y) are drawn once. 1.7 million segments x 10 graphs made one PDF
-		//---- page larger than ROOT can write (std::bad_alloc at the end of the all-data Finalize); the page looks the same, outliers included.
-		const int NPX = 2500, NPY = 1000;
-		std::vector<TGraph*> g;
+	//---- time bins of the profiles (2027-01-01, user: TProfile instead of one point per segment, the pages were too heavy for the viewers): about
+	//---- NTB bins over all segments, at least one per run, no bin across a run boundary
+	const int NTB = 400, NPX = 2500;
+	std::vector<double> edge(1,-0.5);
+	for (int i=0,i0=0;i<N;i++) if (i==N-1 || v[i+1].run!=v[i].run){
+		const int n = i+1-i0, nb = std::min(n,std::max(1,(int)((double)NTB*n/N+0.5)));
+		for (int k=1;k<=nb;k++) edge.push_back(i0-0.5+(double)((long)n*k/nb));
+		i0 = i+1;
+	}
+	//---- one panel: mean of f(s) per time bin (+- its error), segments with f >= 0 and events; wEvt: weight = events of the segment, so that
+	//---- counts per event are (sum of counts)/(sum of events). Every segment by itself stays in the table segQA. y range: all bins
+	auto panel	= [&](std::vector<std::function<double(const Seg&)>> fs, std::vector<int> cols, std::vector<const char*> labs, const char* title, bool wEvt = true){
+		std::vector<TProfile*> g;
+		double lo=1e30, hi=-1e30;
 		for (size_t q=0;q<fs.size();q++){
-			TGraph *x = new TGraph(); x->SetMarkerStyle(1); x->SetMarkerColor(cols[q]);
-			std::vector<char> used((size_t)NPX*NPY,0);
-			for (int i=0;i<N;i++){ const Seg &s = v[i]; if (needEvt && s.nevt<=0) continue; double y = fs[q](s); if (y<0 || y<lo || y>=hi) continue;
-				char &u = used[(size_t)((double)i*NPX/N)*NPY+std::min(NPY-1,(int)((y-lo)/(hi-lo)*NPY))]; if (u) continue; u = 1; x->SetPoint(x->GetN(),i,y); }
+			TProfile *x = new TProfile(Form("hsegp_%s_%zu",title,q),"",edge.size()-1,edge.data()); x->SetDirectory(0); x->SetStats(0);
+			x->SetMarkerStyle(20); x->SetMarkerSize(0.25); x->SetMarkerColor(cols[q]); x->SetLineColor(cols[q]); x->SetLineWidth(1);
+			for (int i=0;i<N;i++){ const Seg &s = v[i]; if (s.nevt<=0) continue; double y = fs[q](s); if (y>=0) x->Fill(i,y,wEvt ? s.nevt : 1.); }
+			for (int k=1;k<=x->GetNbinsX();k++) if (x->GetBinEntries(k)>0){ lo = std::min(lo,x->GetBinContent(k)); hi = std::max(hi,x->GetBinContent(k)); }
 			g.push_back(x);
 		}
+		if (lo>hi){ gPad->DrawFrame(0.,0.,1.,1.,""); TLatex t; t.SetNDC(); t.SetTextSize(0.06); t.DrawLatex(0.1,0.5,Form("%s: not in these chunks",title)); return; }
+		double d = hi-lo; if (d<=0) d = fabs(hi)*0.1+1e-6;
+		lo -= 0.15*d; hi += 0.30*d;
 		TH1F *fr = gPad->DrawFrame(-0.5,lo,N-0.5,hi,Form("%s;DST segment index (time order);",title));
 		fr->GetXaxis()->SetLabelSize(0.045); fr->GetYaxis()->SetLabelSize(0.045);
 		//---- segveto-skipped segments: gray strip at the bottom of the frame
@@ -366,7 +372,7 @@ inline TTree* SegmentPages(TCanvas *c, const char* pdf, const std::vector<TFile*
 		for (int i=0;i<N;i++) if (v[i].veto){ hv->SetBinContent(hv->FindFixBin(i),lo+0.08*(hi-lo)); ++nv; }
 		if (nv){ hv->SetFillColorAlpha(kGray+1,0.6); hv->SetLineWidth(0); hv->SetMinimum(lo); hv->Draw("hist same"); }
 		for (int i=1;i<N;i++) if (v[i].run!=v[i-1].run){ TLine *l = new TLine(i-0.5,lo,i-0.5,hi); l->SetLineColor(kGray+2); l->SetLineStyle(2); l->Draw(); }
-		for (auto x : g) x->Draw("P");
+		for (auto x : g) x->Draw("E1 same");
 		TLegend *lg = Leg(0.12,0.80,0.89,0.89); lg->SetNColumns(std::min<int>(6,labs.size()+(nv?1:0)));
 		for (size_t q=0;q<labs.size();q++){ TGraph *m = new TGraph(); m->SetMarkerStyle(20); m->SetMarkerColor(cols[q]); lg->AddEntry(m,labs[q],"p"); }
 		if (nv){ lg->AddEntry(hv,Form("segveto (%d)",nv),"f"); }
@@ -376,15 +382,15 @@ inline TTree* SegmentPages(TCanvas *c, const char* pdf, const std::vector<TFile*
 		int i0 = 0; for (int i=1;i<=N;i++) if (i==N || v[i].run!=v[i-1].run){ t.DrawLatex(i0+0.01*N,gPad->GetUymin()+0.20*(gPad->GetUymax()-gPad->GetUymin()),Form("%d",v[i0].run)); i0 = i; } };
 	//---------------- page 1: events, vertices, tracks, DCA, live fraction
 	c->Clear(); c->Divide(3,3,0.0001,0.0001);
-	c->cd(1); panel({[](const Seg &s){ return s.nraw>0 ? (double)s.nevt/s.nraw : -1.; }},{kBlack},{"events / rows"},"events reaching the track loop / rows read"); runLabels();
-	c->cd(2); panel({[](const Seg &s){ return (double)s.vtx; }},{kBlack},{"#LTvertices per TF#GT"},"vertices in the trigger frame (occupancy)");
+	c->cd(1); panel({[](const Seg &s){ return s.nraw>0 ? (double)s.nevt/s.nraw : -1.; }},{kBlack},{"used / read"},"events reaching the track loop / events read"); runLabels();
+	c->cd(2); panel({[](const Seg &s){ return (double)s.vtx; }},{kBlack},{"#LTvertices per TF#GT"},"vertices per trigger frame (event rate)");
 	c->cd(3); panel({[](const Seg &s){ return s.nevt>0 ? (double)s.ntrk/s.nevt : -1.; }},{kBlack},{"#LTn accepted tracks#GT"},"accepted tracks per event");
 	c->cd(4); panel({[](const Seg &s){ return s.ntrk>0 ? (double)s.pt : -1.; }},{kBlack},{"#LTp_{T}#GT"},"#LTp_{T}#GT of accepted tracks (GeV/c)");
 	c->cd(5); panel({[](const Seg &s){ return s.ntrk>0 ? (double)s.ntpc : -1.; }},{kBlack},{"#LTntpc#GT"},"#LTntpc#GT of accepted tracks");
 	c->cd(6); panel({[](const Seg &s){ return s.ntrk>0 ? (double)s.dxy : -1.; }},{kBlack},{"#LT|dca_{xy}|#GT"},"#LT|dca_{xy}|#GT of accepted tracks (cm)");
 	c->cd(7); panel({[](const Seg &s){ return s.ntrk>0 ? (double)s.dz : -1.; }},{kBlack},{"#LT|dca_{z}|#GT"},"#LT|dca_{z}|#GT of accepted tracks (cm)");
-	c->cd(8); panel({[](const Seg &s){ return (double)s.live[0]; }},{kBlack},{"all"},"TPC live fraction (FEE cells, segveto rule)");
-	c->cd(9); panel({[](const Seg &s){ return (double)s.live[1]; },[](const Seg &s){ return (double)s.live[2]; }},{kBlue,kRed},{"South","North"},"TPC live fraction, South and North");
+	c->cd(8); panel({[](const Seg &s){ return (double)s.live[0]; }},{kBlack},{"all"},"TPC live fraction (FEE cells, segveto rule)",false);
+	c->cd(9); panel({[](const Seg &s){ return (double)s.live[1]; },[](const Seg &s){ return (double)s.live[2]; }},{kBlue,kRed},{"South","North"},"TPC live fraction, South and North",false);
 	c->cd(); c->Print(pdf);
 	//---------------- page 2: identified particles and V0s per event
 	c->Clear(); c->Divide(2,3,0.0001,0.0001);
@@ -393,7 +399,7 @@ inline TTree* SegmentPages(TCanvas *c, const char* pdf, const std::vector<TFile*
 	c->cd(3); panel({[](const Seg &s){ return (double)s.nid[4]; },[](const Seg &s){ return (double)s.nid[5]; }},{kRed,kBlue},{"p","#bar{p}"},"identified (anti)protons per event");
 	c->cd(4); panel({[](const Seg &s){ return (double)s.nv0[0]; }},{kBlack},{"K^{0}_{S}"},"K^{0}_{S} in the mass window per event");
 	c->cd(5); panel({[](const Seg &s){ return (double)s.nv0[1]; },[](const Seg &s){ return (double)s.nv0[2]; }},{kRed,kBlue},{"#Lambda","#bar{#Lambda}"},"#Lambda, #bar{#Lambda} in the mass window per event");
-	c->cd(6); panel({[](const Seg &s){ return (double)s.nevt; }},{kBlack},{"events"},"events per segment");
+	c->cd(6); panel({[](const Seg &s){ return (double)s.nevt; }},{kBlack},{"events"},"events per segment",false);
 	c->cd(); c->Print(pdf);
 	//---- the table
 	TTree *t	= new TTree("segQA","per DST segment, time order: QA means from the chunks' segCells (Finalize, README.md)");
