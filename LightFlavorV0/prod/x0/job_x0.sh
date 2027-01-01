@@ -31,11 +31,11 @@ pin ACTSMATERIALMAP/44/1e/441e50febf2355f954338b6e4434be27_sphenix-mm-acts-ifcbo
   pin ACTSGEOMETRYCONFIG/9d/a1/9da186e77b97891e731bc2ad435486d6_tgeo-sphenix-mms-ifcboundary.json ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json ||
   { echo "X0JOB STOP payload file missing on cvmfs" >> $LOG; lio_flush; exit 5; }
 # [x0hij] HIJING: events of HepMC file k = SEG mod 100 (continuing in file k+50), from offset (SEG / 100) x 10000, MBD centile HC0-HC1
-#   of the official simulation (tables $SHAREDIR/hijing); hijv0 also requires a Lambda / Lambda-bar with pT > 0.6, |y| < 0.5 (any status)
+#   of the official simulation (tables $SHAREDIR/hijing); hijv0 also requires a Lambda / Lambda-bar with pT > X0HIJ_PTMIN (0.6), |y| < X0HIJ_YMAX (0.6; pilot 1060299: 0.5) (any status)
 unset X0HEPMC; if [ -n "$HK" ]; then HD=${HIJ_DIR:-/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO}; k=$((10#$SEG % 100)); k2=$(((k + 50) % 100))
   HF=$HD/sHijing_OO_0_15fm-0000000001-$(printf %05d $k).hepmc.gz,$HD/sHijing_OO_0_15fm-0000000001-$(printf %05d $k2).hepmc.gz; HO=$(((10#$SEG / 100) * 10000))
   HTR=""; [ $HK = hijv0 ] && HTR="3122 -3122"; HSEL=$WK/hijsel_$SEG.txt
-  python3 $WK/hijsel.py $HF $WK/hij.dat $HSEL $HO $NEV 0 100 "$HTR" 0.6 0.5 $SHAREDIR/hijing $HC0 $HC1 > $WK/hijsel.log 2>&1; r=$?; cat $WK/hijsel.log | cut -c1-250 >> $LOG
+  python3 $WK/hijsel.py $HF $WK/hij.dat $HSEL $HO $NEV 0 100 "$HTR" ${X0HIJ_PTMIN:-0.6} ${X0HIJ_YMAX:-0.6} $SHAREDIR/hijing $HC0 $HC1 > $WK/hijsel.log 2>&1; r=$?; cat $WK/hijsel.log | cut -c1-250 >> $LOG
   [ $r = 0 ] || { echo "X0JOB STOP hijsel rc $r" >> $LOG; lio_flush; exit 7; }; export X0HEPMC=$WK/hij.dat; cp $HSEL $(lio_outd $O/logs/hijsel_$SEG.txt); fi
 if [ $M = m ]; then export SIMTPCDEAD=$SHAREDIR/masks/tpcdead_$MRUN.txt SIMINTTDEAD=$WK/inttdead_static.txt
   [ -s $SIMTPCDEAD ] || { echo "X0JOB STOP no TPC mask $SIMTPCDEAD" >> $LOG; lio_flush; exit 2; }; fi
