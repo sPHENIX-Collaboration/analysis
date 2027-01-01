@@ -467,6 +467,39 @@ modes are for O+O only: the job stops (rc 2) for a p+p run.
     vertex, so an efficiency made with `EMBTIER2=1` is that of a different reconstruction. Without
     it the job writes a warning into the chunk log. The data-only output was not compared with the
     production tracks of the same events.
+  - **Simulation-only samples of the PYTHIA and HIJING modes.** `EMBNODATA=1` works with every
+    `XING_X` mode; add it to the config of the mode and give the sample its own `EMBOUT` (the chunk
+    tag does not change, so the chunks would overwrite the embedded ones of the same run). Crossing,
+    INTT timing, MVTX strobe, dead masks and vertex positions still come from the data run; nothing
+    is put at crossing 0 in these modes. The event of the mode has its own silicon vertex, so
+    `EMBTIER2` is not needed. Examples (on top of `config/emb.cfg`):
+
+    | sample | run | keys |
+    |---|---|---|
+    | PYTHIA V0 | p+p, e.g. 79516 | `XING_X=pythia_v0` (or `pythia_mb`), `PY_TRIG_*` as needed, `EMBNODATA=1`, `EMBOUT=...` |
+    | PYTHIA charm | p+p | `XING_X=pythia_sig`, `SPECIES=Dplus` (or `D0`, `Ds`, `Lc`, `Dstar`, `Kshort_hf`), `PY_TRIG_PTMIN=...`, `EMBNODATA=1`, `EMBOUT=...` |
+    | HIJING V0 | O+O, e.g. 82690 | `XING_X=hijing_v0` (or `hijing_mb`), `HIJ_CENT="lo-hi"`, `EMBNODATA=1`, `EMBOUT=...` |
+    | HIJING charm | O+O | `XING_X=hijing_pysig` (HIJING + PYTHIA charm event) or `hijing_sig` (HIJING + one generated decay), `SPECIES=...`, `HIJ_CENT="lo-hi"`, `EMBNODATA=1`, `EMBOUT=...` |
+
+    For charm, do not use the single-particle species (`SPECIES=Dplus` with `XING_X=particle`) with
+    `EMBNODATA`: an isolated decay has no silicon vertex and needs `EMBTIER2=1`, which is not the
+    production reconstruction (above).
+
+    Tests (2027-01-01, checkout `d69b59c9c`, interactive, one 5-event chunk each; p+p run 79516
+    segment 100, O+O run 82690 segment 21; `EMBTRUTH=1`, `HIJ_CENT="0-100"`, `SPECIES=Dplus` for the
+    charm modes, `PY_TRIG_PTMIN=0.5`):
+
+    | `XING_X` | result |
+    |---|---|
+    | `pythia_v0` | rc 0, 736 s; 897,717 data hits removed, 549 embedded hits lost with them; charged primaries 24 of 29 matched to a track (0.83), truth match 24; 7 primary K0S, 2 Λ, 2 Λ̄ in Geant4, 1 in the V0 fiducial charged channel, no candidate |
+    | `pythia_sig` | rc 0, 687 s; 897,717 data hits removed, 1,301 embedded hits lost; 5 generated D±, no KFParticle candidate with the production cuts |
+    | `hijing_v0` | rc 0, 846 s; 2,842,904 data hits removed, 1,255 embedded hits lost; charged primaries 54 of 81 matched (0.67), truth match 57; 1 K0S and 1 Λ in the V0 fiducial charged channel, the Λ found and matched |
+    | `hijing_pysig` | rc 0, 817 s; 2,842,904 data hits removed, 4,277 embedded hits lost; 5 generated D±, no KFParticle candidate |
+
+    The four modes run through simulation, reconstruction, candidates and truth. Five events show
+    neither a V0 nor a charm efficiency; in particular no D± candidate was found (D± pT from
+    0.5 GeV/c, production cuts), so the charm candidate step on simulation-only events is not yet
+    checked on a matched candidate.
 
 ### Outputs by `EMBTRUTH` mode
 
