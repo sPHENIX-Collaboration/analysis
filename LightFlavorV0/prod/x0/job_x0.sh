@@ -18,8 +18,11 @@ LFV0_PKG=${LFV0_PKG:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..
 source $LFV0_PKG/scripts/env.sh
 source $LFV0_PKG/util/localio.sh
 CD=/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb
-case $CARD in det|detv0) CF=steeringCards/pythia8_MB_Detroit_Tony_K0decay.cfg; S=0;; cra|crav0) CF=steeringCards/pythia8_MB_CR2ALICE_Zhenyu_K0decay.cfg; S=1;; *) echo "job_x0.sh: card det|cra|detv0|crav0"; exit 2;; esac
-case $CARD in *v0) export X0V0TRIG=${X0V0PT:-0.2};; *) unset X0V0TRIG;; esac
+case $CARD in det|detv0) CF=steeringCards/pythia8_MB_Detroit_Tony_K0decay.cfg; S=0;; cra|crav0) CF=steeringCards/pythia8_MB_CR2ALICE_Zhenyu_K0decay.cfg; S=1;;
+  hij_*|hijv0_*) CF=none; S=2; IFS=_ read -r HK HC0 HC1 <<< "$CARD";;  # [x0hij] HIJING O+O, MBD centile HC0-HC1
+  *) echo "job_x0.sh: card det|cra|detv0|crav0|hij_<lo>_<hi>|hijv0_<lo>_<hi>"; exit 2;; esac
+case $CARD in hij*) unset X0V0TRIG;; *v0) export X0V0TRIG=${X0V0PT:-0.2};; *) unset X0V0TRIG;; esac
+SHAREDIR=${SHAREDIR:-/sphenix/tg/tg01/hf/yezhenyu/embedding/TrkEmbedding_shared}  # [x0hij] not in the O+O set cfg
 WK=${_CONDOR_SCRATCH_DIR:-$LFV0_SCRATCH/x0_$$}/w; mkdir -p $WK; cp -r $LFV0_PKG/prod/x0/* $LFV0_PKG/src/nsiseedtable/SiSeedCount.h $WK/; cd $WK; O=$SETDIR/x0/$CARD${M}_$MRUN
 LOG=$(lio_outd $O/logs/log_$SEG.txt); t0=$(date +%s); st=0
 echo "X0JOB $CARD$M seg $SEG nev $NEV release $REL_PROD masks of run $MRUN host $(hostname) package $(git -C $LFV0_PKG rev-parse --short HEAD 2> /dev/null)${X0V0TRIG:+ V0 filter pT > $X0V0TRIG}" > $LOG
@@ -27,6 +30,13 @@ pin() { mkdir -p $WK/cdbold/$(dirname $1); ln -sfn $CD/$2 $WK/cdbold/$1; [ -s $C
 pin ACTSMATERIALMAP/44/1e/441e50febf2355f954338b6e4434be27_sphenix-mm-acts-ifcboundary-allnecorr.json ACTSMATERIALMAP/66/26/66263a790e1bf7776296f6e5e815c295_sphenix-mm-acts-material-actsv45.0.0.json &&
   pin ACTSGEOMETRYCONFIG/9d/a1/9da186e77b97891e731bc2ad435486d6_tgeo-sphenix-mms-ifcboundary.json ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json ||
   { echo "X0JOB STOP payload file missing on cvmfs" >> $LOG; lio_flush; exit 5; }
+# [x0hij] HIJING: events of HepMC file k = SEG mod 100 (continuing in file k+50), from offset (SEG / 100) x 10000, MBD centile HC0-HC1
+#   of the official simulation (tables $SHAREDIR/hijing); hijv0 also requires a Lambda / Lambda-bar with pT > 0.6, |y| < 0.5 (any status)
+unset X0HEPMC; if [ -n "$HK" ]; then HD=${HIJ_DIR:-/sphenix/lustre01/sphnxpro/mdc2/sHijing_HepMC/OO}; k=$((10#$SEG % 100)); k2=$(((k + 50) % 100))
+  HF=$HD/sHijing_OO_0_15fm-0000000001-$(printf %05d $k).hepmc.gz,$HD/sHijing_OO_0_15fm-0000000001-$(printf %05d $k2).hepmc.gz; HO=$(((10#$SEG / 100) * 10000))
+  HTR=""; [ $HK = hijv0 ] && HTR="3122 -3122"; HSEL=$WK/hijsel_$SEG.txt
+  python3 $WK/hijsel.py $HF $WK/hij.dat $HSEL $HO $NEV 0 100 "$HTR" 0.6 0.5 $SHAREDIR/hijing $HC0 $HC1 > $WK/hijsel.log 2>&1; r=$?; cat $WK/hijsel.log | cut -c1-250 >> $LOG
+  [ $r = 0 ] || { echo "X0JOB STOP hijsel rc $r" >> $LOG; lio_flush; exit 7; }; export X0HEPMC=$WK/hij.dat; cp $HSEL $(lio_outd $O/logs/hijsel_$SEG.txt); fi
 if [ $M = m ]; then export SIMTPCDEAD=$SHAREDIR/masks/tpcdead_$MRUN.txt SIMINTTDEAD=$WK/inttdead_static.txt
   [ -s $SIMTPCDEAD ] || { echo "X0JOB STOP no TPC mask $SIMTPCDEAD" >> $LOG; lio_flush; exit 2; }; fi
 ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_PROD > /dev/null 2>&1
@@ -42,5 +52,13 @@ OUT=$(lio_outd $SETDIR/x0/pe/I$M/pe_${CARD}_${M}_${MRUN}_lambdaKshort_DST_$SEG.r
   root -l -b -q "simeff.C(\"$D\",\"$WK/simeff_$SEG.root\",\"${CARD}${M}_$SEG\")" 2>&1 | grep "SIMEFF\| error"
   root -l -b -q "pyev.C(\"$D\",\"\",\"\",\"$OUT\",$S)" 2>&1 | grep "PYEV\|rror" | head -3 ) >> $LOG
 [ -s $OUT ] || st=4
+# [x0hij] data-stage KFParticle (prod/data macro and selection) on the simulation DST, pinned payloads, CDB tag MDC2
+if [ -n "$HK" ]; then KO=$SETDIR/x0/kfp/$CARD${M}_$MRUN; ( source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_PROD > /dev/null 2>&1; export NOPAYLOADCLIENT_CONF=$WK/cdb_old.json
+  mkdir -p $WK/kf && cd $WK/kf && cp $LFV0_PKG/prod/data/Fun4All_HF_Polyseed.C $LFV0_PKG/prod/data/HF_selections_Oct26.C . && KIN=DST_TRACKS_sHijing_OO_x0hij-0000000035-$(printf %06d $((10#$SEG))).root && ln -sf $D $KIN
+  unset LFV0_SEEDDST LFV0_NNMAP LFV0_REVERTEX; t1=$(date +%s); LFV0_CDBTAG=MDC2 root -l -q -b "Fun4All_HF_Polyseed.C(-1,\"$KIN\",\"$WK/kout/\",0)" > kfp.txt 2>&1; echo "KFP rc $? wall $(($(date +%s) - t1)) s $(grep -c "LFV0 SIM" kfp.txt) sim-mode line"
+  fp=$(find $WK/kout -name "*pipi_reco*.root" | head -1); fl=$(find $WK/kout -name "*ppi_reco*.root" | grep -v pipi | head -1)
+  [ -n "$fp" ] && cp $fp $(lio_outd $KO/kfp_pipi_$SEG.root); [ -n "$fl" ] && cp $fl $(lio_outd $KO/kfp_ppi_$SEG.root); z1=$(grep -c "pipi_reco finished. Number of candidates: 0$" kfp.txt); z2=$(grep -c "ppi_reco finished. Number of candidates: 0$" kfp.txt); echo "KFP ntuples pipi $([ -n "$fp" ] && echo ok || echo none) ppi $([ -n "$fl" ] && echo ok || echo none) (0-candidate modules: pipi $z1 ppi $z2; KFParticle writes no file then)"
+  { [ -n "$fp" ] || [ $z1 = 1 ]; } && { [ -n "$fl" ] || [ $z2 = 1 ]; } ) >> $LOG || st=8
+  grep -q "^KFP rc 0" $LOG || st=8; fi
 echo "DST bytes $(stat -c %s $D)" >> $LOG; mv $D $(lio_outd $O/DST/lambdaKshort_DST_$SEG.root) || st=1
 echo "X0JOB END $CARD$M $SEG rc $st wall $(($(date +%s) - t0)) s" >> $LOG; lio_flush || st=1; exit $st

@@ -201,7 +201,7 @@ void Fun4All_HF_Polyseed(const int nEvents = -1,                                
     rc->set_uint64Flag("TIMESTAMP", runnumber);
 
     Enable::CDB = true;
-    rc->set_StringFlag("CDB_GLOBALTAG", "newcdbtag");
+    rc->set_StringFlag("CDB_GLOBALTAG", getenv("LFV0_CDBTAG") ? getenv("LFV0_CDBTAG") : "newcdbtag");  /* [x0hij] CDB tag of a simulation */
     rc->set_uint64Flag("TIMESTAMP", runnumber);
 
     std::stringstream nice_runnumber;
@@ -264,6 +264,7 @@ void Fun4All_HF_Polyseed(const int nEvents = -1,                                
     G4TPC::average_correction_filename = CDBInterface::instance()->getUrl("TPC_LAMINATION_FIT_CORRECTION");
 
     G4MAGNET::magfield_rescale = 1;
+    if (getenv("LFV0_CDBTAG")) { G4TPC::ENABLE_STATIC_CORRECTIONS = false; G4TPC::ENABLE_AVERAGE_CORRECTIONS = false; G4TPC::ENABLE_MODULE_EDGE_CORRECTIONS = false; std::cout << "LFV0 SIM: no TPC distortion corrections" << std::endl; }  // [x0hij]
     TrackingInit();
 
     output_dir = "./"; // Top dir of where the output nTuples will be written
@@ -416,6 +417,7 @@ void Fun4All_HF_Polyseed(const int nEvents = -1,                                
         std::cout << "LFV0 NNMAP applied: " << getenv("LFV0_NNMAP") << std::endl;
     }
 
+    if (getenv("LFV0_REVERTEX")) { Tracking_Reco_Vertex_run2pp(); std::cout << "LFV0 REVERTEX run2pp cuts" << std::endl; }  // [x0hij]
     output_dir = outDir;
 
     if (run_pipi_reco)

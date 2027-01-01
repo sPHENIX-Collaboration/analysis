@@ -95,6 +95,8 @@ int Fun4All_HFG_x0(std::string processID = "000000", std::string card = "steerin
   Input::SIMPLE = false;
 
   Input::PYTHIA8 = true;
+  const char *x0hepmc = getenv("X0HEPMC");  // [x0hij] HepMC2 input (HIJING O+O) instead of PYTHIA8
+  if (x0hepmc) { Input::PYTHIA8 = false; Input::HEPMC = true; INPUTHEPMC::filename = x0hepmc; std::cout << "X0HEPMC input " << x0hepmc << std::endl; }
   int particleID = 421;
   PYTHIA8::config_file[0] = card;  // [inel] Detroit_Tony_K0decay or CR2ALICE_Zhenyu_K0decay (311:tau0 = 0)
   if (channel == "Kshort2pipi")
@@ -132,7 +134,7 @@ int Fun4All_HFG_x0(std::string processID = "000000", std::string card = "steerin
     std::cout << "Your decay channel " << channel << " is not known" << std::endl;
     exit(1); 
   }
-  Input::BEAM_CONFIGURATION = Input::pp_COLLISION;
+  Input::BEAM_CONFIGURATION = x0hepmc ? Input::AuAu_COLLISION : Input::pp_COLLISION;  // [x0hij]
 
   InputInit();
 
@@ -242,10 +244,11 @@ int Fun4All_HFG_x0(std::string processID = "000000", std::string card = "steerin
 */
   }
 
-  Input::BEAM_CONFIGURATION = Input::pp_COLLISION;
+  Input::BEAM_CONFIGURATION = x0hepmc ? Input::AuAu_COLLISION : Input::pp_COLLISION;  // [x0hij]
   Enable::MVTX_APPLYMISALIGNMENT = true;
 
-  Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
+  if (x0hepmc) Input::ApplysPHENIXBeamParameter(INPUTMANAGER::HepMCInputManager);  // [x0hij]
+  else Input::ApplysPHENIXBeamParameter(INPUTGENERATOR::Pythia8[0]);
 
   if(Input::SIMPLE)
   {
