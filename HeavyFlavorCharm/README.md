@@ -196,6 +196,10 @@ K0S embedding efficiencies come from `macros/kseff.C`; see the change log for it
 - Result set `v2x`: the merged runs of that production that are not among the 30 runs of the note, with their own vertex counts
   (`prod.sh vtxcount`), the note's rule for high-rate runs applied to them, and vertex lookups for all candidates; order and caveats
   (momentum-scale map of another period for the runs 79477-80015) in `config/sets/v2x.cfg`.
+- Result set `v2u`: the 74 runs of sets `v2` and `v2x` that pass the data-quality check of 94 runs (data-quality note version 3; 20 runs
+  excluded). No Condor stage is redone: the inputs (vertex counts, vertex lookups, D0 / D* slim lists of `v2` p3 and `v2x` x6) are
+  restricted to the 74 runs in `$HFC_OUT/v2u/inputs_<U_TAG>`; high-rate runs by the note's rule (>= 17 vertices per event); order
+  `data dpyield probes dpsplit dpfree`, no K0S stages; details in `config/sets/v2u.cfg`.
 
 Limits of the present macros: the K0S comparison macros are written for the two runs 81556 (high rate) and 80908 (low rate); the rate groups of
 `dpfree.sh` are cut at 10, 13 and 17 vertices per event.
