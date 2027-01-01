@@ -4,6 +4,12 @@
 //   ds    : Ds+- -> phi pi+-, phi -> K+ K-            card pythia8_MB_Detroit_Ds_phipi.cfg
 //   lc    : Lambda_c+- -> p K-+ pi+-                  card pythia8_MB_Detroit_Lc_pKpi.cfg
 //   dstar : D*+- -> D0 pi+-, D0 -> K-+ pi+-           card pythia8_MB_Detroit_Dstar_D0pi.cfg
+//   b0dp  : [emb-b] D+- -> K-+ pi+- pi+- from a B0 / B0bar decay chain   card pythia8_bbbar_Detroit_B0_Dpm_Kpipi.cfg
+//   bpd0  : [emb-b] D0 / D0bar -> K-+ pi+- from a B+- decay chain        card pythia8_bbbar_Detroit_Bp_D0_Kpi.cfg
+//   In the B modes the side-file D is a D of the chain of a B of the mode (nearest B ancestor through D*, D**, ...);
+//   ptmin / ymax select on the B (the event trigger), the highest-pT such B is taken, and its highest-pT D; the side line
+//   gets 9 more columns: pid_B PxB PyB PzB xb yb zb (B decay point) tB_ps LxyB (as sim/BDecayGen.h). After B0 mixing
+//   pid_B / momentum / production point are those of the first B of the chain, the decay point that of the last.
 // Runs after the generator (register after InputRegister()). Reads PHHepMCGenEventMap; positions = collision vertex (cm) + HepMC position.
 // Side file (layout of DDecayGen3.h, read by effD2.C; one line per event: the highest-pT signal particle with pT > ptmin, |y| < ymax
 // and the decay chain of the mode):
@@ -38,7 +44,8 @@ class PyCharmTruth : public SubsysReco
   PyCharmTruth(const std::string& mode, const std::string& side, const std::string& truth, double ptmin, double ymax)
     : SubsysReco("PyCharmTruth")
     , m_mode(mode)
-    , m_pid(mode == "d0" ? 421 : (mode == "ds" ? 431 : (mode == "lc" ? 4122 : (mode == "dstar" ? 413 : 0))))
+    , m_pid(mode == "d0" || mode == "bpd0" ? 421 : (mode == "ds" ? 431 : (mode == "lc" ? 4122 : (mode == "dstar" ? 413 : (mode == "b0dp" ? 411 : 0)))))
+    , m_bid(mode == "b0dp" ? 511 : (mode == "bpd0" ? 521 : 0))
     , m_ptmin(ptmin)
     , m_ymax(ymax)
     , m_side(side)
@@ -78,13 +85,40 @@ class PyCharmTruth : public SubsysReco
     d = {k, pi};
     return true;
   }
+  // [emb-b] D+- -> K-+ pi+- pi+- (three outgoing particles)
+  static bool kpipi(const HepMC::GenParticle* p, PV& d)
+  {
+    const int sg = p->pdg_id() > 0 ? 1 : -1;
+    const PV o = out(p);
+    if (o.size() != 3) return false;
+    const HepMC::GenParticle* k = find(o, -321 * sg);
+    PV pi;
+    for (const auto* q : o)
+      if (q->pdg_id() == 211 * sg) pi.push_back(q);
+    if (!k || pi.size() != 2) return false;
+    d = {k, pi[0], pi[1]};
+    return true;
+  }
+  // [emb-b] nearest ancestor with |pid| == id (through the production vertices), nullptr if none within 10 steps
+  static const HepMC::GenParticle* anc(const HepMC::GenParticle* p, int id)
+  {
+    for (int k = 0; k < 10 && p; k++)
+    {
+      const HepMC::GenVertex* v = p->production_vertex();
+      if (!v || v->particles_in_size() == 0) return nullptr;
+      p = *v->particles_in_const_begin();
+      if (std::abs(p->pdg_id()) == id) return p;
+    }
+    return nullptr;
+  }
   // final-state daughters of the decay chain of the mode; fly = the weakly decaying particle (the D0 for dstar)
   bool chain(const HepMC::GenParticle* p, PV& d, const HepMC::GenParticle*& fly) const
   {
     const int sg = p->pdg_id() > 0 ? 1 : -1;
     const PV o = out(p);
     fly = p;
-    if (m_mode == "d0") return kpi(p, d);
+    if (m_mode == "d0" || m_mode == "bpd0") return kpi(p, d);
+    if (m_mode == "b0dp") return kpipi(p, d);
     if (m_mode == "lc")
     {
       const auto *a = find(o, 2212 * sg), *b = find(o, -321 * sg), *c = find(o, 211 * sg);
@@ -139,7 +173,7 @@ class PyCharmTruth : public SubsysReco
       };
       struct DC
       {
-        const HepMC::GenParticle *p, *fly;
+        const HepMC::GenParticle *p, *fly, *B = nullptr, *B1 = nullptr;  // [emb-b] B: nearest B ancestor, B1: first B of its chain
         TLorentzVector D;
         PV d;
       };
@@ -156,6 +190,23 @@ class PyCharmTruth : public SubsysReco
         }
         DC c;
         c.p = p;
+        if (m_bid)
+        {  // [emb-b] only D of the chain of a B of the mode
+          c.B = anc(p, m_bid);
+          if (!c.B)
+          {
+            m_nob++;
+            continue;
+          }
+          c.B1 = c.B;
+          while (const HepMC::GenParticle* b = anc(c.B1, m_bid))
+          {
+            if (b == c.B1) break;
+            const HepMC::GenVertex* v = c.B1->production_vertex();
+            if (!v || *v->particles_in_const_begin() != b) break;  // only a direct B -> B (mixing) step
+            c.B1 = b;
+          }
+        }
         if (!chain(p, c.d, c.fly))
         {
           m_other++;
@@ -168,8 +219,19 @@ class PyCharmTruth : public SubsysReco
       if (ds.size() > 1) m_two++;
       int sel = -1;
       for (size_t j = 0; j < ds.size(); j++)
+      {
+        if (m_bid)
+        {  // [emb-b] select on the B; highest-pT B, then highest-pT D
+          const TLorentzVector b = lv(ds[j].B1);
+          if (b.Pt() <= m_ptmin || fabs(b.Rapidity()) >= m_ymax) continue;
+          if (sel < 0) { sel = j; continue; }
+          const TLorentzVector bs = lv(ds[sel].B1);
+          if (b.Pt() > bs.Pt() + 1e-9 || (std::fabs(b.Pt() - bs.Pt()) < 1e-9 && ds[j].D.Pt() > ds[sel].D.Pt())) sel = j;
+          continue;
+        }
         if (ds[j].D.Pt() > m_ptmin && fabs(ds[j].D.Rapidity()) < m_ymax && (sel < 0 || ds[j].D.Pt() > ds[sel].D.Pt()))
           sel = j;
+      }
       if (sel >= 0)
       {
         const DC& c = ds[sel];
@@ -206,7 +268,22 @@ class PyCharmTruth : public SubsysReco
           kp.Boost(-ph.BoostVector());
           chel = kp.Vect().Mag() > 0 && ph.Vect().Mag() > 0 ? std::cos(kp.Vect().Angle(ph.Vect())) : 0.;
         }
-        m_side << "  " << mkk << " " << chel << "\n";
+        m_side << "  " << mkk << " " << chel;
+        if (m_bid)
+        {  // [emb-b] the B: first B of the chain (pid, momentum, production point), decay point of the nearest
+          const TLorentzVector b = lv(c.B1);
+          const HepMC::GenVertex* bpv = c.B1->production_vertex();
+          const HepMC::FourVector bd = c.B->end_vertex()->position();
+          const double bx0 = x0 + (bpv ? bpv->position().x() * lf : 0.), by0 = y0 + (bpv ? bpv->position().y() * lf : 0.),
+                       bz0 = z0 + (bpv ? bpv->position().z() * lf : 0.);
+          const double xb = x0 + bd.x() * lf, yb = y0 + bd.y() * lf, zb = z0 + bd.z() * lf,
+                       Lb = std::sqrt((xb - bx0) * (xb - bx0) + (yb - by0) * (yb - by0) + (zb - bz0) * (zb - bz0));
+          m_side << "  " << c.B1->pdg_id() << " " << b.Px() << " " << b.Py() << " " << b.Pz() << " " << xb << " " << yb << " " << zb
+                 << " " << (b.P() > 0 ? Lb * b.M() / b.P() : 0.) / 0.0299792458 << " " << std::hypot(xb - x0, yb - y0);
+          m_lxyb += std::hypot(xb - x0, yb - y0);
+          m_mixb += (c.B1 != c.B);
+        }
+        m_side << "\n";
         m_nsel++;
         m_lxy += std::hypot(xd - x0, yd - y0);
         m_dm = std::max(m_dm, fabs(s.M() - c.D.M()));
@@ -252,16 +329,21 @@ class PyCharmTruth : public SubsysReco
               << m_other << ", no decay vertex " << m_nodecay << " | events with >= 2 in the chain " << m_two
               << " | no HepMC map " << m_nomap << " | mean pT " << (m_nsel ? m_ptsum / m_nsel : 0.) << " mean L_xy "
               << (m_nsel ? m_lxy / m_nsel * 1e4 : 0.) << " um mean primaries " << (m_i ? double(m_nprim) / m_i : 0.)
-              << " | max |m(daughters) - m| " << m_dm * 1e6 << " keV" << std::endl;
+              << " | max |m(daughters) - m| " << m_dm * 1e6 << " keV";
+    if (m_bid)
+      std::cout << " | [B " << m_bid << "] D not from such a B " << m_nob << ", selected B mixed " << m_mixb << ", mean L_xy of the B "
+                << (m_nsel ? m_lxyb / m_nsel * 1e4 : 0.) << " um";
+    std::cout << std::endl;
     return 0;
   }
 
  private:
   std::string m_mode;
-  int m_pid;
+  int m_pid, m_bid;
   double m_ptmin, m_ymax, m_lxy = 0, m_dm = 0, m_ptsum = 0;
   std::ofstream m_side, m_truth;
-  int m_i = 0, m_nsel = 0, m_nd = 0, m_nch = 0, m_other = 0, m_nodecay = 0, m_two = 0, m_nomap = 0;
+  int m_i = 0, m_nsel = 0, m_nd = 0, m_nch = 0, m_other = 0, m_nodecay = 0, m_two = 0, m_nomap = 0, m_nob = 0, m_mixb = 0;
+  double m_lxyb = 0;
   long m_nprim = 0;
 };
 #endif

@@ -37,6 +37,8 @@ struct GenD
   int q[3];
   int dtrk[3];  // [emb-truthC] G4 track ids of the daughters in the truth table (0: absent or not found)
   double dpt[3], deta[3], dphi[3];
+  int bpid;                          // [emb-b] B species: the B of the decay chain (side-file columns 30-38), else 0
+  double bpt, by, bt, blxy;
 };
 void effD2(const char* kfp, const char* side0, const char* sidex, const char* pairf, const char* v0f, const char* vxf,
            const char* outf, const char* truf = "")
@@ -119,6 +121,17 @@ void effD2(const char* kfp, const char* side0, const char* sidex, const char* pa
   tg->Branch("deta", g.deta, "deta[3]/D");
   tg->Branch("dphi", g.dphi, "dphi[3]/D");
   if (TM.ok) tg->Branch("dtrk", g.dtrk, "dtrk[3]/I");  // [emb-truthC]
+  bool hasB = false;  // [emb-b] B branches only when the side files have the 9 B columns
+  for (int md = 0; md < 2; md++)
+    for (auto& [k, v] : side[md]) hasB = hasB || v.size() >= 39;
+  if (hasB)
+  {
+    tg->Branch("bpid", &g.bpid);
+    tg->Branch("bpt", &g.bpt);
+    tg->Branch("by", &g.by);
+    tg->Branch("bt", &g.bt);
+    tg->Branch("blxy", &g.blxy);
+  }
   std::map<int, std::vector<std::pair<int, GenD>>> truth;  // seq -> (gen entry, D)
   long ngen = 0;
   for (auto& [seq, is] : pmap)
@@ -140,6 +153,18 @@ void effD2(const char* kfp, const char* side0, const char* sidex, const char* pa
       g.t = v[12];
       g.lxy = v[13];
       g.z = v[5];
+      g.bpid = 0;
+      g.bpt = g.by = g.bt = g.blxy = 0;
+      if (v.size() >= 39)
+      {  // [emb-b] pid px py pz xb yb zb t_ps Lxy of the B
+        TLorentzVector B;
+        B.SetXYZM(v[31], v[32], v[33], std::abs((int) v[30]) == 521 ? 5.27934 : 5.27966);
+        g.bpid = (int) v[30];
+        g.bpt = B.Pt();
+        g.by = B.Rapidity();
+        g.bt = v[37];
+        g.blxy = v[38];
+      }
       g.nd = 0;
       for (int k = 0; k < 3; k++)
       {

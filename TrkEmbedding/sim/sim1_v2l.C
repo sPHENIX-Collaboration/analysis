@@ -4,6 +4,8 @@
 //   (card SIMPYCARD), truth side file SIMV0SIDE and truth file SIMPYTRUTH from the event record (PyDTruth.h, KsGen.h
 //   PyKsTruth). From the heavy-flavour chain (sim1_emb9.C, sim1_ks.C).
 // [emb-pysig] SIMPYTHIA=D0 / DS / LC / DST: the same with a D0, Ds+-, Lambda_c+- or D*+- (truth by PyCharmTruth.h).
+// [emb-b] SIMDMODE=b0dp / bpd0: one B0 / B+- per event decayed by PYTHIA8 to D X (BDecayGen.h); SIMPYTHIA=B0D / BPD0:
+//   PYTHIA8 b bbar event with a B0 / B+- (trigger on the B), truth of the D of its chain (PyCharmTruth.h modes b0dp, bpd0).
 // [emb-v2l] sim1_2v.C + SIMRUN (run number for CDB/readout, default 79516) + SIMV0LXY: hand-decayed V0 with L_xy <=
 //   SIMV0LXY cm (V0DecayGen.h, truth side file SIMV0SIDE)
 // [emb-2v] copy of sim1_shift.C with SIMONLY=<pid> (one V0 per event)
@@ -20,6 +22,7 @@
 #include "VtxSetter.h"
 #include "V0DecayGen.h"
 #include "DDecayGen3.h"    // [emb-charm]  // [emb-v2l]
+#include "BDecayGen.h"     // [emb-b] single B -> D X, decayed by PYTHIA8
 #include "PyDTruth.h"      // [emb-hf] truth of PYTHIA D+- events
 #include "KsGen.h"         // [emb-hf] KsDecayGen, PyKsTruth
 #include "PyCharmTruth.h"  // [emb-pysig] truth of PYTHIA D0, Ds, Lambda_c, D*+- events
@@ -122,6 +125,21 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
       std::cout << "SIM1 PYTHIA8 " << (py == "DP" ? "D+-" : "K0S") << " trigger pT>" << tpt << " |y|<" << ty
                 << std::endl;
     }
+    if (py == "B0D" || py == "BPD0")
+    {  // [emb-b] XING_X=pythia_sig with B0_Dplus / Bplus_D0: events with a B0 / B+- (pT, |y|); PYTHIA decays it (card: b bbar)
+      const int tid = py == "B0D" ? 511 : 521;
+      const double tpt = getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5,
+                   ty = getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1;
+      auto* t = new PHPy8ParticleTrigger("Btrigger");
+      t->SetPtLow(tpt);
+      t->SetYHighLow(ty, -ty);
+      t->SetStableParticleOnly(false);
+      t->AddParticles(tid);
+      t->AddParticles(-tid);
+      INPUTGENERATOR::Pythia8[0]->register_trigger(t);
+      INPUTGENERATOR::Pythia8[0]->set_trigger_OR();
+      std::cout << "SIM1 PYTHIA8 trigger on pid +-" << tid << " pT>" << tpt << " |y|<" << ty << std::endl;
+    }
     if (py == "D0" || py == "DS" || py == "LC" || py == "DST")
     {  // [emb-pysig] XING_X=pythia_sig with D0, Ds, Lambda_c, D*+-: events with the signal particle; the card lets PYTHIA decay it
       const int tid = py == "D0" ? 421 : (py == "DS" ? 431 : (py == "LC" ? 4122 : 413));
@@ -158,6 +176,16 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
     se->registerSubsystem(new KsDecayGen(
         getenv("SIMVTXFILE") ? getenv("SIMVTXFILE") : "", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "ksside.txt",
         getenv("SIMPTMIN") ? atof(getenv("SIMPTMIN")) : 0.4, getenv("SIMPTMAX") ? atof(getenv("SIMPTMAX")) : 3.2,
+        getenv("SIMYMAX") ? atof(getenv("SIMYMAX")) : 1.1, seed));
+  }
+  else if (getenv("SIMDPLUS") && getenv("SIMDMODE") && (std::string(getenv("SIMDMODE")) == "b0dp" || std::string(getenv("SIMDMODE")) == "bpd0"))
+  {  // [emb-b] species B0_Dplus / Bplus_D0: one B per event, pT flat in SIMPTMIN..SIMPTMAX, |y| < SIMYMAX, PYTHIA8 decay to D X
+    Input::SIMPLE = false;
+    Input::VERBOSITY = 0;
+    InputInit();
+    se->registerSubsystem(new BDecayGen(
+        getenv("SIMVTXFILE") ? getenv("SIMVTXFILE") : "", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",
+        getenv("SIMPTMIN") ? atof(getenv("SIMPTMIN")) : 0.0, getenv("SIMPTMAX") ? atof(getenv("SIMPTMAX")) : 20.0,
         getenv("SIMYMAX") ? atof(getenv("SIMYMAX")) : 1.1, seed));
   }
   else if (getenv("SIMDPLUS"))
@@ -235,6 +263,11 @@ void sim1_v2l(int nEvents, const std::string& out, int seed = 1)
                                        getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "dtruth.txt",
                                        getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 1.5,
                                        getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1));
+  if (py == "B0D" || py == "BPD0")  // [emb-b] the D of the B decay chain, selection on the B
+    se->registerSubsystem(new PyCharmTruth(py == "B0D" ? "b0dp" : "bpd0", getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",
+                                           getenv("SIMPYTRUTH") ? getenv("SIMPYTRUTH") : "dtruth.txt",
+                                           getenv("SIMPYTRIG_PTMIN") ? atof(getenv("SIMPYTRIG_PTMIN")) : 0.5,
+                                           getenv("SIMPYTRIG_YMAX") ? atof(getenv("SIMPYTRIG_YMAX")) : 1.1));
   if (py == "D0" || py == "DS" || py == "LC" || py == "DST")  // [emb-pysig]
     se->registerSubsystem(new PyCharmTruth(py == "D0" ? "d0" : (py == "DS" ? "ds" : (py == "LC" ? "lc" : "dstar")),
                                            getenv("SIMV0SIDE") ? getenv("SIMV0SIDE") : "dside.txt",

@@ -1220,6 +1220,48 @@ heavy-flavour chunks used a patched KFParticle library; the package uses the rel
 5-event chunks of `Dplus` and of `pythia_v0` gave the same logs and text outputs before and after
 the additions. No sample has been produced with these options yet.
 
+### B mesons decaying to D
+
+Two species put a B meson whose decay chain contains the D of the `D0` or `Dplus` analysis; the D is
+reconstructed and truth-matched as for that species, and the B is recorded with it (non-prompt D).
+
+| `SPECIES` | B (and c.c.) | kept decay chains | D decay (and c.c.) | KFParticle channel |
+|---|---|---|---|---|
+| `B0_Dplus` | B⁰ / B̄⁰ | those with a D± | D⁺ → K⁻π⁺π⁺ | `Dplus`, `kfp_Dplus_<tag>.root` |
+| `Bplus_D0` | B⁺ / B⁻ | those with a D⁰ / D̄⁰ | D⁰ → K⁻π⁺ | `D0`, `kfp_D0_<tag>.root` |
+
+- **Single-particle mode** (`XING_X=particle`, `sim/BDecayGen.h`): one B per target vertex, as for
+  the other species one at crossing 0 and one at crossings 1–359; B⁰ or B̄⁰ (B⁺ or B⁻) 50/50, flat in
+  pT (`PTMIN_<species>`..`PTMAX_<species>`) and rapidity (|y| < `YMAX`; the job stops unless
+  `YMIN = -YMAX`).
+  - PYTHIA8 decays the B with its decay table (D through D*, D**, ... included), the D forced into
+    the channel above. A decay whose chain has no such D is thrown away and the B decayed again (log:
+    `BDECAYGEN ... decays per accepted B`).
+  - PYTHIA decays every particle with cτ₀ ≤ 1 mm, as the PYTHIA cards of the package (K⁰ → K⁰S/K⁰L at
+    once); K⁰S, hyperons, charged π and K go to Geant4. Every final-state particle except neutrinos is a
+    Geant4 primary at its production point.
+  - B⁰–B̄⁰ mixing is added by hand (flavour flipped with probability sin²(x_d t / 2τ₀), x_d = 0.776 of
+    PYTHIA): PYTHIA does not oscillate a B given to it alone.
+    The side file keeps the flavour at production.
+  - Typical setting: `PTMIN_B0_Dplus=0`, `PTMAX_B0_Dplus=20` (same keys for `Bplus_D0`).
+- **PYTHIA mode** (`XING_X=pythia_sig`, or `hijing_pysig` in O+O): one PYTHIA8 p+p event per
+  crossing 1–359 from the cards `config/pythia8_bbbar_Detroit_B0_Dpm_Kpipi.cfg` and
+  `config/pythia8_bbbar_Detroit_Bp_D0_Kpi.cfg`: Detroit tune, `HardQCD:hardbbbar` (massive
+  gg, qq̄ → bb̄; the underlying event is that of a hard bb̄ collision), B decays of the PYTHIA table,
+  the D forced as above.
+  - **Trigger** on the B: B⁰ / B̄⁰ (B±) with pT > `PY_TRIG_PTMIN` and |y| < `PY_TRIG_YMAX`.
+  - **Truth** (`sim/PyCharmTruth.h`, modes `b0dp`, `bpd0`): the D of the chain of the highest-pT such B
+    (nearest B ancestor through D*, ...); D not from such a B are skipped (counted in the
+    `PYCHARMTRUTH` line). Events whose B has no such D have no side-file line.
+  - Mixing: not checked in this mode (the PYTHIA record shows no B⁰ → B̄⁰ entry).
+  - Chunk tag `wPYsigB0_Dplus<run>_s…`, `wPYsigBplus_D0<run>_s…`.
+- **Side file:** the D line of the charm species (D momentum, D decay point, D proper time, L_xy of the
+  D decay point from the primary vertex, the K and π) plus 9 columns: pid of the B (at production),
+  B momentum, B decay point, B proper time (ps), L_xy of the B decay point.
+- **`gen` tree** of `dmatch_<tag>.root`: the branches of the charm species plus `bpid`, `bpt`, `by`,
+  `bt` (ps), `blxy` (cm); `pt`, `y`, `lxy` are those of the D. Only B species have these branches.
+- **`hijing_sig`** takes the B species too (the single-B generator with the HIJING event); not tested.
+
 ## Input files that are not in the CDB
 
 The files of the prepared runs are in the shared directory (`SHAREDIR`, default in

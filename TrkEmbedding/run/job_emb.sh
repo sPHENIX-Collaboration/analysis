@@ -167,6 +167,25 @@ case "$SPN" in
     KCH=Dstar
     ETRK="D0_track_1_,D0_track_2_,track_3_"
     ;; # D*+- -> D0 pi+- (prompt), D0 -> K-+ pi+-
+  # [emb-b] B mesons decaying to the D of the D0 / Dplus analyses: one B per target vertex (sim/BDecayGen.h, PYTHIA8 decay
+  #   table, only chains with the D kept), the D forced to K pi (pi); candidates and truth matching of the D (channel,
+  #   effD2.C), the B in 9 extra side-file columns (gen tree branches bpid, bpt, by, bt, blxy)
+  B0_Dplus)
+    PID=511
+    KEY=B0_Dplus
+    KIND=charm
+    DMODE=b0dp
+    KCH=Dplus
+    ETRK="track_1_,track_2_,track_3_"
+    ;; # B0 / B0bar -> D+- X, D+- -> K-+ pi+- pi+-
+  Bplus_D0)
+    PID=521
+    KEY=Bplus_D0
+    KIND=charm
+    DMODE=bpd0
+    KCH=D0
+    ETRK="track_1_,track_2_"
+    ;; # B+- -> D0 / D0bar X, D0 -> K-+ pi+-
   # [emb-hf] K0S of the heavy-flavour analyses: decay length not truncated (sim/KsGen.h), candidates with the Ks channel
   #   of Fun4All_charm_KFP.C (cuts of the HF data production), truth matching with effKs.C
   Kshort_hf)
@@ -218,7 +237,8 @@ CR2ALICE)
   PYCK=$(basename $PYC .cfg | tr -cd A-Za-z0-9)
   ;;
 esac
-# [emb-hf] XING_X=pythia_sig: a PYTHIA8 event that contains the chunk's species (Dplus, D0, Ds, Lc, Dstar or Kshort_hf),
+# [emb-hf] XING_X=pythia_sig: a PYTHIA8 event that contains the chunk's species (Dplus, D0, Ds, Lc, Dstar, Kshort_hf;
+#   [emb-b] B0_Dplus, Bplus_D0: hard b bbar event with the B),
 #   decayed by PYTHIA as the card says; truth from the event record (sim/PyDTruth.h, sim/PyCharmTruth.h, sim/KsGen.h),
 #   analysis as for the species. The card
 #   is PY_SIG_CARD (default: the card of the species in config/), not PY_CARD.
@@ -250,13 +270,23 @@ if [ "$PYM" = SIG ]; then
       PYTP="413 -413"
       PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_Dstar_D0pi.cfg}
       ;;
+    B0_Dplus) # [emb-b] hard b bbar event with a B0 / B0bar (trigger PY_TRIG_PTMIN, PY_TRIG_YMAX on the B), D+- forced
+      PYSIG=B0D
+      PYTP="511 -511"
+      PYC=${PY_SIG_CARD:-pythia8_bbbar_Detroit_B0_Dpm_Kpipi.cfg}
+      ;;
+    Bplus_D0) # [emb-b] hard b bbar event with a B+- (trigger on the B), D0 forced
+      PYSIG=BPD0
+      PYTP="521 -521"
+      PYC=${PY_SIG_CARD:-pythia8_bbbar_Detroit_Bp_D0_Kpi.cfg}
+      ;;
     Kshort_hf)
       PYSIG=KS
       PYTP="310"
       PYC=${PY_SIG_CARD:-pythia8_MB_Detroit_K0S_pipi.cfg}
       ;;
     *)
-      echo "EMBJOB STOP: XING_X=pythia_sig needs SPECIES Dplus, D0, Ds, Lc, Dstar or Kshort_hf (got '$SPN' in $CFG)"
+      echo "EMBJOB STOP: XING_X=pythia_sig needs SPECIES Dplus, D0, Ds, Lc, Dstar, Kshort_hf, B0_Dplus or Bplus_D0 (got '$SPN' in $CFG)"
       exit 2
       ;;
   esac
@@ -764,7 +794,7 @@ for k in $SIMK; do
     source /opt/sphenix/core/bin/sphenix_setup.sh -n $REL_SIM >/dev/null 2>&1
     mkdir s$k
     cd s$k
-    cp $T/sim/sim1_v2l.C $T/sim/V0DecayGen.h $T/sim/DDecayGen3.h $T/sim/KsGen.h $T/sim/PyDTruth.h $T/sim/PyCharmTruth.h $T/sim/SiG4Shift.h $T/sim/TpcG4Shift.h $T/sim/G4Setup_sPHENIX.C $T/sim/VtxSetter.h .
+    cp $T/sim/sim1_v2l.C $T/sim/V0DecayGen.h $T/sim/DDecayGen3.h $T/sim/BDecayGen.h $T/sim/KsGen.h $T/sim/PyDTruth.h $T/sim/PyCharmTruth.h $T/sim/SiG4Shift.h $T/sim/TpcG4Shift.h $T/sim/G4Setup_sPHENIX.C $T/sim/VtxSetter.h .
     export SIMRUN=$RUN SIMDIST=1 SIMVTXFILE=$WK/v${k}_chunk.txt SIMDISTFILE=$DIST SIMONLY=$PID SIMPTMIN=$PT0 SIMPTMAX=$PT1 SIMYMIN=$Y0 SIMYMAX=$Y1 SIMV0LXY=$LXY
     OUT=$S0
     SD=$SEED
