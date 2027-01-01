@@ -42,9 +42,9 @@
 //     otherwise dominate the noise of the average).
 //     step 3, subgroup errors: the SAME chain run on each chunk alone (a subgroup = one chunk), with the
 //     FULL-STATS zvtx weights and validity masks, so each subgroup is the same linear combination as the
-//     central value. Per bin, error = s/sqrt(N_valid), s = sample std (N-1) over the chunks usable there
-//     (every zvtx bin -- and, corrected, every source bin -- the full-stats value uses is defined in the
-//     chunk); others are skipped; N_valid < NVALIDMIN -> error 0 (no reliable error, empty-bin rule).
+//     central value. Per bin, error = s/sqrt(N), s = sample std (N-1) over all subgroups. R2 of a subgroup = the full-stats R2
+//     plus the change the subgroup makes, (S - r0 M)/M0 with r0 = S0/M0 (2026-12-31), so it is linear like S, M, C2 and no
+//     subgroup is skipped; before, the ratio S/M of the subgroup gave 1.15-1.4 x too large errors for rare pairs.
 //     The central value stays the full-stats combination.
 //   Anything else in the list: plain sum over chunks (step 1).
 // Every listed histogram is compared with the single-job reference (root/<set>/<CorralFilePrefix(set)>.root) and written to
@@ -78,6 +78,7 @@ namespace {
 		TH2D	*h[7];
 		TH2D	*V, *VC;
 		std::vector<TH2D*>	vz, mk;
+		std::vector<TH2D*>	s0, m0;		// keepMasks: rho2(S), rho2(M) per zvtx bin at full statistics (for the R2 of a subgroup)
 		double	wz[64];
 		bool	okz[64];
 		CFSet(){ for (int k=0;k<7;k++) h[k]=0; V=0; VC=0; for (int z=0;z<64;z++){ wz[z]=0.; okz[z]=false; } }
@@ -85,6 +86,8 @@ namespace {
 			for (int k=0;k<7;k++){ delete h[k]; h[k]=0; } delete V; V=0; delete VC; VC=0;
 			for (TH2D* h2 : vz) delete h2; vz.clear();
 			for (TH2D* h2 : mk) delete h2; mk.clear();
+			for (TH2D* h2 : s0) delete h2; s0.clear();
+			for (TH2D* h2 : m0) delete h2; m0.clear();
 		}
 	};
 	double Median(std::vector<double> v){
@@ -470,7 +473,7 @@ void corral::Finalize(){
 			//----     subgroup is the same linear combination as the full-stats value. out.V/VC then say
 			//----     where this chunk is USABLE: every zvtx bin (and, corrected, every source bin) that the
 			//----     full-stats value uses is defined in this chunk (computed, rho2(M)>0).
-			auto chain	= [&](const std::vector<int>& chs, bool report, const TString& tag, double nmin, const CFSet* fx, bool keepMasks) -> CFSet {
+			auto chain	= [&](const std::vector<int>& chs, bool report, const TString& tag, double nmin, const CFSet* fx, bool keepMasks, bool linR2=false) -> CFSet {
 				double N[64], ND[64], wz[64]; bool okz[64], okn[64];
 				double zent	= 0.;
 				for (int z=0;z<NZ;z++){ N[z]=0.; ND[z]=0.; wz[z]=0.; }
@@ -548,6 +551,17 @@ void corral::Finalize(){
 							}
 						}
 					}
+					//---- 2026-12-31 (user): R2 of a subgroup = the full-stats R2 plus the change this subgroup makes, (S - r0 M)/M0 with
+					//---- r0 = S0/M0 of the full stats. The ratio S/M of the subgroup itself scatters too much when its M is noisy (R2
+					//---- errors of rare pairs were 1.15-1.4 x too large); this one is linear in S and M and defined in every subgroup.
+					if (fx && linR2 && z<(int)fx->s0.size() && fx->s0[z] && fx->m0[z]){
+						for (int ibin=1;ibin<=S[z]->GetNbinsX();ibin++) for (int jbin=1;jbin<=S[z]->GetNbinsY();jbin++){
+							double s0 = fx->s0[z]->GetBinContent(ibin,jbin), m0 = fx->m0[z]->GetBinContent(ibin,jbin);
+							if (m0<=0.) continue;
+							double r0 = s0/m0, sv = S[z]->GetBinContent(ibin,jbin), mv = M[z]->GetBinContent(ibin,jbin);
+							R2[z]->SetBinContent(ibin,jbin, r0 - 1. + (okn[z] ? (sv - r0*mv)/m0 : 0.));
+						}
+					}
 					//---- crossing correction per zvtx bin (ir2=1), as in Calculate; validity = the VZ mask
 					if (ir2==1){
 						TH2D* src[3]	= {S[z], C2[z], R2[z]};
@@ -620,9 +634,9 @@ void corral::Finalize(){
 				out.V	= zvalid(VZ, BADU, Form("V_%d_%d%s",ir2,ipaty,tag.Data()));
 				if (ir2==1) out.VC	= zvalid(MK, BADC, Form("VC_%d_%d%s",ir2,ipaty,tag.Data()));
 				if (keepMasks){
-					out.vz	= VZ; out.mk = MK;
+					out.vz	= VZ; out.mk = MK; out.s0 = S; out.m0 = M;
 					for (int z=0;z<NZ;z++){ out.wz[z] = wz[z]; out.okz[z] = okz[z]; }
-					VZ.assign(NZ,0); MK.assign(NZ,0);
+					VZ.assign(NZ,0); MK.assign(NZ,0); S.assign(NZ,0); M.assign(NZ,0);
 				}
 				for (int z=0;z<NZ;z++){ delete S[z]; delete M[z]; delete C2[z]; delete R2[z]; delete SC[z]; delete C2C[z]; delete R2C[z]; delete MK[z]; delete VZ[z]; delete BADU[z]; delete BADC[z]; }
 				return out;
@@ -691,7 +705,7 @@ void corral::Finalize(){
 			}
 			//---- step 3: each chunk alone, with the full-stats masks and weights
 			std::vector<CFSet> sub(nlists);
-			for (int ic=0;ic<nlists;ic++) sub[ic] = chain(std::vector<int>(1,ic), false, TString(Form("_sg%02d",ic)), nexpmin, &full, false);
+			for (int ic=0;ic<nlists;ic++) sub[ic] = chain(std::vector<int>(1,ic), false, TString(Form("_sg%02d",ic)), nexpmin, &full, false, true);
 			//
 			//---- subgroups of the R2 errors (see SGMIN): joined neighboring chunks when a single chunk has too few mixed pairs
 			int nsg	= nlists;
@@ -713,7 +727,7 @@ void corral::Finalize(){
 			std::vector<CFSet> joined; std::vector<double> nevg(nsg,0.);
 			for (int ig=0;ig<nsg;ig++){
 				std::vector<int> chs; for (int ic=(int)((Long64_t)ig*nlists/nsg);ic<(int)((Long64_t)(ig+1)*nlists/nsg);ic++){ chs.push_back(ic); nevg[ig] += nevc[ic]; }
-				if (nsg<nlists) joined.push_back(chain(chs, false, TString(Form("_jg%02d",ig)), nexpmin, &full, false));
+				if (nsg<nlists) joined.push_back(chain(chs, false, TString(Form("_jg%02d",ig)), nexpmin, &full, false, true));
 			}
 			std::vector<CFSet>& sg	= (nsg<nlists) ? joined : sub;
 			//---- step 3: subgroup errors on the full-stats values
@@ -728,9 +742,7 @@ void corral::Finalize(){
 					double sx=0, sw=0, swx=0; int n=0;
 					std::vector<double> xv, wv;
 					for (int ic=0;ic<nsg;ic++){
-						TH2D *vs	= (k<4) ? sg[ic].V : sg[ic].VC;
-						bool linear	= (k!=3 && k!=6);				// S, M, C2, rho2C, C2C: defined in every chunk (fixed mode)
-						if (!linear && vs->GetBinContent(ib)<=0.) continue;	// pick (a), R2/R2C only: undefined in this chunk -> skipped
+						// all seven maps are linear in S and M and defined in every subgroup (R2, R2C since 2026-12-31), none is skipped
 						double x	= sg[ic].h[k]->GetBinContent(ib);
 						xv.push_back(x); wv.push_back(nevg[ic]);
 						sx += x; sw += nevg[ic]; swx += nevg[ic]*x; ++n;
@@ -782,9 +794,8 @@ void corral::Finalize(){
 						vf[ob] += f; nf[ob] += 1.;
 						for (int ic=0;ic<nsg;ic++){
 							if (!mean){ vc[ic][ob] += sg[ic].h[kind]->GetBinContent(ix,iy); continue; }	// C2: linear, every chunk counts
-							bool u	= ((corr ? sg[ic].VC : sg[ic].V)->GetBinContent(ix,iy)>0.);
-							vc[ic][ob]	+= u ? sg[ic].h[kind]->GetBinContent(ix,iy) : f;
-							++fillT[ipaty]; if (!u) ++fillN[ipaty];
+							vc[ic][ob]	+= sg[ic].h[kind]->GetBinContent(ix,iy);		// R2: linear too (2026-12-31), no fill-in
+							++fillT[ipaty];
 						}
 					}
 					for (int ob=1;ob<=nb;ob++){
@@ -810,22 +821,21 @@ void corral::Finalize(){
 						if (full.V->GetBinContent(ix,iy)<=0.) continue;
 						outbins(ix,iy,ov);
 						double fs	= full.h[0]->GetBinContent(ix,iy), fm = full.h[1]->GetBinContent(ix,iy);
-						for (int ic=0;ic<nsg;ic++){ ++fillT[ipaty]; if (sg[ic].V->GetBinContent(ix,iy)<=0.) ++fillN[ipaty]; }
 						for (auto &o : ov){
 							int ob	= o.first; double w = o.second;
 							if (ob<1 || ob>nb) continue;
 							sf[ob] += w*fs; mf[ob] += w*fm;
 							for (int ic=0;ic<nsg;ic++){
-								bool u	= (sg[ic].V->GetBinContent(ix,iy)>0.);
-								sc[ic][ob]	+= w*(u ? sg[ic].h[0]->GetBinContent(ix,iy) : fs);
-								mc[ic][ob]	+= w*(u ? sg[ic].h[1]->GetBinContent(ix,iy) : fm);
+								sc[ic][ob]	+= w*sg[ic].h[0]->GetBinContent(ix,iy);
+								mc[ic][ob]	+= w*sg[ic].h[1]->GetBinContent(ix,iy);
 							}
 						}
 					}
 					for (int ob=1;ob<=nb;ob++){
 						if (mf[ob]<=0.) continue;
 						double s=0,s2=0; int n=0;
-						for (int ic=0;ic<nsg;ic++){ if (mc[ic][ob]<=0.) continue; double x = sc[ic][ob]/mc[ic][ob]-1.; s += x; s2 += x*x; ++n; }
+						const double r0 = sf[ob]/mf[ob];
+						for (int ic=0;ic<nsg;ic++){ double x = r0-1.+(sc[ic][ob]-r0*mc[ic][ob])/mf[ob]; s += x; s2 += x*x; ++n; }		// linear, as for the maps
 						hout->SetBinContent(ob, sf[ob]/mf[ob]-1.);
 						if (n>1) hout->SetBinError(ob, sqrt(std::max(0.,(s2-s*s/n)/(n-1.)))/sqrt((double)n));
 					}

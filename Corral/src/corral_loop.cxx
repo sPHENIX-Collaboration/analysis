@@ -217,7 +217,7 @@ void corral::Loop(){
 	//---- class); "corral_x" in the NOCORRELATIONS build. Older output files keep their corral_m names.
 	TString ClassStr	= NOCORRELATIONS ? TString("corral_x") : TString("corral");
 	//
-	int 	thisNMIX	=   10;		//50
+	int 	thisNMIX	= valNMix;	// "nmixNN", default 10
 	double	thisPTNB	=    1;
 	int 	thisMAXMULT	=  200;
 	int     thisYNB0	=   32;		// reverted (sec 13.8.15) after both crossing-on imaging jobs

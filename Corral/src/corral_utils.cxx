@@ -322,6 +322,17 @@ corral::corral(TTree *tree, int ntd, TString runstr, TString outname)
 		valQual	= atoi(sq.Data());
 		saneOrDie("qualNN",valQual,2,50);
 	}
+	//---- 2026-12-31 (user): "nmixNN" = NN events per mixing group, all pair types (default 10; 50 = the size of the mixing buffers). For the
+	//---- NMIX study; could become pairtype-dependent later.
+	valNMix	= 10;
+	if (RunString.Contains("nmix",TString::kIgnoreCase)){
+		int ij	= RunString.Index("nmix",0,TString::kIgnoreCase);
+		TString sq	= RunString(ij+4,2);
+		if (sq.Length()!=2 || !sq.IsDigit()){ cout<<"RunString="<<RunString<<": nmix needs 2 digits (nmixNN)"<<endl; exit(1); }
+		valNMix	= atoi(sq.Data());
+		saneOrDie("nmixNN",valNMix,3,50);
+	}
+	cout<<"reader::reader -- NMIX = "<<valNMix<<" events per mixing group"<<endl;
 	cout<<"reader::reader -- track quality cut "<<(doQual ? Form("ON, quality < %.0f",valQual) : "OFF (noqual)")<<endl;
 	//---- 2026-12-30 (user): an event enters the correlations only with >= 1 particle (track or V0) in the pair lists. Vertices whose tracks all fail
 	//---- the cuts are mostly false (copies in a wrong crossing, > 1 mm from the beam); more of them at high rate, which raised 1+R2. "nonotrk" = off.
